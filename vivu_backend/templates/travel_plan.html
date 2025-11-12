@@ -118,6 +118,9 @@
     <li role="none">
         <a href="/travel-plan/" class="nav-link active" role="menuitem">✈️ Tạo lịch trình</a>
     </li>
+    <li role="none">
+        <a href="/ai-chat/" class="nav-link" role="menuitem">🤖 AI Chat Assistant</a>
+    </li>
 {% endblock %}
 
 {% block content %}
@@ -126,11 +129,12 @@
      * 4-STEP WORKFLOW STYLES
      * =================================== */
     .workflow-container {
-        min-height: 100vh;
+        min-height: calc(100vh - 200px); /* Account for footer height */
         background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
         padding: 2rem 1rem;
         padding-top: calc(2rem + 80px); /* Account for sticky navbar height */
         margin-top: 0;
+        padding-bottom: 3rem; /* Add bottom padding for footer spacing */
     }
     
     @media (max-width: 768px) {
@@ -1486,5 +1490,108 @@
 </div>
 
 <script src="{% static 'js/travel_plan_workflow.js' %}"></script>
+
+<style>
+    /* ===================================
+     * FOOTER STYLES
+     * =================================== */
+    footer {
+        background: var(--color-primary-dark);
+        color: var(--color-text-light);
+        padding: 3rem 2rem 1.5rem;
+        margin-top: auto;
+    }
+
+    footer .footer-container {
+        max-width: 1200px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 2rem;
+        margin-bottom: 2rem;
+    }
+
+    footer .footer-section h4 {
+        font-size: 1.2rem;
+        margin-bottom: 1rem;
+        color: var(--color-accent);
+    }
+
+    footer .footer-section p {
+        opacity: 0.9;
+        line-height: 1.6;
+        margin-bottom: 0.5rem;
+    }
+
+    footer .footer-section ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+    }
+
+    footer .footer-section ul li {
+        margin-bottom: 0.5rem;
+    }
+
+    footer .footer-section a {
+        color: var(--color-text-light);
+        text-decoration: none;
+        opacity: 0.9;
+        transition: all 0.3s;
+    }
+
+    footer .footer-section a:hover {
+        color: var(--color-accent);
+        opacity: 1;
+    }
+
+    footer .footer-bottom {
+        text-align: center;
+        padding-top: 2rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        opacity: 0.8;
+    }
+
+    footer .social-links {
+        display: flex;
+        gap: 1rem;
+        margin-top: 1rem;
+    }
+
+    footer .social-link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 45px;
+        height: 45px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.1);
+        transition: all 0.3s;
+        color: var(--color-text-light);
+        text-decoration: none;
+    }
+
+    footer .social-link:hover {
+        background: var(--color-accent);
+        transform: translateY(-3px);
+    }
+
+    /* Responsive footer */
+    @media (max-width: 768px) {
+        footer .footer-container {
+            grid-template-columns: 1fr;
+            gap: 2rem;
+        }
+        
+        footer {
+            padding: 2rem 1rem 1rem;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block footer %}
+    <!-- FOOTER -->
+    {% include 'includes/footer.html' %}
 {% endblock %}
 

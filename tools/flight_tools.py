@@ -348,12 +348,41 @@ class FlightTools:
             passengers: Số hành khách
         """
         # Bảng giá ước tính (VNĐ) - một chiều, 1 người
+        # Giá dựa trên khoảng cách bay thực tế giữa các sân bay
         BASE_PRICES = {
-            ('HAN', 'SGN'): 2000000,  # Hà Nội - Sài Gòn: 2M
-            ('HAN', 'DAD'): 1500000,  # Hà Nội - Đà Nẵng: 1.5M
-            ('DAD', 'SGN'): 1500000,  # Đà Nẵng - Sài Gòn: 1.5M
-            ('HAN', 'CXR'): 2500000,  # Hà Nội - Nha Trang: 2.5M
-            ('SGN', 'PQC'): 2000000,  # Sài Gòn - Phú Quốc: 2M
+            # Các route chính
+            ('HAN', 'SGN'): 2000000,  # Hà Nội - Sài Gòn: 2M (khoảng cách bay ~1200km)
+            ('SGN', 'HAN'): 2000000,  # Sài Gòn - Hà Nội: 2M
+            ('HAN', 'DAD'): 1500000,  # Hà Nội - Đà Nẵng: 1.5M (khoảng cách bay ~650km)
+            ('DAD', 'HAN'): 1500000,  # Đà Nẵng - Hà Nội: 1.5M
+            ('DAD', 'SGN'): 1500000,  # Đà Nẵng - Sài Gòn: 1.5M (khoảng cách bay ~600km)
+            ('SGN', 'DAD'): 1500000,  # Sài Gòn - Đà Nẵng: 1.5M
+            ('HAN', 'CXR'): 2500000,  # Hà Nội - Nha Trang: 2.5M (khoảng cách bay ~1100km)
+            ('CXR', 'HAN'): 2500000,  # Nha Trang - Hà Nội: 2.5M
+            ('SGN', 'PQC'): 2000000,  # Sài Gòn - Phú Quốc: 2M (khoảng cách bay ~300km)
+            ('PQC', 'SGN'): 2000000,  # Phú Quốc - Sài Gòn: 2M
+            ('HAN', 'HPH'): 800000,   # Hà Nội - Hải Phòng: 800k (khoảng cách bay ~100km)
+            ('HPH', 'HAN'): 800000,   # Hải Phòng - Hà Nội: 800k
+            ('SGN', 'VCA'): 1200000,  # Sài Gòn - Cần Thơ: 1.2M (khoảng cách bay ~200km)
+            ('VCA', 'SGN'): 1200000,  # Cần Thơ - Sài Gòn: 1.2M
+        }
+        
+        # Khoảng cách bay giữa các sân bay (km) - để ước tính giá cho route mới
+        AIRPORT_DISTANCES = {
+            ('HAN', 'SGN'): 1200,
+            ('SGN', 'HAN'): 1200,
+            ('HAN', 'DAD'): 650,
+            ('DAD', 'HAN'): 650,
+            ('DAD', 'SGN'): 600,
+            ('SGN', 'DAD'): 600,
+            ('HAN', 'CXR'): 1100,
+            ('CXR', 'HAN'): 1100,
+            ('SGN', 'PQC'): 300,
+            ('PQC', 'SGN'): 300,
+            ('HAN', 'HPH'): 100,
+            ('HPH', 'HAN'): 100,
+            ('SGN', 'VCA'): 200,
+            ('VCA', 'SGN'): 200,
         }
         
         # Tìm giá trong bảng
@@ -363,8 +392,20 @@ class FlightTools:
         base_price = BASE_PRICES.get(route_key) or BASE_PRICES.get(reverse_key)
         
         if not base_price:
-            # Ước tính mặc định: 1.5M VNĐ
-            base_price = 1500000
+            # Ước tính dựa trên khoảng cách bay
+            flight_distance = AIRPORT_DISTANCES.get(route_key) or AIRPORT_DISTANCES.get(reverse_key)
+            
+            if flight_distance:
+                # Công thức: 1,200 VNĐ/km cho khoảng cách < 500km, 1,500 VNĐ/km cho >= 500km
+                # Tối thiểu 1.5M, tối đa 5M cho 1 người
+                if flight_distance < 500:
+                    base_price = max(flight_distance * 1200, 1500000)
+                else:
+                    base_price = max(flight_distance * 1500, 2000000)
+                base_price = min(base_price, 5000000)  # Tối đa 5M
+            else:
+                # Ước tính mặc định: 2M VNĐ cho route nội địa dài
+                base_price = 2000000
         
         # Tính giá theo route type
         if route_type == 'roundtrip':

@@ -17,6 +17,7 @@
     <!-- Custom CSS -->
     {% load static %}
     <link rel="stylesheet" href="{% static 'css/index.css' %}">
+    <link rel="stylesheet" href="{% static 'css/animations.css' %}">
 </head>
 <body>
     <!-- NAVBAR -->
@@ -148,7 +149,7 @@
                        <a href="/travel-plan/" class="nav-link nav-link-signup" role="menuitem">✈️ Tạo lịch trình</a>
                    </li>
                 <li role="none">
-                    <a href="#how-it-works" class="nav-link" role="menuitem">Cách hoạt động</a>
+                    <a href="/ai-chat/" class="nav-link" role="menuitem">🤖 AI Chat Assistant</a>
                 </li>
                 
                 {% if user.is_authenticated %}
@@ -270,26 +271,6 @@
 
     <!-- FOOTER -->
     {% include 'includes/footer.html' %}
-
-    <!-- AI ASSISTANT FLOATING BUBBLE -->
-    <div class="ai-bubble" id="ai-bubble" aria-label="Chat với AI">
-        <span class="ai-bubble-icon">💬</span>
-    </div>
-
-    <!-- AI CHAT MODAL -->
-    <div class="ai-chat-modal" id="ai-chat-modal">
-        <div class="chat-header">
-            <h4>AI Assistant</h4>
-            <button class="chat-close" id="chat-close" aria-label="Đóng chat">×</button>
-        </div>
-        <div class="chat-messages" id="chat-messages">
-            <div class="message ai">Xin chào! Tôi là AI Assistant của Vi Vu. Tôi có thể giúp gì cho bạn?</div>
-        </div>
-        <div class="chat-input-container">
-            <input type="text" class="chat-input" id="chat-input" placeholder="Nhập câu hỏi của bạn..." />
-            <button class="chat-send" id="chat-send">Gửi</button>
-        </div>
-    </div>
 
     <!-- LOGOUT CONFIRMATION MODAL -->
     <!-- Place Info Modal -->

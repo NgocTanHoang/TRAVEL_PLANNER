@@ -95,7 +95,10 @@ class RAGAgent(BaseAgent):
             
             # Use cache if available
             try:
-                from ..utils.cache import cache_get, cache_set
+                try:
+                    from utils.cache import cache_get, cache_set
+                except ImportError:
+                    from ...utils.cache import cache_get, cache_set
                 cache_key = f"rag_retrieve:{hash(query)}:{top_k}"
                 cached = cache_get(cache_key)
                 if cached:
@@ -105,7 +108,11 @@ class RAGAgent(BaseAgent):
                 pass  # Cache not available
             
             # Query vector database với retry
-            from ..utils.retry import retry_with_backoff, RetryConfig
+            try:
+                from utils.retry import retry_with_backoff, RetryConfig
+            except ImportError:
+                # Fallback if utils not in path
+                from ...utils.retry import retry_with_backoff, RetryConfig
             
             @retry_with_backoff(
                 max_retries=RetryConfig.VECTOR_DB_RETRY['max_retries'],
@@ -148,7 +155,10 @@ class RAGAgent(BaseAgent):
             
             # Cache results (TTL: 6 hours)
             try:
-                from ..utils.cache import cache_set
+                try:
+                    from utils.cache import cache_set
+                except ImportError:
+                    from ...utils.cache import cache_set
                 cache_set(cache_key, [doc.to_dict() for doc in docs], ttl=21600)
             except ImportError:
                 pass
@@ -442,7 +452,11 @@ Attractions: {', '.join([a['name'] for a in attractions[:3]])}
 Hãy đưa ra 3 insights ngắn gọn (mỗi insight 1-2 câu) để giúp du khách có trải nghiệm tốt nhất."""
             
             # LLM invoke với retry
-            from ..utils.retry import retry_with_backoff, RetryConfig
+            try:
+                from utils.retry import retry_with_backoff, RetryConfig
+            except ImportError:
+                # Fallback if utils not in path
+                from ...utils.retry import retry_with_backoff, RetryConfig
             
             @retry_with_backoff(
                 max_retries=RetryConfig.LLM_RETRY['max_retries'],

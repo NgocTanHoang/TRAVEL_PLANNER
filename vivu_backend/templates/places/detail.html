@@ -450,9 +450,12 @@
                 <img src="/static/img/logo_crop-Photoroom.png" alt="Vi Vu Logo">
                 <span class="logo-brand">Vi Vu</span>
             </a>
-            <a href="/" class="back-btn">
-                <i class="fas fa-arrow-left"></i> Về trang chủ
-            </a>
+            <div style="display: flex; gap: 1rem; align-items: center;">
+                <a href="/ai-chat/" class="back-btn">🤖 AI Chat Assistant</a>
+                <a href="/" class="back-btn">
+                    <i class="fas fa-arrow-left"></i> Về trang chủ
+                </a>
+            </div>
         </div>
     </nav>
 
@@ -681,6 +684,20 @@
         }
         // initMap(); // Uncomment if you have Google Maps API key
         {% endif %}
+
+        // AI Chat Assistant Function
+        function openAIChat() {
+            const aiBubble = document.getElementById('ai-bubble');
+            const aiChatModal = document.getElementById('ai-chat-modal');
+            if (aiBubble) {
+                aiBubble.click();
+            } else if (aiChatModal) {
+                aiChatModal.classList.add('open');
+            } else {
+                alert('AI Chat Assistant đang được cập nhật. Vui lòng thử lại sau.');
+            }
+        }
+        window.openAIChat = openAIChat;
     </script>
     
     <!-- FOOTER -->

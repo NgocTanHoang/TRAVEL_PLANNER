@@ -118,13 +118,42 @@ def cache_get(key: str) -> Optional[Any]:
     return None
 
 
+def _serialize_for_cache(value: Any) -> Any:
+    """
+    Recursively serialize value for JSON caching.
+    Converts datetime objects to ISO format strings.
+    
+    Args:
+        value: Value to serialize
+        
+    Returns:
+        JSON-serializable value
+    """
+    if isinstance(value, datetime):
+        return value.isoformat()
+    elif isinstance(value, dict):
+        return {k: _serialize_for_cache(v) for k, v in value.items()}
+    elif isinstance(value, (list, tuple)):
+        return [_serialize_for_cache(item) for item in value]
+    elif isinstance(value, set):
+        return [_serialize_for_cache(item) for item in value]
+    else:
+        # Try to serialize, if it fails, convert to string
+        try:
+            json.dumps(value)
+            return value
+        except (TypeError, ValueError):
+            # If not JSON serializable, convert to string
+            return str(value)
+
+
 def cache_set(key: str, value: Any, ttl: int = 3600) -> bool:
     """
     Set value in cache (Redis or in-memory).
     
     Args:
         key: Cache key
-        value: Value to cache (must be JSON serializable)
+        value: Value to cache (will be serialized, datetime objects converted to ISO strings)
         ttl: Time to live in seconds (default: 1 hour)
     
     Returns:
@@ -134,7 +163,9 @@ def cache_set(key: str, value: Any, ttl: int = 3600) -> bool:
     client = get_redis_client()
     if client:
         try:
-            value_str = json.dumps(value, ensure_ascii=False)
+            # Serialize value, converting datetime objects to strings
+            serialized_value = _serialize_for_cache(value)
+            value_str = json.dumps(serialized_value, ensure_ascii=False, default=str)
             client.setex(key, ttl, value_str)
             logger.debug(f"Cache set (Redis): {key[:50]}, TTL: {ttl}s")
             return True

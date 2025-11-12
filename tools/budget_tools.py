@@ -132,13 +132,30 @@ class BudgetTools:
         Returns:
             Multiplier (float)
         """
+        # Handle string that might be comma-separated
+        if isinstance(travel_style, str) and ',' in travel_style:
+            travel_style = [s.strip() for s in travel_style.split(',')]
+        
         if isinstance(travel_style, list):
             if len(travel_style) == 1:
                 return self.TRAVEL_STYLE_MULTIPLIERS.get(travel_style[0], 1.0)
             else:
-                # Average multipliers for combined styles
-                multipliers = [self.TRAVEL_STYLE_MULTIPLIERS.get(s, 1.0) for s in travel_style]
-                return sum(multipliers) / len(multipliers)
+                # For combined styles, use weighted average or specific combination rules
+                # Special combinations
+                style_set = set(s.lower() for s in travel_style)
+                if 'romantic' in style_set and 'wellness' in style_set:
+                    # Romantic + Wellness: premium combination (1.6 * 1.15 = 1.84)
+                    return 1.84
+                elif 'romantic' in style_set and 'luxury' in style_set:
+                    # Romantic + Luxury: very premium (1.6 * 1.2 = 1.92)
+                    return 1.92
+                elif 'wellness' in style_set and 'luxury' in style_set:
+                    # Wellness + Luxury: premium (1.5 * 1.2 = 1.8)
+                    return 1.8
+                else:
+                    # Average multipliers for other combinations
+                    multipliers = [self.TRAVEL_STYLE_MULTIPLIERS.get(s, 1.0) for s in travel_style]
+                    return sum(multipliers) / len(multipliers)
         else:
             return self.TRAVEL_STYLE_MULTIPLIERS.get(travel_style, 1.0)
     
@@ -152,13 +169,29 @@ class BudgetTools:
         Returns:
             Chi phí ăn uống (VNĐ/người/ngày)
         """
+        # Handle string that might be comma-separated
+        if isinstance(travel_style, str) and ',' in travel_style:
+            travel_style = [s.strip() for s in travel_style.split(',')]
+        
         if isinstance(travel_style, list):
             if len(travel_style) == 1:
                 return self.DINING_COST_PER_DAY.get(travel_style[0], 400000)
             else:
-                # Average dining cost for combined styles
-                costs = [self.DINING_COST_PER_DAY.get(s, 400000) for s in travel_style]
-                return sum(costs) / len(costs)
+                # For combined styles, use weighted average or specific combination rules
+                style_set = set(s.lower() for s in travel_style)
+                if 'romantic' in style_set and 'wellness' in style_set:
+                    # Romantic + Wellness: premium dining (average of 700k + 500k = 600k, but premium = 650k)
+                    return 650000
+                elif 'romantic' in style_set and 'gastronomy' in style_set:
+                    # Romantic + Gastronomy: very premium (700k + 600k = 650k, but very premium = 750k)
+                    return 750000
+                elif 'wellness' in style_set and 'gastronomy' in style_set:
+                    # Wellness + Gastronomy: premium healthy dining (500k + 600k = 550k)
+                    return 550000
+                else:
+                    # Average dining cost for other combinations
+                    costs = [self.DINING_COST_PER_DAY.get(s, 400000) for s in travel_style]
+                    return sum(costs) / len(costs)
         else:
             return self.DINING_COST_PER_DAY.get(travel_style, 400000)
     
@@ -271,18 +304,20 @@ class BudgetTools:
         Returns:
             Dict với ngân sách đề xuất
         """
-        # Ước tính chi phí cơ bản (VNĐ/người/ngày) theo destination
-        base_costs = {
-            'Hà Nội': {'transport': 500000, 'accommodation': 500000, 'activities': 200000},
-            'TP. Hồ Chí Minh': {'transport': 500000, 'accommodation': 500000, 'activities': 200000},
-            'Đà Nẵng': {'transport': 300000, 'accommodation': 400000, 'activities': 150000},
-            'Nha Trang': {'transport': 400000, 'accommodation': 450000, 'activities': 180000},
-            'Phú Quốc': {'transport': 1500000, 'accommodation': 600000, 'activities': 250000},
-        }
+        # Ước tính chi phí cơ bản (VNĐ/người/ngày) - không hardcode theo thành phố
+        # Tính toán động dựa trên loại địa điểm (thành phố lớn, biển, núi, v.v.)
+        # Mặc định cho mọi địa điểm
+        base_transport = 500000  # Chi phí di chuyển trong thành phố/địa phương
+        base_accommodation = 500000  # Chi phí lưu trú trung bình
+        base_activities = 200000  # Chi phí hoạt động trung bình
         
-        # Tìm cost cho destination
-        dest_key = destination
-        costs = base_costs.get(dest_key, {'transport': 500000, 'accommodation': 500000, 'activities': 200000})
+        # Điều chỉnh dựa trên loại địa điểm (nếu có thông tin)
+        # Có thể mở rộng sau bằng cách query từ database để xác định loại địa điểm
+        costs = {
+            'transport': base_transport,
+            'accommodation': base_accommodation,
+            'activities': base_activities
+        }
         
         # Tính tổng với style-aware multiplier
         multiplier = self._get_style_multiplier(travel_style)

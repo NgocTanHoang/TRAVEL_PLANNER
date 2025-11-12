@@ -21,6 +21,14 @@ except ImportError:
     SERPAPI_AVAILABLE = False
     logger.warning("serpapi not installed. Install with: pip install google-search-results")
 
+# Import cache utility
+try:
+    from utils.cache import cache_get, cache_set, generate_cache_key
+    CACHE_AVAILABLE = True
+except ImportError:
+    CACHE_AVAILABLE = False
+    logger.warning("Cache utility not available, SerpAPI calls will not be cached")
+
 
 class SerpAPITools:
     """Công cụ sử dụng SerpAPI để search Google"""

@@ -134,12 +134,28 @@ class OrchestratorAgent(BaseAgent):
                     
                     # Ước tính nếu không có giá từ API
                     if flight_price == 0:
-                        distance_km = state.get('transport', {}).get('distance_km', 0)
-                        if distance_km > 0:
-                            estimated_price_per_person = min(max(distance_km * 2000, 1_500_000), 8_000_000)
-                            flight_price = estimated_price_per_person * travelers
-                        else:
-                            flight_price = 3_000_000 * travelers
+                        # Dùng flight_tools để ước tính giá dựa trên route giữa các sân bay
+                        from tools.flight_tools import get_flight_tools
+                        flight_tools = get_flight_tools()
+                        
+                        # Ước tính giá dựa trên route giữa sân bay
+                        estimated_flight = flight_tools._estimate_price(
+                            origin_airport_iata,
+                            dest_airport_iata,
+                            'oneway',
+                            travelers
+                        )
+                        flight_price = estimated_flight.get('price_vnd', 0)
+                        
+                        # Đảm bảo giá tối thiểu hợp lý (ít nhất 1.5M/người cho route dài)
+                        if flight_price == 0 or flight_price < (1_500_000 * travelers):
+                            # Route dài như SGN-HAN phải có giá tối thiểu 2M/người
+                            if origin_airport_iata in ['SGN', 'HAN'] and dest_airport_iata in ['SGN', 'HAN']:
+                                flight_price = 2_000_000 * travelers
+                            else:
+                                flight_price = 1_500_000 * travelers
+                        
+                        logger.info(f"Estimated flight price: {flight_price:,.0f} VNĐ for {origin_airport_iata}->{dest_airport_iata} ({travelers} travelers)")
                     
                     # 3. Tính chi phí từ sân bay đến → destination
                     airport_to_dest_route = geo_tools.calculate_distance_time(
@@ -243,11 +259,19 @@ class OrchestratorAgent(BaseAgent):
             
             # Bước 3: Accommodation Agent - Tìm khách sạn
             logger.info("Step 3: Hotel search...")
+            
+            # Standardize nights calculation: nights = max(1, days - 1)
+            days = state.get('days', 1)
+            nights = max(1, days - 1)
+            logger.info(f"Planning: days={days} nights={nights} travelers={state.get('travelers', 1)} travel_style={state.get('travel_style', 'standard')}")
+            
             state['check_in'] = state.get('start_date')
-            if state.get('start_date') and state.get('days'):
+            state['nights'] = nights  # Store nights in state for consistency
+            if state.get('start_date') and days:
                 from datetime import datetime, timedelta
                 start = datetime.strptime(state['start_date'], '%Y-%m-%d')
-                end = start + timedelta(days=state['days'])
+                # Use nights instead of days for check_out calculation
+                end = start + timedelta(days=nights)
                 state['check_out'] = end.strftime('%Y-%m-%d')
             state = await self.accommodation_agent.execute(state)
             
@@ -256,7 +280,8 @@ class OrchestratorAgent(BaseAgent):
                 from datetime import datetime
                 start = datetime.strptime(state['check_in'], '%Y-%m-%d')
                 end = datetime.strptime(state['check_out'], '%Y-%m-%d')
-                nights = (end - start).days
+                # Use standardized nights calculation
+                nights = max(1, (end - start).days)
                 from tools.accommodation_tools import get_accommodation_tools
                 acc_tools = get_accommodation_tools()
                 state['accommodation_cost'] = acc_tools.calculate_total_accommodation_cost(
@@ -267,14 +292,16 @@ class OrchestratorAgent(BaseAgent):
             elif state.get('hotels'):
                 # Ước tính từ khách sạn đầu tiên
                 hotel = state['hotels'][0]
-                if state.get('days'):
-                    from tools.accommodation_tools import get_accommodation_tools
-                    acc_tools = get_accommodation_tools()
-                    state['accommodation_cost'] = acc_tools.calculate_total_accommodation_cost(
-                        price_per_night=hotel.get('price_per_night', 0),
-                        nights=state['days'],
-                        rooms=state.get('rooms', 1)
-                    )
+                # Use standardized nights from state
+                nights = state.get('nights', max(1, state.get('days', 1) - 1))
+                from tools.accommodation_tools import get_accommodation_tools
+                acc_tools = get_accommodation_tools()
+                state['accommodation_cost'] = acc_tools.calculate_total_accommodation_cost(
+                    price_per_night=hotel.get('price_per_night', 0),
+                    nights=nights,
+                    rooms=state.get('rooms', 1)
+                )
+                logger.info(f"Accommodation cost from hotel: {state['accommodation_cost']:,} VNĐ (nights={nights}, price_per_night={hotel.get('price_per_night', 0):,})")
             
             # Bước 4: Activities Agent - Tìm hoạt động và tính chi phí ăn uống
             logger.info("Step 4: Activities and dining...")

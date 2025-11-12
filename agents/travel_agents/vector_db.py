@@ -12,6 +12,8 @@ from pathlib import Path
 import json
 import unicodedata
 import logging
+import threading
+import asyncio
 
 from ..base_agent import BaseAgent
 
@@ -30,7 +32,15 @@ except Exception as e:
 
 
 class VectorDatabaseAgent(BaseAgent):
-    """Agent quản lý Vector Database với ChromaDB"""
+    """
+    Agent quản lý Vector Database với ChromaDB
+    
+    Thread-safe: Sử dụng lock để đảm bảo ChromaDB operations không bị concurrent access
+    Async-safe: Tất cả ChromaDB operations được wrap trong sync_to_async
+    """
+    
+    # Thread lock để đảm bảo thread-safe access cho ChromaDB
+    _chromadb_lock = threading.Lock()
     
     # City name mapping (Vietnamese with diacritics -> English)
     # Bao gồm 64 tỉnh thành Việt Nam
@@ -218,23 +228,25 @@ class VectorDatabaseAgent(BaseAgent):
                 metadatas.append(metadata)
                 ids.append(f"place_{idx}")
                 
-                # Add batch when reached batch_size
+                # Add batch when reached batch_size - thread-safe
                 if len(documents) >= batch_size:
+                    with self._chromadb_lock:
+                        self.collection.add(
+                            documents=documents,
+                            metadatas=metadatas,
+                            ids=ids
+                        )
+                    print(f"   [OK] Added batch: {len(ids)} documents")
+                    documents, metadatas, ids = [], [], []
+            
+            # Add remaining documents - thread-safe
+            if documents:
+                with self._chromadb_lock:
                     self.collection.add(
                         documents=documents,
                         metadatas=metadatas,
                         ids=ids
                     )
-                    print(f"   [OK] Added batch: {len(ids)} documents")
-                    documents, metadatas, ids = [], [], []
-            
-            # Add remaining documents
-            if documents:
-                self.collection.add(
-                    documents=documents,
-                    metadatas=metadatas,
-                    ids=ids
-                )
                 print(f"   [OK] Added final batch: {len(ids)} documents")
             
             print(f"[OK] Successfully added {df.shape[0]} places to vector database")
@@ -311,28 +323,30 @@ class VectorDatabaseAgent(BaseAgent):
                 metadatas.append(metadata)
                 ids.append(f"json_{place_data.get('source', 'json')}_{idx}")
                 
-                # Add batch when reached batch_size
+                # Add batch when reached batch_size - thread-safe
                 if len(documents) >= batch_size:
                     try:
-                        self.collection.add(
-                            documents=documents,
-                            metadatas=metadatas,
-                            ids=ids
-                        )
+                        with self._chromadb_lock:
+                            self.collection.add(
+                                documents=documents,
+                                metadatas=metadatas,
+                                ids=ids
+                            )
                         print(f"   [OK] Added batch: {len(ids)} documents")
                         documents, metadatas, ids = [], [], []
                     except Exception as e:
                         logger.error(f"Error adding batch: {e}")
                         documents, metadatas, ids = [], [], []
             
-            # Add remaining documents
+            # Add remaining documents - thread-safe
             if documents:
                 try:
-                    self.collection.add(
-                        documents=documents,
-                        metadatas=metadatas,
-                        ids=ids
-                    )
+                    with self._chromadb_lock:
+                        self.collection.add(
+                            documents=documents,
+                            metadatas=metadatas,
+                            ids=ids
+                        )
                     print(f"   [OK] Added final batch: {len(ids)} documents")
                 except Exception as e:
                     logger.error(f"Error adding final batch: {e}")
@@ -383,7 +397,7 @@ class VectorDatabaseAgent(BaseAgent):
         
         return ". ".join(parts)
     
-    def semantic_search(
+    def _semantic_search_sync(
         self, 
         query: str, 
         n_results: int = 10,
@@ -391,7 +405,7 @@ class VectorDatabaseAgent(BaseAgent):
         category_filter: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """
-        Semantic search trong vector database
+        Synchronous semantic search - thread-safe với lock
         
         Args:
             query: Query text
@@ -406,50 +420,99 @@ class VectorDatabaseAgent(BaseAgent):
             logger.warning("Vector DB collection not available, returning empty results")
             return []
         
+        # Thread-safe access với lock
+        with self._chromadb_lock:
+            try:
+                # Build where clause for filtering
+                where = None
+                if city_filter:
+                    normalized_city = self._normalize_city_name(city_filter)
+                    where = {"city": {"$eq": normalized_city}}
+                
+                # Query vector database (blocking I/O)
+                results = self.collection.query(
+                    query_texts=[query],
+                    n_results=n_results,
+                    where=where
+                )
+                
+                # Nếu không có kết quả với city filter, thử lại không có filter
+                if not results or not results.get('metadatas') or len(results['metadatas'][0]) == 0:
+                    if where:
+                        logger.debug(f"No results with city filter '{normalized_city}', retrying without filter")
+                        results = self.collection.query(
+                            query_texts=[query],
+                            n_results=n_results
+                        )
+                
+                # Format results
+                places = []
+                if results and results.get('metadatas') and len(results['metadatas'][0]) > 0:
+                    for i, metadata in enumerate(results['metadatas'][0]):
+                        place = {
+                            'name': metadata.get('name', ''),
+                            'city': metadata.get('city', ''),
+                            'category': metadata.get('category', ''),
+                            'rating': metadata.get('rating', 0),
+                            'price': metadata.get('price', 0),
+                            'price_level': metadata.get('price_level', 0),
+                            'description': metadata.get('description', ''),
+                            'latitude': metadata.get('latitude'),
+                            'longitude': metadata.get('longitude'),
+                            'similarity_score': 1 - results['distances'][0][i] if results.get('distances') and len(results['distances'][0]) > i else 0,
+                            'image_url': metadata.get('image_url'),
+                            'province': metadata.get('province'),
+                            'source': metadata.get('source', '')
+                        }
+                        places.append(place)
+                
+                return places
+                
+            except Exception as e:
+                logger.error(f"Error in semantic search: {e}", exc_info=True)
+                return []
+    
+    def semantic_search(
+        self, 
+        query: str, 
+        n_results: int = 10,
+        city_filter: Optional[str] = None,
+        category_filter: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Semantic search - sync method (backward compatible)
+        Sử dụng _semantic_search_sync với thread-safe lock
+        """
+        return self._semantic_search_sync(query, n_results, city_filter, category_filter)
+    
+    async def semantic_search_async(
+        self, 
+        query: str, 
+        n_results: int = 10,
+        city_filter: Optional[str] = None,
+        category_filter: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Async semantic search - safe for async context
+        Wraps sync method trong asyncio.to_thread để tránh blocking event loop
+        """
         try:
-            # Build where clause for filtering
-            # Note: Only use city_filter, let semantic search handle category matching
-            where = None
-            if city_filter:
-                # Normalize city name
-                normalized_city = self._normalize_city_name(city_filter)
-                where = {"city": {"$eq": normalized_city}}
-            
-            # Query vector database
-            results = self.collection.query(
-                query_texts=[query],
-                n_results=n_results,
-                where=where
+            # Chạy sync method trong thread pool để không block event loop
+            loop = asyncio.get_event_loop()
+            result = await loop.run_in_executor(
+                None,
+                self._semantic_search_sync,
+                query,
+                n_results,
+                city_filter,
+                category_filter
             )
-            
-            # Format results
-            places = []
-            if results and results['metadatas'] and len(results['metadatas'][0]) > 0:
-                for i, metadata in enumerate(results['metadatas'][0]):
-                    place = {
-                        'name': metadata.get('name', ''),
-                        'city': metadata.get('city', ''),
-                        'category': metadata.get('category', ''),
-                        'rating': metadata.get('rating', 0),
-                        'price': metadata.get('price', 0),
-                        'price_level': metadata.get('price_level', 0),
-                        'description': metadata.get('description', ''),
-                        'latitude': metadata.get('latitude'),
-                        'longitude': metadata.get('longitude'),
-                        'similarity_score': 1 - results['distances'][0][i] if results['distances'] else 0,
-                        'image_url': metadata.get('image_url'),
-                        'province': metadata.get('province'),
-                        'source': metadata.get('source', '')
-                    }
-                    places.append(place)
-            
-            return places
-            
+            return result
         except Exception as e:
-            print(f"❌ Error in semantic search: {e}")
+            logger.error(f"Error in async semantic search: {e}", exc_info=True)
             return []
     
-    def get_recommendations(
+    def _get_recommendations_sync(
         self,
         destination: str,
         interests: str,
@@ -459,7 +522,7 @@ class VectorDatabaseAgent(BaseAgent):
         n_results: int = 20
     ) -> Dict[str, List[Dict[str, Any]]]:
         """
-        Lấy recommendations cho travel plan
+        Synchronous get_recommendations - thread-safe
         
         Args:
             destination: Điểm đến
@@ -472,37 +535,77 @@ class VectorDatabaseAgent(BaseAgent):
         Returns:
             Dict với hotels, restaurants, attractions
         """
-        # Build search query
-        query = f"Du lịch {destination}. Sở thích: {interests}. Ngân sách: {budget} VND. {days} ngày. {travelers} người."
-        
         results = {
             'hotels': [],
             'restaurants': [],
             'attractions': []
         }
         
-        # Search hotels (semantic search will understand "hotel" from query)
-        results['hotels'] = self.semantic_search(
+        # Search hotels
+        results['hotels'] = self._semantic_search_sync(
             query=f"Khách sạn hotel resort tại {destination}. Ngân sách {budget} VND. Phù hợp {travelers} người.",
             n_results=n_results,
             city_filter=destination
         )
         
-        # Search restaurants (semantic search will understand "restaurant" from query)
-        results['restaurants'] = self.semantic_search(
+        # Search restaurants
+        results['restaurants'] = self._semantic_search_sync(
             query=f"Nhà hàng restaurant quán ăn tại {destination}. Ẩm thực {interests}. Đặc sản địa phương.",
             n_results=n_results,
             city_filter=destination
         )
         
-        # Search attractions (semantic search will understand "attraction" from query)
-        results['attractions'] = self.semantic_search(
+        # Search attractions
+        results['attractions'] = self._semantic_search_sync(
             query=f"Điểm tham quan attraction du lịch tại {destination}. Hoạt động {interests}. Văn hóa lịch sử.",
             n_results=n_results,
             city_filter=destination
         )
         
         return results
+    
+    def get_recommendations(
+        self,
+        destination: str,
+        interests: str,
+        budget: int,
+        days: int,
+        travelers: int = 1,
+        n_results: int = 20
+    ) -> Dict[str, List[Dict[str, Any]]]:
+        """
+        Get recommendations - sync method (backward compatible)
+        """
+        return self._get_recommendations_sync(destination, interests, budget, days, travelers, n_results)
+    
+    async def get_recommendations_async(
+        self,
+        destination: str,
+        interests: str,
+        budget: int,
+        days: int,
+        travelers: int = 1,
+        n_results: int = 20
+    ) -> Dict[str, List[Dict[str, Any]]]:
+        """
+        Async get_recommendations - safe for async context
+        """
+        try:
+            loop = asyncio.get_event_loop()
+            result = await loop.run_in_executor(
+                None,
+                self._get_recommendations_sync,
+                destination,
+                interests,
+                budget,
+                days,
+                travelers,
+                n_results
+            )
+            return result
+        except Exception as e:
+            logger.error(f"Error in async get_recommendations: {e}", exc_info=True)
+            return {'hotels': [], 'restaurants': [], 'attractions': []}
     
     def query(self, namespace: str, embedding: List[float], top_k: int = 10) -> List[Dict[str, Any]]:
         """
@@ -544,8 +647,9 @@ class VectorDatabaseAgent(BaseAgent):
         try:
             self.log_input({'ids': ids})
             
-            # Get documents from collection
-            results = self.collection.get(ids=ids)
+            # Get documents from collection - thread-safe
+            with self._chromadb_lock:
+                results = self.collection.get(ids=ids)
             
             documents = []
             if results and results.get('metadatas'):
@@ -579,7 +683,9 @@ class VectorDatabaseAgent(BaseAgent):
             count = self.collection.count()
             
             # Sample some documents to get city/category distribution
-            sample = self.collection.get(limit=1000)
+            # Thread-safe access với lock
+            with self._chromadb_lock:
+                sample = self.collection.get(limit=1000)
             
             cities = set()
             categories = set()

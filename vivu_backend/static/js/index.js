@@ -1272,91 +1272,85 @@
             });
         }
 
-        // AI Chat Modal
+        // AI Chat Modal - Only initialize if elements exist (for backward compatibility)
         const aiBubble = document.getElementById('ai-bubble');
         const aiChatModal = document.getElementById('ai-chat-modal');
-        const chatClose = document.getElementById('chat-close');
-        const chatSend = document.getElementById('chat-send');
-        const chatInput = document.getElementById('chat-input');
-        const chatMessages = document.getElementById('chat-messages');
+        
+        if (aiBubble && aiChatModal) {
+            const chatClose = document.getElementById('chat-close');
+            const chatSend = document.getElementById('chat-send');
+            const chatInput = document.getElementById('chat-input');
+            const chatMessages = document.getElementById('chat-messages');
 
-        // Mock AI responses
-        const mockResponses = [
-            'Tôi có thể giúp bạn tìm địa điểm phù hợp cho chuyến đi của mình. Bạn muốn đi đâu?',
-            'Dựa trên ngân sách của bạn, tôi đề xuất nên lưu trú ở khu vực trung tâm để tiện di chuyển.',
-            'Địa điểm này rất phổ biến và có rating cao. Bạn nên đặt chỗ trước để có giá tốt.',
-            'Thời gian này là mùa cao điểm, giá có thể cao hơn bình thường khoảng 20-30%.',
-            'Tôi có thể giúp bạn tạo một lịch trình chi tiết cho chuyến đi. Bạn muốn bắt đầu không?'
-        ];
+            if (chatClose && chatSend && chatInput && chatMessages) {
+                function addMessage(text, isUser = false) {
+                    const messageDiv = document.createElement('div');
+                    messageDiv.className = `message ${isUser ? 'user' : 'ai'}`;
+                    messageDiv.textContent = text;
+                    chatMessages.appendChild(messageDiv);
+                    chatMessages.scrollTop = chatMessages.scrollHeight;
+                }
 
-        let responseIndex = 0;
-
-        function addMessage(text, isUser = false) {
-            const messageDiv = document.createElement('div');
-            messageDiv.className = `message ${isUser ? 'user' : 'ai'}`;
-            messageDiv.textContent = text;
-            chatMessages.appendChild(messageDiv);
-            chatMessages.scrollTop = chatMessages.scrollHeight;
-        }
-
-        aiBubble.addEventListener('click', () => {
-            aiChatModal.classList.toggle('open');
-        });
-
-        chatClose.addEventListener('click', () => {
-            aiChatModal.classList.remove('open');
-        });
-
-        async function sendMessage() {
-            const message = chatInput.value.trim();
-            if (!message) return;
-
-            addMessage(message, true);
-            chatInput.value = '';
-            chatSend.disabled = true;
-            chatSend.textContent = 'Đang gửi...';
-
-            try {
-                // Gọi RAG API
-                const response = await fetch('/api/v1/chat/', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': getCookie('csrftoken')
-                    },
-                    body: JSON.stringify({
-                        message: message
-                    })
+                aiBubble.addEventListener('click', () => {
+                    aiChatModal.classList.toggle('open');
                 });
 
-                const data = await response.json();
+                chatClose.addEventListener('click', () => {
+                    aiChatModal.classList.remove('open');
+                });
 
-                if (response.ok && data.status === 'success') {
-                    addMessage(data.message, false);
-                    
-                    // Hiển thị sources nếu có
-                    if (data.sources && data.sources.length > 0) {
-                        const sourcesText = 'Nguồn tham khảo: ' + data.sources.map(s => s.name).join(', ');
-                        addMessage(sourcesText, false);
+                async function sendMessage() {
+                    const message = chatInput.value.trim();
+                    if (!message) return;
+
+                    addMessage(message, true);
+                    chatInput.value = '';
+                    chatSend.disabled = true;
+                    chatSend.textContent = 'Đang gửi...';
+
+                    try {
+                        // Gọi RAG API
+                        const response = await fetch('/api/v1/chat/', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': getCookie('csrftoken')
+                            },
+                            body: JSON.stringify({
+                                message: message
+                            })
+                        });
+
+                        const data = await response.json();
+
+                        if (response.ok && data.status === 'success') {
+                            addMessage(data.message, false);
+                            
+                            // Hiển thị sources nếu có
+                            if (data.sources && data.sources.length > 0) {
+                                const sourcesText = 'Nguồn tham khảo: ' + data.sources.map(s => s.name).join(', ');
+                                addMessage(sourcesText, false);
+                            }
+                        } else {
+                            addMessage(data.error || 'Có lỗi xảy ra. Vui lòng thử lại.', false);
+                        }
+                    } catch (error) {
+                        console.error('Chat error:', error);
+                        addMessage('Lỗi kết nối. Vui lòng kiểm tra kết nối mạng và thử lại.', false);
+                    } finally {
+                        chatSend.disabled = false;
+                        chatSend.textContent = 'Gửi';
                     }
-                } else {
-                    addMessage(data.error || 'Có lỗi xảy ra. Vui lòng thử lại.', false);
                 }
-            } catch (error) {
-                console.error('Chat error:', error);
-                addMessage('Lỗi kết nối. Vui lòng kiểm tra kết nối mạng và thử lại.', false);
-            } finally {
-                chatSend.disabled = false;
-                chatSend.textContent = 'Gửi';
+
+                chatSend.addEventListener('click', sendMessage);
+                chatInput.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') {
+                        sendMessage();
+                    }
+                });
             }
         }
-
-        chatSend.addEventListener('click', sendMessage);
-        chatInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                sendMessage();
-            }
-        });
 
         function getCookie(name) {
             let cookieValue = null;
@@ -1457,3 +1451,45 @@
             loadPopularPlaces();
             loadNearbyPlaces();
         }
+
+        /* ===================================
+         * SCROLL ANIMATIONS
+         * =================================== */
+        
+        // Check if user prefers reduced motion
+        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        
+        // Scroll animation handler
+        function handleScrollAnimations() {
+            if (prefersReducedMotion) {
+                // Skip animations if user prefers reduced motion
+                return;
+            }
+            
+            const scrollElements = document.querySelectorAll('.scroll-animate');
+            const elementInView = (el, offset = 100) => {
+                const elementTop = el.getBoundingClientRect().top;
+                return (
+                    elementTop <= 
+                    (window.innerHeight || document.documentElement.clientHeight) - offset
+                );
+            };
+            
+            scrollElements.forEach((el) => {
+                if (elementInView(el, 100)) {
+                    el.classList.add('animate');
+                }
+            });
+        }
+        
+        // Throttle scroll event for performance
+        let scrollTimeout;
+        window.addEventListener('scroll', () => {
+            if (scrollTimeout) {
+                window.cancelAnimationFrame(scrollTimeout);
+            }
+            scrollTimeout = window.requestAnimationFrame(handleScrollAnimations);
+        });
+        
+        // Run once on page load
+        handleScrollAnimations();

@@ -383,7 +383,10 @@
                 <img src="/static/img/logo_crop-Photoroom.png" alt="Vi Vu Logo" class="logo-image">
                 <h1 class="logo-brand">Vi Vu</h1>
             </a>
-            <a href="/#tech" class="back-link">← Quay lại</a>
+            <div style="display: flex; gap: 1rem; align-items: center;">
+                <a href="/ai-chat/" class="back-link">🤖 AI Chat Assistant</a>
+                <a href="/#tech" class="back-link">← Quay lại</a>
+            </div>
         </div>
     </nav>
 
@@ -607,6 +610,20 @@ result = app.invoke({
                 }
             });
         }
+
+        // AI Chat Assistant Function
+        function openAIChat() {
+            const aiBubble = document.getElementById('ai-bubble');
+            const aiChatModal = document.getElementById('ai-chat-modal');
+            if (aiBubble) {
+                aiBubble.click();
+            } else if (aiChatModal) {
+                aiChatModal.classList.add('open');
+            } else {
+                alert('AI Chat Assistant đang được cập nhật. Vui lòng thử lại sau.');
+            }
+        }
+        window.openAIChat = openAIChat;
     </script>
     
     <!-- FOOTER -->

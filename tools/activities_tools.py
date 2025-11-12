@@ -85,16 +85,34 @@ class ActivitiesTools:
         activities = []
         
         # Ưu tiên sử dụng Vector DB để tìm kiếm semantic
+        vector_db = None
         try:
             from agents.travel_agents.vector_db import get_vector_db_agent
             vector_db = get_vector_db_agent()
-            
-            if vector_db and vector_db.collection:
+        except (Exception, SystemExit, KeyboardInterrupt) as e:
+            # Bắt tất cả exceptions, kể cả panic từ Rust/ChromaDB
+            logger.debug(f"Vector DB not available: {type(e).__name__}: {e}")
+            vector_db = None
+        except BaseException as e:
+            # Bắt cả BaseException (bao gồm SystemExit, KeyboardInterrupt)
+            logger.debug(f"Vector DB not available (BaseException): {type(e).__name__}: {e}")
+            vector_db = None
+        
+        if vector_db and vector_db.collection:
+            try:
                 # Xây dựng query tự nhiên dựa trên destination và activity_type
+                # Augment query for wellness/spa activities
+                base_query = f"Điểm tham quan du lịch tại {destination}"
+                
+                # Check if travel_style includes wellness/spa keywords
+                travel_style_lower = str(travel_style).lower()
+                if 'wellness' in travel_style_lower or 'spa' in travel_style_lower:
+                    base_query += " spa OR wellness OR 'massage' OR 'retreat' OR 'hot springs' OR 'therapeutic'"
+                
                 if activity_type:
-                    query = f"Điểm tham quan {activity_type} tại {destination}. Hoạt động du lịch thú vị, phù hợp phong cách {travel_style}"
+                    query = f"{base_query} {activity_type}. Hoạt động du lịch thú vị, phù hợp phong cách {travel_style}"
                 else:
-                    query = f"Điểm tham quan du lịch tại {destination}. Hoạt động thú vị, phù hợp phong cách {travel_style}. Địa điểm nổi tiếng, hấp dẫn"
+                    query = f"{base_query}. Hoạt động thú vị, phù hợp phong cách {travel_style}. Địa điểm nổi tiếng, hấp dẫn"
                 
                 # Semantic search với Vector DB
                 vector_results = vector_db.semantic_search(
@@ -140,34 +158,14 @@ class ActivitiesTools:
                         })
                 
                 logger.info(f"Found {len(activities)} activities from Vector DB")
-        except Exception as e:
-            logger.warning(f"Vector DB search failed: {e}")
+            except Exception as e:
+                logger.warning(f"Vector DB search failed: {e}")
         
-        # Fallback: Sample data nếu không có Vector DB hoặc không đủ kết quả
-        if len(activities) < 3:
-            fallback_activities = [
-                {
-                    'name': f'Tham quan {destination}',
-                    'type': 'sightseeing',
-                    'price_per_person': 0,
-                    'duration_hours': 2,
-                    'description': f'Khám phá {destination}',
-                    'source': 'fallback'
-                },
-                {
-                    'name': 'Bảo tàng địa phương',
-                    'type': 'museum',
-                    'price_per_person': 50000,
-                    'duration_hours': 1.5,
-                    'description': 'Tìm hiểu văn hóa và lịch sử địa phương',
-                    'source': 'fallback'
-                }
-            ]
-            # Merge, tránh duplicate
-            existing_names = {a.get('name', '') for a in activities}
-            for act in fallback_activities:
-                if act.get('name', '') not in existing_names:
-                    activities.append(act)
+        # Fallback: Query từ database nếu không có Vector DB hoặc không đủ kết quả
+        # Note: Function này được gọi từ async context, nên không thể query Django ORM trực tiếp
+        # Query sẽ được thực hiện trong ActivitiesAgent với sync_to_async
+        if len(activities) < 5:
+            logger.debug(f"Insufficient activities ({len(activities)}), but database query must be done in agent with sync_to_async")
         
         # Lọc theo type và price
         if activity_type:
@@ -439,6 +437,46 @@ class ActivitiesTools:
         
         return restaurants
     
+    def _map_travel_style_to_base(self, travel_style: str) -> str:
+        """
+        Map extended travel styles về base styles (budget, standard, luxury)
+        để tương thích với DINING_COSTS
+        
+        Args:
+            travel_style: Travel style (có thể là extended style)
+            
+        Returns:
+            Base style: 'budget', 'standard', hoặc 'luxury'
+        """
+        # Core styles
+        if travel_style in ['budget', 'standard', 'luxury']:
+            return travel_style
+        
+        # Extended styles mapping
+        style_mapping = {
+            # Gần budget
+            'religious': 'budget',
+            'eco': 'budget',
+            
+            # Gần standard
+            'adventure': 'standard',
+            'cultural': 'standard',
+            'family': 'standard',
+            'slow': 'standard',
+            'digital_nomad': 'standard',
+            'photography': 'standard',
+            'extreme': 'standard',
+            'festival': 'standard',
+            
+            # Gần luxury
+            'gastronomy': 'luxury',
+            'wellness': 'luxury',
+            'romantic': 'luxury',
+            'shop_leisure': 'luxury',
+        }
+        
+        return style_mapping.get(travel_style, 'standard')
+    
     def calculate_dining_cost(
         self,
         days: int,
@@ -451,23 +489,30 @@ class ActivitiesTools:
         Args:
             days: Số ngày
             travelers: Số người
-            travel_style: 'budget', 'standard', 'luxury'
+            travel_style: Travel style (có thể là extended style: 'budget', 'standard', 'luxury', 'cultural', 'gastronomy', etc.)
             
         Returns:
             Dict với breakdown chi tiết
         """
+        # Map extended style về base style để tương thích với DINING_COSTS
+        base_style = self._map_travel_style_to_base(travel_style)
         costs = self.DINING_COSTS
         
-        breakfast_cost = costs['breakfast'][travel_style] * days * travelers
-        lunch_cost = costs['lunch'][travel_style] * days * travelers
-        dinner_cost = costs['dinner'][travel_style] * days * travelers
-        snack_cost = costs['snack'][travel_style] * days * travelers * 1.5  # 1.5 snack/ngày
-        drink_cost = costs['drink'][travel_style] * days * travelers * 2  # 2 lần giải khát/ngày
+        # Đảm bảo base_style tồn tại trong costs
+        if base_style not in costs['breakfast']:
+            logger.warning(f"Unknown base style '{base_style}', using 'standard'")
+            base_style = 'standard'
+        
+        breakfast_cost = costs['breakfast'][base_style] * days * travelers
+        lunch_cost = costs['lunch'][base_style] * days * travelers
+        dinner_cost = costs['dinner'][base_style] * days * travelers
+        snack_cost = costs['snack'][base_style] * days * travelers * 1.5  # 1.5 snack/ngày
+        drink_cost = costs['drink'][base_style] * days * travelers * 2  # 2 lần giải khát/ngày
         
         # Trà chiều chỉ cho standard và luxury
         afternoon_tea_cost = 0
-        if travel_style in ['standard', 'luxury']:
-            afternoon_tea_cost = costs['afternoon_tea'][travel_style] * days * travelers
+        if base_style in ['standard', 'luxury']:
+            afternoon_tea_cost = costs['afternoon_tea'][base_style] * days * travelers
         
         total = breakfast_cost + lunch_cost + dinner_cost + snack_cost + drink_cost + afternoon_tea_cost
         
@@ -481,8 +526,9 @@ class ActivitiesTools:
                 'drinks': round(drink_cost),
                 'afternoon_tea': round(afternoon_tea_cost)
             },
-            'per_person_per_day': round(total / (days * travelers)),
-            'travel_style': travel_style
+            'per_person_per_day': round(total / (days * travelers)) if (days * travelers) > 0 else 0,
+            'travel_style': travel_style,
+            'base_style_used': base_style  # Log để debug
         }
     
     def suggest_activities_for_day(
