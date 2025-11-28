@@ -14,7 +14,7 @@ sys.path.insert(0, str(PROJECT_ROOT / 'vivu_backend'))
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'vivu_core.settings')
 django.setup()
 
-from agents.travel_agents.activities_agent import ActivitiesAgent
+from vivu_backend.agents.travel_agents.activities_agent import ActivitiesAgent
 
 async def test():
     agent = ActivitiesAgent()
