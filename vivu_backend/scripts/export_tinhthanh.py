@@ -6,8 +6,10 @@ import csv
 import json
 from pathlib import Path
 
-db_path = Path(__file__).resolve().parent.parent / 'vivu_backend' / 'vivudb.sqlite3'
-output_dir = Path(__file__).resolve().parent.parent / 'data'
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT = BACKEND_DIR.parent
+db_path = BACKEND_DIR / 'vivudb.sqlite3'
+output_dir = REPO_ROOT / 'data'
 
 # Tạo thư mục output nếu chưa có
 output_dir.mkdir(exist_ok=True)

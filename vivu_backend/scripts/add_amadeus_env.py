@@ -2,8 +2,8 @@
 import os
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-ENV_FILE = PROJECT_ROOT / '.env'
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ENV_FILE = REPO_ROOT / '.env'
 
 # Amadeus credentials
 # NOTE: Replace with your own API keys from https://developers.amadeus.com/

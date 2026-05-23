@@ -16,14 +16,14 @@ Script `scrape_vietnam_tourism_db.py` được thiết kế để cào toàn b�
 
 ```bash
 cd TRAVEL_PLANNER
-python scripts/scrape_vietnam_tourism_db.py
+python vivu_backend/scripts/scrape_vietnam_tourism_db.py
 ```
 
 ### Chạy ở background (Windows PowerShell)
 
 ```powershell
 cd TRAVEL_PLANNER
-python scripts/scrape_vietnam_tourism_db.py > scrape_log.txt 2>&1
+python vivu_backend/scripts/scrape_vietnam_tourism_db.py > scrape_log.txt 2>&1
 ```
 
 ### Kiểm tra tiến trình

@@ -15,12 +15,12 @@ pip install pytest pytest-django pytest-asyncio
 2. **Chạy test:**
 ```bash
 cd TRAVEL_PLANNER
-pytest tests/test_travel_plan_preview.py -v
+pytest vivu_backend/tests/test_travel_plan_preview.py -v
 ```
 
 3. **Chạy với output chi tiết:**
 ```bash
-pytest tests/test_travel_plan_preview.py -v -s --tb=short
+pytest vivu_backend/tests/test_travel_plan_preview.py -v -s --tb=short
 ```
 
 ### Expected Output

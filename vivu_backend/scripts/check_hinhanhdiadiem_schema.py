@@ -4,7 +4,7 @@
 import sqlite3
 from pathlib import Path
 
-db_path = Path(__file__).resolve().parent.parent / 'vivu_backend' / 'vivudb.sqlite3'
+db_path = Path(__file__).resolve().parent.parent / 'vivudb.sqlite3'
 
 conn = sqlite3.connect(str(db_path))
 cursor = conn.cursor()
