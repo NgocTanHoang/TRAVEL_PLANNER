@@ -240,6 +240,20 @@
                         </p>
                     </div>
 
+                    <div class="mt-5 flex flex-wrap gap-3">
+                        <a href="{% url 'travel-plan' %}"
+                           class="ai-glow inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white premium-easing hover:-translate-y-0.5"
+                           style="background: rgb(var(--primary));">
+                            <i class="fa-solid fa-route"></i>
+                            Tạo lịch trình từ điểm đến này
+                        </a>
+                        <a href="{% url 'places:submit_place' %}"
+                           class="theme-btn-secondary inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium premium-easing hover:-translate-y-0.5">
+                            <i class="fa-solid fa-location-dot"></i>
+                            Đề xuất địa điểm mới
+                        </a>
+                    </div>
+
                     <div class="search-pill flex flex-col gap-3 rounded-full border border-slate-200 px-3 py-3 shadow-sm premium-easing hover:shadow-md sm:px-4 md:flex-row md:items-center md:gap-0">
                         <div class="search-input-shell relative min-w-0 flex-1 rounded-full">
                             <i class="fa-solid fa-map-marker-alt pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-sm" style="color: rgb(var(--primary));"></i>
