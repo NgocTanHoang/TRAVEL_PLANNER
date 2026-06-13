@@ -135,17 +135,116 @@ body[data-nav-mode="floating"] {
   background-color: var(--background-hex);
 }
 
+.page-shell {
+  background:
+    radial-gradient(circle at top left, rgba(16, 185, 129, 0.08), transparent 28%),
+    radial-gradient(circle at bottom right, rgba(14, 116, 144, 0.08), transparent 24%),
+    linear-gradient(180deg, color-mix(in srgb, var(--background-hex) 96%, #ffffff 4%) 0%, var(--background-hex) 100%);
+}
+
 .landing-body {
   background:
-    radial-gradient(circle at top, rgba(16, 185, 129, 0.1), transparent 26%),
-    linear-gradient(180deg, #f8fffd 0%, #edf8f3 42%, #f8fafc 100%);
+    radial-gradient(circle at top left, rgba(16, 185, 129, 0.08), transparent 28%),
+    radial-gradient(circle at 82% 18%, rgba(52, 211, 153, 0.08), transparent 20%),
+    linear-gradient(180deg, var(--background-hex) 0%, var(--muted-hex) 48%, var(--background-hex) 100%);
   color: var(--foreground-hex);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.landing-parallax-video,
+.landing-parallax-overlay {
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+
+.landing-console {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(8, 15, 32, 0.52);
+  box-shadow:
+    0 18px 48px rgba(2, 6, 23, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px);
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+}
+
+.landing-console-input,
+.landing-console-submit {
+  position: relative;
+  z-index: 0;
+}
+
+.landing-console-input {
+  min-height: 3.75rem;
+  color: #ffffff;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.landing-console-input::placeholder {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.landing-console-input:focus {
+  border-color: rgba(110, 231, 183, 0.42);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+}
+
+.landing-console-submit {
+  min-height: 3.75rem;
+  box-shadow: 0 18px 34px rgba(16, 185, 129, 0.22);
+}
+
+.landing-hero-copy {
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+}
+
+.landing-section {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--background-hex) 96%, transparent) 0%, var(--background-hex) 100%);
+}
+
+.landing-section-kicker,
+.landing-card-kicker {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgb(110 231 183);
+}
+
+.landing-section-heading {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: clamp(2.25rem, 3vw, 3rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+}
+
+.landing-section-copy,
+.landing-card-copy {
+  color: var(--color-text-secondary);
+  font-size: 1rem;
+  line-height: 1.9;
+}
+
+.landing-card-title {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--color-text-primary);
 }
 
 .landing-body .site-footer-shell {
-  background: rgba(255, 255, 255, 0.78);
+  background: color-mix(in srgb, var(--card-hex) 88%, transparent);
   color: var(--foreground-hex);
-  border-top-color: rgba(15, 23, 42, 0.08);
+  border-top-color: color-mix(in srgb, var(--border-hex) 84%, transparent);
 }
 
 .landing-body .site-footer-shell .footer-heading,
@@ -155,7 +254,7 @@ body[data-nav-mode="floating"] {
 
 .landing-body .site-footer-shell .footer-link,
 .landing-body .site-footer-shell .footer-muted {
-  color: rgba(39, 39, 42, 0.72);
+  color: var(--muted-foreground-hex);
 }
 
 html.dark .landing-body,
@@ -164,6 +263,12 @@ html[data-theme="dark"] .landing-body {
     radial-gradient(circle at top, rgba(20, 184, 166, 0.08), transparent 24%),
     linear-gradient(180deg, #020617 0%, #071021 48%, #020617 100%);
   color: #F8FAFC;
+}
+
+html.dark .landing-section,
+html[data-theme="dark"] .landing-section {
+  background:
+    linear-gradient(180deg, rgba(2, 6, 23, 0.92) 0%, rgba(7, 16, 33, 0.98) 100%);
 }
 
 html.dark .landing-body .site-footer-shell,
@@ -318,6 +423,75 @@ h6 {
   border: 1px solid var(--color-border-glass);
   box-shadow: var(--color-shadow-strong);
   backdrop-filter: blur(24px);
+}
+
+.nav-shell {
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+  color: #f8fafc;
+}
+
+.nav-shell.nav-floating {
+  background: transparent;
+  border: none;
+  backdrop-filter: none;
+}
+
+.nav-shell.nav-solid,
+.nav-shell.nav-scrolled {
+  background: rgba(15, 23, 42, 0.75);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 18px 50px rgba(2, 6, 23, 0.28);
+}
+
+.nav-brand-mark,
+.nav-icon-button,
+.nav-user-button,
+.nav-utility-pill {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: 0 0 30px rgba(16, 185, 129, 0.10);
+  backdrop-filter: blur(20px);
+}
+
+.nav-link,
+.nav-utility-link,
+.nav-utility-pill,
+.nav-icon-button,
+.nav-user-button {
+  color: #f8fafc;
+}
+
+.nav-link:hover,
+.nav-link.is-active,
+.nav-utility-link:hover {
+  color: #9cf2e8;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.nav-icon-button:hover,
+.nav-user-button:hover,
+.nav-utility-pill:hover {
+  border-color: rgba(156, 242, 232, 0.35);
+  background: rgba(255, 255, 255, 0.10);
+  color: #9cf2e8;
+}
+
+.site-footer-shell {
+  background: color-mix(in srgb, var(--card-hex) 74%, transparent);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: var(--color-shadow-strong);
+  backdrop-filter: blur(24px);
+}
+
+.footer-link {
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+.footer-link:hover {
+  color: #9cf2e8;
 }
 
 .ease-cinematic {
@@ -587,4 +761,19 @@ body[data-nav-mode="floating"] .nav-user-button:hover {
 .nav-shell svg,
 .nav-shell i {
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.35));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .landing-parallax-video,
+  .landing-parallax-overlay,
+  .landing-console,
+  .landing-hero-copy {
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
 }

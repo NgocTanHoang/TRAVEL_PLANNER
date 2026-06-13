@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -10,8 +11,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "vivu_backend"
 OUTPUT_DIR = REPO_ROOT / "vivu_scraper" / "outputs"
 
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+def _bootstrap_runtime() -> None:
+    for path in (BACKEND_DIR, REPO_ROOT):
+        path_str = str(path)
+        if path_str not in sys.path:
+            sys.path.insert(0, path_str)
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "vivu_core.settings")
+
+
+_bootstrap_runtime()
 
 from vivu_scraper.services.harvest_orchestrator import HarvestOrchestrator
 
@@ -71,6 +79,7 @@ def run_harvest(args: argparse.Namespace) -> int:
     orchestrator = HarvestOrchestrator(
         source=args.source,
         batch_size=args.batch_size,
+        province_filters=[args.province] if args.province else None,
     )
     orchestrator.run(
         limit=args.limit,
@@ -106,6 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
     harvest.add_argument("--categories", default="all")
     harvest.add_argument("--max-pages-per-category", type=int, default=None)
     harvest.add_argument("--skip-vector-sync", action="store_true")
+    harvest.add_argument("--province", default=None)
 
     return parser
 

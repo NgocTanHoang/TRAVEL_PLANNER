@@ -379,6 +379,17 @@ class BudgetTools:
         Returns:
             Dict với phân tích và đề xuất
         """
+        if total_budget <= 0:
+            zero_allocation = {
+                key: 0.0
+                for key in breakdown.keys()
+            }
+            return {
+                'allocation_percent': zero_allocation,
+                'recommendations': ['Tong ngan sach bang 0, bo qua phan tich ty trong chi phi.'],
+                'is_balanced': False
+            }
+
         allocation = {}
         for key, value in breakdown.items():
             allocation[key] = round((value / total_budget * 100), 1)

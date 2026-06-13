@@ -29,9 +29,12 @@ from django.http import StreamingHttpResponse
 import logging
 import asyncio
 import traceback
+import re
+import unicodedata
 from typing import Dict, Any, List, Optional
 from pydantic import ValidationError as PydanticValidationError
 import requests
+from asgiref.sync import sync_to_async
 
 from apps.analytics.models import YeuCauLoTrinh
 from apps.analytics.services import (
@@ -77,6 +80,10 @@ from .travel_plan_serializers import (
 
 logger = logging.getLogger(__name__)
 ensure_sensitive_log_filter(logger)
+
+
+async def _cap_nhat_yeu_cau_lo_trinh_async(ma_yeu_cau: Optional[int], **kwargs: Any) -> None:
+    await sync_to_async(cap_nhat_yeu_cau_lo_trinh, thread_sensitive=True)(ma_yeu_cau, **kwargs)
 
 
 def rate_limit_check(user_id: int, limit: int = 10, window: int = 60) -> bool:
@@ -499,7 +506,7 @@ def _execute_travel_plan_run(request, validated_data: Dict[str, Any], thread_id:
             completed_steps=completed_steps if isinstance(completed_steps, list) else None,
             extra=progress_extra,
         )
-        cap_nhat_yeu_cau_lo_trinh(
+        await _cap_nhat_yeu_cau_lo_trinh_async(
             state.get('analytics_request_id'),
             merge_du_lieu_phan_hoi={
                 'thread_id': thread_id,
@@ -1057,6 +1064,20 @@ def _extract_plan_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
     return request_data
 
 
+def _normalize_destination_lookup_key(value: Optional[str]) -> str:
+    if not value:
+        return ""
+    cleaned = str(value).replace("\x00", "").strip()
+    if not cleaned:
+        return ""
+    normalized = unicodedata.normalize("NFD", cleaned.lower())
+    normalized = normalized.replace("đ", "d")
+    normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+    normalized = re.sub(r"\b(tinh|thanh pho|tp\.?)\b", " ", normalized)
+    normalized = re.sub(r"[^a-z0-9]+", " ", normalized)
+    return re.sub(r"\s+", " ", normalized).strip()
+
+
 def _find_tinh_thanh_by_name(destination: Optional[str]) -> Optional[TinhThanh]:
     """Co gang tim TinhThanh theo ten diem den, fail-safe neu khong match duoc."""
     if not destination:
@@ -1070,7 +1091,25 @@ def _find_tinh_thanh_by_name(destination: Optional[str]) -> Optional[TinhThanh]:
     if exact_match:
         return exact_match
 
-    return TinhThanh.objects.filter(tenTinhThanh__icontains=destination_clean).first()
+    partial_match = TinhThanh.objects.filter(tenTinhThanh__icontains=destination_clean).first()
+    if partial_match:
+        return partial_match
+
+    normalized_destination = _normalize_destination_lookup_key(destination_clean)
+    if not normalized_destination:
+        return None
+
+    for tinh_thanh in TinhThanh.objects.all().only("maTinhThanh", "tenTinhThanh"):
+        normalized_name = _normalize_destination_lookup_key(tinh_thanh.tenTinhThanh)
+        if not normalized_name:
+            continue
+        if (
+            normalized_destination == normalized_name
+            or normalized_destination in normalized_name
+            or normalized_name in normalized_destination
+        ):
+            return tinh_thanh
+    return None
 
 
 def _resolve_destination_coordinates(destination: Optional[str]) -> Optional[Dict[str, float]]:

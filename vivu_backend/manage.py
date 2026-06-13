@@ -2,13 +2,23 @@
 """Django's command-line utility for administrative tasks."""
 import os
 import sys
+from pathlib import Path
+
+
+def _bootstrap_paths() -> None:
+    backend_dir = Path(__file__).resolve().parent
+    repo_root = backend_dir.parent
+    for path in (backend_dir, repo_root):
+        path_str = str(path)
+        if path_str not in sys.path:
+            sys.path.insert(0, path_str)
 
 
 def main():
     """Run administrative tasks."""
-    # Đảm bảo sử dụng đúng settings module
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'vivu_core.settings')
-    
+    _bootstrap_paths()
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "vivu_core.settings")
+
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
@@ -20,5 +30,5 @@ def main():
     execute_from_command_line(sys.argv)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

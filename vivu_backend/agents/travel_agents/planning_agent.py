@@ -19,6 +19,13 @@ from pydantic import ValidationError
 
 from ..base_agent import BaseAgent
 from ..state import FullTravelPlanOutput
+from ..utils.spatial_routing import (
+    cluster_items_by_coordinates,
+    estimate_transport_profile,
+    extract_coordinates,
+    haversine_km,
+    two_opt_route,
+)
 from tools.planning_tools import (
     get_llm,
     get_llm_candidates,
@@ -347,8 +354,9 @@ class PlanningAgent(BaseAgent):
                 max_words=18,
             ),
         }
-        if place.get("latitude") is not None and place.get("longitude") is not None:
-            compact["coords"] = [place.get("latitude"), place.get("longitude")]
+        coords = extract_coordinates(place)
+        if coords:
+            compact["coords"] = [coords[0], coords[1]]
         return {key: value for key, value in compact.items() if value not in (None, "", [], {})}
 
     def _compact_itinerary(self, itinerary: Any) -> Dict[str, Any]:
@@ -847,18 +855,16 @@ class PlanningAgent(BaseAgent):
                 continue
 
             timeline_items = self._build_timeline_items(day_plan, day_index, state)
-            route_flow = [item["place_id"] for item in timeline_items]
             normalized_days.append(
                 {
                     "day": self._to_int(day_plan.get("day"), default=day_index),
                     "date": day_plan.get("date") or self._estimate_date(state, day_index),
                     "theme": day_plan.get("theme") or day_plan.get("summary") or f"Ngay {day_index}",
-                    "route_flow": route_flow,
                     "timeline": timeline_items,
                 }
             )
 
-        return normalized_days
+        return self._optimize_spatial_daily_itinerary(normalized_days, state)
 
     def _build_timeline_items(
         self,
@@ -906,10 +912,152 @@ class PlanningAgent(BaseAgent):
                     "transport_to_next": self._build_transport_to_next(item, source_place),
                     "local_hint": self._build_local_hint(item, source_place, state),
                     "plan_b_fallback": self._build_plan_b_fallback(source_place, item),
+                    "_coordinates": extract_coordinates(source_place) or extract_coordinates(item),
+                    "_original_day": day_index,
+                    "_original_index": index,
                 }
             )
 
         return normalized_items
+
+    def _optimize_spatial_daily_itinerary(
+        self,
+        normalized_days: List[Dict[str, Any]],
+        state: Dict[str, Any],
+    ) -> List[Dict[str, Any]]:
+        """Redistribute and reorder routeable POIs using K-means and 2-opt."""
+        if not normalized_days:
+            return []
+
+        target_day_count = max(
+            1,
+            self._to_int(state.get("days"), default=len(normalized_days)) or len(normalized_days),
+        )
+        all_items: List[Dict[str, Any]] = []
+        day_shells: List[Dict[str, Any]] = []
+
+        for day_index in range(target_day_count):
+            source_day = normalized_days[day_index] if day_index < len(normalized_days) else {}
+            day_shells.append(
+                {
+                    "day": day_index + 1,
+                    "date": source_day.get("date") or self._estimate_date(state, day_index + 1),
+                    "theme": source_day.get("theme") or f"Ngay {day_index + 1}",
+                    "timeline": [],
+                }
+            )
+
+        for fallback_day_index, day in enumerate(normalized_days, start=1):
+            for item_index, item in enumerate(day.get("timeline", [])):
+                item.setdefault("_original_day", fallback_day_index)
+                item.setdefault("_original_index", item_index)
+                item["_time_slot_key"] = self._time_sort_key(item.get("time_start"))
+                all_items.append(item)
+
+        routeable_items = [item for item in all_items if item.get("_coordinates")]
+        non_routeable_items = [item for item in all_items if not item.get("_coordinates")]
+
+        if routeable_items:
+            clustered_routeables = cluster_items_by_coordinates(
+                routeable_items,
+                k=target_day_count,
+                coord_getter=lambda item: item.get("_coordinates"),
+            )
+        else:
+            clustered_routeables = [[] for _ in range(target_day_count)]
+
+        for day_index, clustered_items in enumerate(clustered_routeables):
+            day_shells[day_index]["timeline"].extend(clustered_items)
+
+        for item in non_routeable_items:
+            original_day_index = min(
+                max(self._to_int(item.get("_original_day"), default=1), 1),
+                target_day_count,
+            ) - 1
+            day_shells[original_day_index]["timeline"].append(item)
+
+        finalized_days: List[Dict[str, Any]] = []
+        for day in day_shells:
+            timeline = self._finalize_day_route(day.get("timeline", []))
+            route_flow = [
+                str(item.get("place_id"))
+                for item in timeline
+                if item.get("place_id") not in (None, "")
+            ]
+            finalized_days.append(
+                {
+                    "day": day["day"],
+                    "date": day["date"],
+                    "theme": day["theme"],
+                    "route_flow": route_flow,
+                    "timeline": timeline,
+                }
+            )
+
+        return finalized_days
+
+    def _finalize_day_route(self, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        if not items:
+            return []
+
+        ordered_items = sorted(
+            items,
+            key=lambda item: (
+                self._to_int(item.get("_time_slot_key"), default=0),
+                self._to_int(item.get("_original_day"), default=0),
+                self._to_int(item.get("_original_index"), default=0),
+            ),
+        )
+        routeable_positions = [
+            index for index, item in enumerate(ordered_items) if item.get("_coordinates")
+        ]
+        routeable_items = [ordered_items[index] for index in routeable_positions]
+
+        optimized_route = two_opt_route(
+            routeable_items,
+            coord_getter=lambda item: item.get("_coordinates"),
+        )
+        for slot_index, route_item in zip(routeable_positions, optimized_route):
+            ordered_items[slot_index] = route_item
+
+        finalized: List[Dict[str, Any]] = []
+        for index, item in enumerate(ordered_items):
+            next_item = ordered_items[index + 1] if index + 1 < len(ordered_items) else None
+            updated_item = dict(item)
+            updated_item["transport_to_next"] = self._rebuild_transport_segment(item, next_item)
+            finalized.append(self._strip_internal_timeline_fields(updated_item))
+
+        return finalized
+
+    def _rebuild_transport_segment(
+        self,
+        current_item: Dict[str, Any],
+        next_item: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        current_coords = current_item.get("_coordinates")
+        next_coords = next_item.get("_coordinates") if next_item else None
+        if current_coords and next_coords:
+            distance_km = haversine_km(current_coords, next_coords)
+            return estimate_transport_profile(distance_km)
+        if not next_item:
+            return estimate_transport_profile(0.0)
+        return self._normalize_transport_to_next(current_item.get("transport_to_next") or {})
+
+    def _strip_internal_timeline_fields(self, item: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            key: value
+            for key, value in item.items()
+            if not str(key).startswith("_")
+        }
+
+    def _time_sort_key(self, time_value: Any) -> int:
+        if isinstance(time_value, str) and ":" in time_value:
+            try:
+                parsed_time = datetime.strptime(time_value, "%H:%M")
+                return parsed_time.hour * 60 + parsed_time.minute
+            except ValueError:
+                return 0
+        return 0
 
     def _build_items_from_activities(self, day_plan: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Dung activities phan bo theo ngay neu timeline goc khong du tot de map."""

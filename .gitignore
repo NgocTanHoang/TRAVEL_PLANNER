@@ -96,6 +96,11 @@ models/
 *.onnx
 vivu_scraper/outputs/raw_places.json
 
+# Scraper Raw Artifacts
+vivu_scraper/outputs/*_raw.json
+vivu_scraper/outputs/*.json
+!vivu_scraper/outputs/scraping_state.json
+
 # 4. Logs and Diagnostics
 logs/
 *.log

@@ -1868,50 +1868,461 @@
             transition: none !important;
         }
     }
+
+    /* Stitch MCP: Aether Deep Ocean wizard reconstruction. */
+    .travel-plan-page {
+        --aether-surface: rgba(255, 255, 255, 0.58);
+        --aether-surface-strong: rgba(255, 255, 255, 0.72);
+        --aether-surface-muted: rgba(248, 250, 252, 0.58);
+        --aether-border: rgba(15, 118, 110, 0.14);
+        --aether-border-strong: rgba(15, 118, 110, 0.24);
+        --aether-on-surface: #0f172a;
+        --aether-on-surface-variant: #64748b;
+        --aether-glow: rgba(16, 185, 129, 0.14);
+        min-height: 100vh;
+        overflow: visible;
+        padding: 7rem clamp(1rem, 4vw, 5rem) 4rem;
+        color: var(--aether-on-surface);
+        background: var(--background-hex);
+        transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    html.dark .travel-plan-page,
+    html[data-theme="dark"] .travel-plan-page {
+        --aether-surface: rgba(19, 27, 46, 0.68);
+        --aether-surface-strong: rgba(23, 31, 51, 0.78);
+        --aether-surface-muted: rgba(45, 52, 73, 0.42);
+        --aether-border: rgba(136, 147, 145, 0.20);
+        --aether-border-strong: rgba(128, 213, 203, 0.34);
+        --aether-on-surface: #dae2fd;
+        --aether-on-surface-variant: #bdc9c6;
+        --aether-glow: rgba(78, 222, 163, 0.16);
+    }
+
+    .travel-plan-page::before {
+        position: fixed;
+        background:
+            radial-gradient(circle at 12% 10%, var(--aether-glow), transparent 32%),
+            radial-gradient(circle at 88% 74%, rgba(14, 116, 144, 0.10), transparent 30%),
+            linear-gradient(180deg, var(--background-hex) 0%, var(--muted-hex) 100%);
+    }
+
+    .workflow-main {
+        display: grid;
+        align-items: start;
+    }
+
+    .workflow-sidebar,
+    .workflow-stage {
+        grid-column: auto !important;
+    }
+
+    .workflow-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        padding: 1.5rem;
+        border-color: var(--aether-border) !important;
+        border-radius: 2rem;
+        background: var(--aether-surface) !important;
+        box-shadow: 0 0 36px var(--aether-glow);
+        -webkit-backdrop-filter: blur(24px) !important;
+        backdrop-filter: blur(24px) !important;
+    }
+
+    .aether-sidebar-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.9rem;
+        padding: 0.25rem 0.25rem 1.25rem;
+        border-bottom: 1px solid var(--aether-border);
+    }
+
+    .aether-sidebar-mark {
+        display: inline-flex;
+        width: 2.75rem;
+        height: 2.75rem;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 2.75rem;
+        border-radius: 1rem;
+        color: var(--primary-foreground-hex);
+        background: linear-gradient(135deg, var(--primary-hex), var(--accent-hex));
+        box-shadow: 0 0 28px var(--aether-glow);
+    }
+
+    .aether-sidebar-kicker,
+    .aether-page-kicker {
+        color: var(--primary-hex);
+        font-size: 0.7rem;
+        font-weight: 800;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+    }
+
+    .aether-sidebar-brand h2 {
+        margin-top: 0.25rem;
+        color: var(--aether-on-surface);
+        font-family: Syne, Inter, sans-serif;
+        font-size: 1.1rem;
+        font-weight: 800;
+    }
+
+    .workflow-workspace {
+        display: grid;
+        min-width: 0;
+        gap: 1.5rem;
+    }
+
+    .workflow-hero {
+        padding: 1rem 0 0.5rem;
+    }
+
+    .aether-status-pill {
+        display: inline-flex;
+        width: fit-content;
+        align-items: center;
+        gap: 0.55rem;
+        border: 1px solid var(--aether-border-strong);
+        border-radius: 9999px;
+        padding: 0.75rem 1rem;
+        color: var(--primary-hex);
+        background: var(--aether-surface-muted);
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        box-shadow: 0 0 24px var(--aether-glow);
+    }
+
+    .workflow-progress {
+        padding: 0;
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .steps-indicator {
+        gap: 0.35rem;
+    }
+
+    .step-item {
+        gap: 0.8rem;
+        min-width: 0;
+        padding: 0.85rem;
+        border-color: transparent;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .step-item.active,
+    :root[data-theme="dark"] .step-item.active {
+        border-color: var(--aether-border-strong);
+        background: var(--aether-surface-muted);
+        box-shadow: 0 0 24px var(--aether-glow);
+        transform: none;
+    }
+
+    .step-item.completed {
+        border-color: transparent;
+        background: color-mix(in srgb, var(--primary-hex) 9%, transparent);
+    }
+
+    .step-item:not(.active):not(.completed) {
+        opacity: 0.58;
+    }
+
+    .step-item.active::before,
+    .step-item.completed::before {
+        left: 1.78rem;
+        top: 3.65rem;
+        background: linear-gradient(180deg, var(--primary-hex), transparent);
+    }
+
+    .step-circle {
+        width: 2.3rem;
+        height: 2.3rem;
+        flex-basis: 2.3rem;
+        border-width: 1px;
+        border-color: var(--aether-border);
+        color: var(--aether-on-surface-variant);
+        background: var(--aether-surface-muted);
+        box-shadow: none;
+    }
+
+    .step-item.active .step-circle,
+    .step-item.completed .step-circle {
+        color: var(--primary-foreground-hex);
+        border-color: var(--primary-hex);
+        background: var(--primary-hex);
+        box-shadow: 0 0 20px var(--aether-glow);
+    }
+
+    .step-label {
+        color: var(--aether-on-surface);
+        font-size: 0.9rem;
+    }
+
+    .step-description {
+        display: none;
+    }
+
+    .concierge-status,
+    .atlas-sidebar-panel {
+        border: 1px solid var(--aether-border) !important;
+        background: var(--aether-surface-muted) !important;
+        box-shadow: none !important;
+        backdrop-filter: blur(18px);
+    }
+
+    .workflow-stage {
+        min-width: 0;
+        overflow: hidden;
+        border-color: var(--aether-border) !important;
+        background: var(--aether-surface-strong) !important;
+        box-shadow: 0 24px 70px rgba(15, 23, 42, 0.12), 0 0 40px var(--aether-glow);
+        -webkit-backdrop-filter: blur(24px) !important;
+        backdrop-filter: blur(24px) !important;
+    }
+
+    .workflow-stage-progress {
+        height: 3px;
+        background: color-mix(in srgb, var(--aether-border) 65%, transparent);
+    }
+
+    .workflow-stage-progress-bar {
+        background: linear-gradient(90deg, var(--primary-hex), var(--accent-hex));
+        box-shadow: 0 0 18px var(--aether-glow);
+    }
+
+    .workflow-content {
+        padding: clamp(1.25rem, 3vw, 2.5rem);
+    }
+
+    .stitch-step-screen .step-header {
+        margin-bottom: 2rem;
+        padding-bottom: 1.5rem;
+        border-bottom: 1px solid var(--aether-border);
+    }
+
+    .stitch-step-screen .step-header h2 {
+        color: var(--aether-on-surface);
+        font-family: Syne, Inter, sans-serif;
+        font-size: clamp(2rem, 4vw, 3rem);
+        font-weight: 800;
+        line-height: 1.12;
+        letter-spacing: -0.035em;
+    }
+
+    .stitch-step-screen .step-header p,
+    .travel-plan-page .theme-text-muted,
+    .travel-plan-page .helper-text,
+    .travel-plan-page .step-panel-subtitle,
+    .travel-plan-page .step2-support {
+        color: var(--aether-on-surface-variant) !important;
+    }
+
+    .travel-plan-page .tp-card,
+    .travel-plan-page .tp-card-strong,
+    .travel-plan-page .tp-soft,
+    .travel-plan-page .location-field-card,
+    .travel-plan-page .input-card,
+    .travel-plan-page .step2-section,
+    .travel-plan-page .step3-loading-card,
+    .travel-plan-page .step-panel,
+    .travel-plan-page .empty-state-card,
+    .travel-plan-page .selection-note,
+    .travel-plan-page .summary-item {
+        color: var(--aether-on-surface);
+        border-color: var(--aether-border) !important;
+        background: var(--aether-surface-muted) !important;
+        box-shadow: none !important;
+        backdrop-filter: blur(18px);
+    }
+
+    .travel-plan-page input,
+    .travel-plan-page select,
+    .travel-plan-page textarea,
+    .travel-plan-page .field-input-shell {
+        color: var(--aether-on-surface) !important;
+        border-color: var(--aether-border) !important;
+        background: color-mix(in srgb, var(--aether-surface-muted) 82%, transparent) !important;
+    }
+
+    .travel-plan-page input::placeholder,
+    .travel-plan-page textarea::placeholder {
+        color: var(--aether-on-surface-variant) !important;
+    }
+
+    .travel-plan-page input:focus,
+    .travel-plan-page select:focus,
+    .travel-plan-page textarea:focus {
+        border-color: var(--primary-hex) !important;
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary-hex) 14%, transparent) !important;
+    }
+
+    .step-stage-grid {
+        align-items: stretch;
+    }
+
+    .step-visual-panel {
+        min-height: 38rem;
+        border-color: var(--aether-border) !important;
+        box-shadow: 0 0 32px var(--aether-glow);
+    }
+
+    .step2-grid,
+    .step3-grid {
+        gap: 1.25rem;
+    }
+
+    .travel-style-card,
+    .hotel-card {
+        border-color: var(--aether-border) !important;
+        background: var(--aether-surface-muted) !important;
+        box-shadow: none !important;
+    }
+
+    .travel-style-card.selected,
+    .hotel-card.selected {
+        border-color: var(--primary-hex) !important;
+        box-shadow: 0 0 26px var(--aether-glow) !important;
+    }
+
+    .workflow-actions {
+        margin-top: 2rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--aether-border);
+    }
+
+    .btn-workflow {
+        min-height: 3.25rem;
+        border-radius: 1rem;
+    }
+
+    .btn-secondary {
+        color: var(--aether-on-surface);
+        border-color: var(--aether-border) !important;
+        background: var(--aether-surface-muted) !important;
+    }
+
+    .btn-primary,
+    .btn-success {
+        box-shadow: 0 0 28px var(--aether-glow);
+    }
+
+    @media (min-width: 1280px) {
+        .step2-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (min-width: 1024px) {
+        .workflow-main {
+            grid-template-columns: 320px minmax(0, 1fr) !important;
+        }
+    }
+
+    @media (max-width: 1023px) {
+        .travel-plan-page {
+            padding-inline: 1rem;
+        }
+
+        .workflow-sidebar {
+            position: static;
+            max-height: none;
+        }
+
+        .workflow-main {
+            grid-template-columns: minmax(0, 1fr) !important;
+        }
+
+        .aether-step-navigation .steps-indicator {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
+        .aether-step-navigation .step-item {
+            justify-content: center;
+            padding: 0.75rem 0.4rem;
+        }
+
+        .aether-step-navigation .step-meta {
+            display: none;
+        }
+
+        .step-item.active::before,
+        .step-item.completed::before {
+            display: none;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .workflow-content {
+            padding: 1rem;
+        }
+
+        .stitch-step-screen .step-header h2 {
+            font-size: 2rem;
+        }
+
+        .workflow-actions {
+            align-items: stretch;
+            flex-direction: column-reverse;
+        }
+
+        .workflow-actions .btn-workflow {
+            width: 100%;
+            justify-content: center;
+        }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
 <section class="travel-plan-page">
-    <div class="workflow-shell mx-auto flex max-w-7xl flex-col gap-6">
-        <header class="workflow-hero">
-            <div class="tp-card-strong max-w-4xl rounded-[2rem] p-6 sm:p-8">
-                <div class="flex flex-wrap items-center gap-3">
-                    <span class="tp-badge tp-badge-primary">
-                        <i class="fa-solid fa-sparkles"></i>
-                        Vi Vu
-                    </span>
-                    <span class="tp-badge tp-badge-accent">
-                        <i class="fa-solid fa-road"></i>
-                        4 bước tạo lịch trình
-                    </span>
+    <div class="workflow-shell mx-auto w-full max-w-[1440px]">
+        <div class="workflow-main grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-8 lg:items-start">
+            <aside class="workflow-sidebar bg-white/5 dark:bg-black/20 backdrop-blur-md border border-white/10 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+                <div class="aether-sidebar-brand">
+                    <span class="aether-sidebar-mark"><i class="fa-solid fa-compass"></i></span>
+                    <div>
+                        <p class="aether-sidebar-kicker">Vi Vu Atlas</p>
+                        <h2>Mission Control</h2>
+                    </div>
                 </div>
-                <h1 class="mt-5 font-heading text-4xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
-                    Tạo lịch trình thông minh
-                </h1>
-                <p class="theme-text-muted mt-4 max-w-3xl text-base leading-8 md:text-lg">
-                    Hoàn thiện 4 bước để Vi Vu lập kế hoạch chuyến đi theo điểm đến, thời gian, ngân sách và phong cách du lịch của bạn.
-                </p>
-            </div>
-        </header>
-
-        <div class="workflow-main md:grid md:grid-cols-12 md:gap-8 md:items-start">
-            <aside class="workflow-sidebar md:col-span-4">
                 {% include 'travel_plan/includes/_wizard_steps.html' %}
                 {% include 'travel_plan/includes/_trip_summary.html' %}
             </aside>
 
-            <div class="workflow-stage tp-card-strong rounded-[2rem] md:col-span-8">
-                <div class="workflow-stage-progress">
-                    <div id="workflow-progress-bar" class="workflow-stage-progress-bar"></div>
+            <main class="workflow-workspace min-w-0">
+                <header class="workflow-hero">
+                    <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+                        <div>
+                            <p class="aether-page-kicker">Atlas itinerary engine</p>
+                            <h1 class="mt-3 font-hero text-4xl font-extrabold tracking-[-0.03em] text-foreground md:text-5xl">
+                                Tạo lịch trình thông minh
+                            </h1>
+                            <p class="theme-text-muted mt-4 max-w-3xl text-base leading-8 md:text-lg">
+                                Hoàn thiện 4 bước để Vi Vu lập kế hoạch theo điểm đến, thời gian, ngân sách và phong cách du lịch của bạn.
+                            </p>
+                        </div>
+                        <span class="aether-status-pill"><i class="fa-solid fa-signal"></i> Atlas online</span>
+                    </div>
+                </header>
+
+                <div class="workflow-stage bg-white/5 dark:bg-black/20 backdrop-blur-md border border-white/10 rounded-[2rem]">
+                    <div class="workflow-stage-progress">
+                        <div id="workflow-progress-bar" class="workflow-stage-progress-bar"></div>
+                    </div>
+                    <div class="workflow-content">
+                        {% include 'travel_plan/includes/_step1_destination.html' %}
+                        {% include 'travel_plan/includes/_step2_preferences.html' %}
+                        {% include 'travel_plan/includes/_step3_budget.html' %}
+                        {% include 'travel_plan/includes/_step4_itinerary.html' %}
+                    </div>
                 </div>
-                <div class="workflow-content">
-                    {% include 'travel_plan/includes/_step1_destination.html' %}
-                    {% include 'travel_plan/includes/_step2_preferences.html' %}
-                    {% include 'travel_plan/includes/_step3_budget.html' %}
-                    {% include 'travel_plan/includes/_step4_itinerary.html' %}
-                </div>
-            </div>
+            </main>
         </div>
     </div>
 </section>

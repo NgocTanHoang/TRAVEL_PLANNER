@@ -1,22 +1,18 @@
 {% load static %}
-<footer class="site-footer-shell relative overflow-hidden bg-slate-950 text-white font-sans transition-colors duration-300">
+<footer class="site-footer-shell relative overflow-hidden font-sans transition-colors duration-300">
     <div class="pointer-events-none absolute inset-0">
-        <div class="absolute left-[-8rem] top-[-8rem] h-64 w-64 rounded-full bg-emerald-400/10 blur-3xl"></div>
-        <div class="absolute bottom-[-9rem] right-[-6rem] h-72 w-72 rounded-full bg-cyan-400/10 blur-3xl"></div>
+        <div class="absolute left-[-10rem] top-[-8rem] h-72 w-72 rounded-full bg-emerald-400/10 blur-[120px]"></div>
+        <div class="absolute bottom-[-10rem] right-[-8rem] h-80 w-80 rounded-full bg-cyan-400/10 blur-[140px]"></div>
     </div>
 
-    <div class="relative mx-auto grid max-w-[1440px] grid-cols-1 gap-8 px-6 py-14 md:grid-cols-2 lg:grid-cols-4 lg:px-10">
+    <div class="relative mx-auto grid max-w-[1440px] grid-cols-1 gap-8 px-6 py-14 md:grid-cols-2 lg:grid-cols-4 lg:px-[80px]">
         <div class="space-y-4">
             <div class="flex flex-col items-center text-center md:items-start md:text-left">
-                <span class="inline-flex items-center justify-center overflow-hidden rounded-[2rem] border border-white/10 bg-white/5 px-5 py-4">
-                    <img
-                        src="{% static 'img/logo_crop.png' %}"
-                        alt="Vi Vu"
-                        class="brand-display-logo"
-                    >
+                <span class="inline-flex items-center justify-center overflow-hidden rounded-[2rem] border border-white/10 bg-white/5 px-5 py-4 backdrop-blur-xl">
+                    <img src="{% static 'img/logo_crop.png' %}" alt="Vi Vu" class="brand-display-logo">
                 </span>
                 <div class="mt-4">
-                    <p class="text-xl font-light tracking-wider text-white">Vi Vu</p>
+                    <p class="text-xl font-light tracking-[0.08em] text-white">Vi Vu</p>
                     <p class="text-xs uppercase tracking-[0.24em] text-white/45">Du lịch Việt Nam</p>
                 </div>
             </div>
@@ -26,7 +22,7 @@
         </div>
 
         <div>
-            <h3 class="text-sm font-light uppercase tracking-[0.22em] text-white">Khám phá</h3>
+            <h3 class="footer-heading text-sm font-light uppercase tracking-[0.22em] text-white">Khám phá</h3>
             <ul class="mt-4 space-y-3 text-sm font-extralight text-white/60">
                 <li><a href="{% url 'place_search' %}" class="footer-link">Điểm đến</a></li>
                 <li><a href="{% url 'travel-plan' %}" class="footer-link">Hành trình</a></li>
@@ -36,7 +32,7 @@
         </div>
 
         <div>
-            <h3 class="text-sm font-light uppercase tracking-[0.22em] text-white">Thông tin</h3>
+            <h3 class="footer-heading text-sm font-light uppercase tracking-[0.22em] text-white">Thông tin</h3>
             <ul class="mt-4 space-y-3 text-sm font-extralight text-white/60">
                 <li><a href="{% url 'home' %}" class="footer-link">Chính sách bảo mật</a></li>
                 <li><a href="{% url 'home' %}" class="footer-link">Điều khoản sử dụng</a></li>
@@ -46,7 +42,7 @@
         </div>
 
         <div>
-            <h3 class="text-sm font-light uppercase tracking-[0.22em] text-white">Gợi ý</h3>
+            <h3 class="footer-heading text-sm font-light uppercase tracking-[0.22em] text-white">Gợi ý</h3>
             <div class="mt-4 space-y-4 text-sm font-extralight leading-relaxed text-white/60">
                 <p>
                     Chọn một điểm đến bạn yêu thích, mở nhịp hành trình và để cảm hứng dẫn lối qua những khung cảnh giàu bản sắc.
@@ -59,7 +55,7 @@
     </div>
 
     <div class="relative border-t border-white/10">
-        <div class="mx-auto flex max-w-[1440px] flex-col gap-3 px-6 py-5 text-sm font-extralight text-white/55 md:flex-row md:items-center md:justify-between lg:px-10">
+        <div class="mx-auto flex max-w-[1440px] flex-col gap-3 px-6 py-5 text-sm font-extralight text-white/55 md:flex-row md:items-center md:justify-between lg:px-[80px]">
             <p>© 2026 Vi Vu. Giữ toàn quyền bản quyền.</p>
             <div class="flex items-center gap-3">
                 <a href="{% url 'home' %}" class="footer-link">Điều khoản sử dụng</a>

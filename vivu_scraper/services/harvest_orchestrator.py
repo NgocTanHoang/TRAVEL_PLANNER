@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import json
@@ -44,6 +44,7 @@ OVERPASS_ENDPOINTS: Tuple[str, ...] = (
     "https://overpass.kumi.systems/api/interpreter",
     "https://lz4.overpass-api.de/api/interpreter",
 )
+NOMINATIM_ENDPOINT = "https://nominatim.openstreetmap.org/search"
 DEFAULT_TIMEOUT = 90
 DEFAULT_BATCH_SIZE = 500
 DEFAULT_GIO_MO_CUA = "00:00:00"
@@ -98,6 +99,45 @@ area["name"="{province_name}"]["boundary"="administrative"]->.searchArea;
 );
 out center tags;
 """
+
+OSM_AREA_ID_QUERY_TEMPLATE = """
+[out:json][timeout:{timeout}];
+area({area_id})->.searchArea;
+(
+  nwr["tourism"](area.searchArea);
+  nwr["amenity"~"restaurant|cafe|fast_food|bar|pub"](area.searchArea);
+  nwr["historic"](area.searchArea);
+  nwr["natural"~"peak|bay|beach|cave|spring|waterfall|island"](area.searchArea);
+  nwr["leisure"~"park|water_park|sports_centre|resort"](area.searchArea);
+  nwr["shop"](area.searchArea);
+);
+out center tags;
+"""
+
+
+def _repair_runtime_text(value: Any) -> str:
+    if value is None:
+        return ""
+    text = str(value).strip()
+    if not text:
+        return ""
+    repaired = text.replace("\x00", "")
+    if "?" in repaired:
+        repaired = repaired.replace("?", " ")
+    repaired = re.sub(r"\s+", " ", repaired)
+    return repaired.strip()
+
+
+def _normalize_runtime_slug(value: Any) -> str:
+    text = _repair_runtime_text(value)
+    if not text:
+        return ""
+    normalized = unicodedata.normalize("NFD", text.lower())
+    normalized = normalized.replace("Ä‘", "d").replace("Ä", "d")
+    normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+    normalized = re.sub(r"\b(tinh|thanh pho|tp\.?)\b", " ", normalized)
+    normalized = re.sub(r"[^a-z0-9]+", "-", normalized)
+    return normalized.strip("-")
 
 
 @dataclass(frozen=True)
@@ -288,18 +328,18 @@ class PlaceNormalizer:
         )
         return {
             "harvest_key": harvest_key,
-            "tenDiaDiem": name or "Địa điểm chưa rõ tên",
-            "moTa": description,
-            "diaChi": address,
+            "tenDiaDiem": (name or "Dia diem chua ro ten")[:255],
+            "moTa": description[:5000],
+            "diaChi": address[:500],
             "maTinhThanh_id": province.province_id,
-            "loaiDiaDiem": category,
+            "loaiDiaDiem": category[:50],
             "viDo": lat,
             "kinhDo": lon,
             "giaVe": ticket_price,
-            "gioMoCua": opening_from,
-            "gioDongCua": opening_to,
-            "dienThoai": phone,
-            "website": website,
+            "gioMoCua": opening_from[:50],
+            "gioDongCua": opening_to[:50],
+            "dienThoai": phone[:20],
+            "website": website[:200],
             "danhGiaTrungBinh": 0.0,
             "soLuotDanhGia": 0,
             "soLuotXem": 0,
@@ -344,7 +384,7 @@ class PlaceNormalizer:
     @staticmethod
     def _slugify(value: str) -> str:
         normalized = unicodedata.normalize("NFD", (value or "").strip().lower())
-        normalized = normalized.replace("đ", "d")
+        normalized = normalized.replace("Ä‘", "d")
         normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
         normalized = re.sub(r"[^a-z0-9]+", "-", normalized)
         return normalized.strip("-")
@@ -398,7 +438,7 @@ class PlaceNormalizer:
         if isinstance(raw_value, (int, float)):
             return float(max(0, raw_value))
         lowered = str(raw_value).strip().lower()
-        if lowered in {"free", "miễn phí", "mien phi", "0", "không", "khong"}:
+        if lowered in {"free", "miá»…n phÃ­", "mien phi", "0", "khÃ´ng", "khong"}:
             return 0.0
         digits = re.sub(r"[^\d]", "", lowered)
         if not digits:
@@ -479,13 +519,25 @@ class PlaceNormalizer:
 
 
 class HarvestOrchestrator:
-    def __init__(self, *, source: str, batch_size: int = DEFAULT_BATCH_SIZE, request_timeout: int = DEFAULT_TIMEOUT) -> None:
+    def __init__(
+        self,
+        *,
+        source: str,
+        batch_size: int = DEFAULT_BATCH_SIZE,
+        request_timeout: int = DEFAULT_TIMEOUT,
+        province_filters: Optional[Sequence[str]] = None,
+    ) -> None:
         self.source = source
         self.batch_size = max(100, batch_size)
         self.request_timeout = request_timeout
         self.checkpoint_store = CheckpointStore(STATE_PATH)
         self.province_lookup = self._load_province_lookup()
         self.normalizer = PlaceNormalizer(self.province_lookup)
+        self.province_filters = {
+            _normalize_runtime_slug(value)
+            for value in (province_filters or [])
+            if _normalize_runtime_slug(value)
+        }
 
     def run(
         self,
@@ -500,7 +552,7 @@ class HarvestOrchestrator:
             {
                 "status": "running",
                 "source": self.source,
-                "last_checkpoint_reason": "Khởi tạo pipeline",
+                "last_checkpoint_reason": "Khá»Ÿi táº¡o pipeline",
             }
         )
         self.checkpoint_store.save(state)
@@ -524,7 +576,7 @@ class HarvestOrchestrator:
                 skip_vector_sync=skip_vector_sync,
             )
         else:
-            raise ValueError(f"Nguồn không được hỗ trợ: {self.source}")
+            raise ValueError(f"Nguá»“n khÃ´ng Ä‘Æ°á»£c há»— trá»£: {self.source}")
 
         state["imported_records_count"] = totals.created
         state["updated_records_count"] = totals.updated
@@ -557,7 +609,7 @@ class HarvestOrchestrator:
             if remaining is not None and remaining <= 0:
                 break
             state["current_province"] = province.province_name
-            state["last_checkpoint_reason"] = "Đang lấy dữ liệu OSM"
+            state["last_checkpoint_reason"] = "Äang láº¥y dá»¯ liá»‡u OSM"
             self.checkpoint_store.save(state)
 
             raw_records = self._fetch_osm_records_for_province(session, province)
@@ -580,7 +632,7 @@ class HarvestOrchestrator:
             completed.add(province.province_name)
             state["completed_provinces"] = sorted(completed)
             state["last_successful_page"] = 1
-            state["last_checkpoint_reason"] = "Hoàn tất tỉnh"
+            state["last_checkpoint_reason"] = "HoÃ n táº¥t tá»‰nh"
             self.checkpoint_store.save(state)
 
     def _run_tourism_pipeline(
@@ -612,7 +664,7 @@ class HarvestOrchestrator:
 
                 url = f"{tourism_scraper.BASE_URL}{config['path']}" if page == 1 else f"{tourism_scraper.BASE_URL}{config['path']}?page={page}"
                 state["current_province"] = config["label"]
-                state["last_checkpoint_reason"] = f"Đang lấy page {page}"
+                state["last_checkpoint_reason"] = f"Äang láº¥y page {page}"
                 self.checkpoint_store.save(state)
 
                 response = tourism_scraper.fetch_url(
@@ -679,7 +731,7 @@ class HarvestOrchestrator:
                     processed_total += province_stats.processed
 
                 state["last_successful_page"] = page
-                state["last_checkpoint_reason"] = f"Hoàn tất page {page}"
+                state["last_checkpoint_reason"] = f"HoÃ n táº¥t page {page}"
                 self.checkpoint_store.save(state)
                 page += 1
 
@@ -791,12 +843,12 @@ class HarvestOrchestrator:
             state["updated_records_count"] = totals.updated
             state["skipped_records_count"] = totals.skipped
             state["current_province"] = province.province_name
-            state["last_checkpoint_reason"] = f"Đã ghi batch {offset // self.batch_size + 1}"
+            state["last_checkpoint_reason"] = f"ÄÃ£ ghi batch {offset // self.batch_size + 1}"
             self.checkpoint_store.save(state)
             print(
                 f"[BATCH - {province.province_name.upper()}] "
-                f"Đang nạp {len(batch)} POIs... Hoàn tất bulk_create trong {duration_ms}ms. "
-                f"[Tổng: {totals.created + totals.updated:,} records]"
+                f"Äang náº¡p {len(batch)} POIs... HoÃ n táº¥t bulk_create trong {duration_ms}ms. "
+                f"[Tá»•ng: {totals.created + totals.updated:,} records]"
             )
 
         if stats.processed and not skip_vector_sync:
@@ -809,12 +861,12 @@ class HarvestOrchestrator:
 
             result = sync_missing_places(batch_size=VECTOR_SYNC_BATCH_SIZE)
             upserted = int(result.get("upserted", 0))
-            print(f"[VECTOR - {province.province_name.upper()}] Đồng bộ Chroma hoàn tất. [Upserted: {upserted:,}]")
+            print(f"[VECTOR - {province.province_name.upper()}] Äá»“ng bá»™ Chroma hoÃ n táº¥t. [Upserted: {upserted:,}]")
         except Exception as exc:
-            print(f"[VECTOR - {province.province_name.upper()}] Đồng bộ Chroma thất bại: {exc}")
+            print(f"[VECTOR - {province.province_name.upper()}] Äá»“ng bá»™ Chroma tháº¥t báº¡i: {exc}")
 
     def _fetch_osm_records_for_province(self, session: requests.Session, province: ProvinceRuntime) -> List[Dict[str, Any]]:
-        province_query_name = re.sub(r"^(Tỉnh|Thành phố)\s+", "", province.province_name, flags=re.IGNORECASE).strip()
+        province_query_name = re.sub(r"^(Tá»‰nh|ThÃ nh phá»‘)\s+", "", province.province_name, flags=re.IGNORECASE).strip()
         query = OSM_QUERY_TEMPLATE.format(timeout=self.request_timeout, province_name=province_query_name or province.province_name)
         last_error: Optional[Exception] = None
         for endpoint in OVERPASS_ENDPOINTS:
@@ -833,8 +885,8 @@ class HarvestOrchestrator:
                     wait_seconds = attempt * 2
                     print(
                         f"[OSM - {province.province_name.upper()}] "
-                        f"Lỗi endpoint {endpoint} (lần {attempt}/3): {exc}. "
-                        f"Thử lại sau {wait_seconds}s."
+                        f"Lá»—i endpoint {endpoint} (láº§n {attempt}/3): {exc}. "
+                        f"Thá»­ láº¡i sau {wait_seconds}s."
                     )
                     time.sleep(wait_seconds)
                     continue
@@ -858,6 +910,14 @@ class HarvestOrchestrator:
     def _iter_provinces(self, state: Dict[str, Any]) -> Iterable[ProvinceRuntime]:
         current = state.get("current_province")
         provinces = sorted(self.province_lookup.values(), key=lambda item: item.province_name)
+        if self.province_filters:
+            provinces = [
+                province
+                for province in provinces
+                if province.normalized_name in self.province_filters
+                or province.normalized_name.replace("tinh-", "") in self.province_filters
+                or province.normalized_name.replace("thanh-pho-", "") in self.province_filters
+            ]
         if not current:
             return provinces
         start_index = 0
@@ -884,7 +944,7 @@ class HarvestOrchestrator:
     @staticmethod
     def _slugify_province(value: str) -> str:
         normalized = unicodedata.normalize("NFD", (value or "").strip().lower())
-        normalized = normalized.replace("đ", "d")
+        normalized = normalized.replace("Ä‘", "d")
         normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
         normalized = re.sub(r"\b(tinh|thanh pho|tp\.?)\b", " ", normalized)
         normalized = re.sub(r"[^a-z0-9]+", "-", normalized)

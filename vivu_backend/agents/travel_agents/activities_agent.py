@@ -11,9 +11,11 @@ Chịu trách nhiệm:
 import logging
 import unicodedata
 import re
+import json
 from typing import Dict, Any, Optional, List
 from ..base_agent import BaseAgent
 from tools.activities_tools import get_activities_tools
+from utils.cache import cache_get, cache_set, generate_cache_key
 from utils.location_resolver import resolve_best_province, text_matches_province
 from utils.semantic_place_classifier import (
     understand_place_semantics,
@@ -119,6 +121,9 @@ def _normalize_destination_name_for_display(dest: str) -> str:
 class ActivitiesAgent(BaseAgent):
     """Agent xử lý hoạt động và ăn uống"""
     
+    PROVINCE_CACHE_TTL = 24 * 3600
+    PLACES_CACHE_TTL = 3600
+
     def __init__(self):
         super().__init__(
             agent_name="activities_agent",
@@ -329,14 +334,24 @@ class ActivitiesAgent(BaseAgent):
                                     from apps.places.models import DiaDiem
                                     
                                     async def get_price_from_db(place_name: str):
+                                        cache_key = generate_cache_key(
+                                            'agent:activities:place_price',
+                                            _normalize_location_name(place_name),
+                                        )
+                                        cached_price = cache_get(cache_key)
+                                        if cached_price is not None:
+                                            return cached_price
+
                                         def _get_price_sync():
                                             dia_diem = DiaDiem.objects.filter(
                                                 tenDiaDiem__icontains=place_name,
                                                 trangThai='active'
-                                            ).first()
-                                            return float(dia_diem.giaVe) if dia_diem and dia_diem.giaVe else 0
+                                            ).values('giaVe').first()
+                                            return float(dia_diem['giaVe']) if dia_diem and dia_diem.get('giaVe') else 0
                                         
-                                        return await sync_to_async(_get_price_sync)()
+                                        price_value = await sync_to_async(_get_price_sync)()
+                                        cache_set(cache_key, price_value, ttl=self.PLACES_CACHE_TTL)
+                                        return price_value
                                     
                                     price = await get_price_from_db(name)
                                 except Exception as e:
@@ -534,6 +549,14 @@ class ActivitiesAgent(BaseAgent):
             from asgiref.sync import sync_to_async
             from apps.places.models import TinhThanh
 
+            cache_key = generate_cache_key(
+                'agent:activities:province',
+                _normalize_location_name(destination),
+            )
+            cached_result = cache_get(cache_key)
+            if cached_result is not None:
+                return cached_result
+
             def _resolve_sync(dest: str) -> Optional[Dict[str, Any]]:
                 provinces = list(
                     TinhThanh.objects.values_list("maTinhThanh", "tenTinhThanh")
@@ -547,7 +570,10 @@ class ActivitiesAgent(BaseAgent):
                     "match_score": float(match[2]),
                 }
 
-            return await sync_to_async(_resolve_sync)(destination)
+            resolved = await sync_to_async(_resolve_sync)(destination)
+            if resolved is not None:
+                cache_set(cache_key, resolved, ttl=self.PROVINCE_CACHE_TTL)
+            return resolved
         except Exception as e:
             logger.warning(f"Failed to resolve destination province for {destination}: {e}")
             return None
@@ -578,7 +604,6 @@ class ActivitiesAgent(BaseAgent):
         try:
             from asgiref.sync import sync_to_async
             from apps.places.models import DiaDiem
-            import json
             
             # Sync function để query database
             def _query_sync(dest: str, province: Optional[Dict[str, Any]]):
@@ -586,6 +611,14 @@ class ActivitiesAgent(BaseAgent):
                     return []
                 province_id = province["maTinhThanh"]
                 province_name = province["tenTinhThanh"]
+                cache_key = generate_cache_key(
+                    'agent:activities:province_places',
+                    province_id,
+                    province_name,
+                )
+                cached_result = cache_get(cache_key)
+                if cached_result is not None:
+                    return cached_result
                 
                 # Query fallback activities từ database - động, không hardcode
                 # Loại bỏ tất cả các loại lưu trú, nhà hàng, và các địa điểm không phù hợp du lịch
@@ -617,7 +650,19 @@ class ActivitiesAgent(BaseAgent):
                     .exclude(tenDiaDiem__icontains='company')
                     .exclude(tenDiaDiem__icontains='phòng khám')
                     .exclude(tenDiaDiem__icontains='clinic')
-                    .order_by('-danhGiaTrungBinh', '-soLuotDanhGia')[:20]
+                    .order_by('-danhGiaTrungBinh', '-soLuotDanhGia')
+                    .values(
+                        'maDiaDiem',
+                        'tenDiaDiem',
+                        'moTa',
+                        'diaChi',
+                        'loaiDiaDiem',
+                        'viDo',
+                        'kinhDo',
+                        'giaVe',
+                        'danhGiaTrungBinh',
+                        'dacDiem',
+                    )[:20]
                 )
                 
                 logger.debug(f"Found {len(fallback_dia_diems)} DiaDiem for {province_name}")
@@ -626,7 +671,7 @@ class ActivitiesAgent(BaseAgent):
                 fallback_activities = []
                 for dia_diem in fallback_dia_diems:
                     try:
-                        dac_diem = json.loads(dia_diem.dacDiem) if dia_diem.dacDiem else {}
+                        dac_diem = json.loads(dia_diem['dacDiem']) if dia_diem['dacDiem'] else {}
                         
                         # Lấy tất cả địa điểm (không chỉ fallback) để đảm bảo có kết quả
                         # Ưu tiên fallback, nhưng nếu không có thì lấy tất cả
@@ -637,7 +682,7 @@ class ActivitiesAgent(BaseAgent):
                                 'giai_tri': 'entertainment',
                                 'mua_sam': 'shopping'
                             }
-                            activity_type = dac_diem.get('type', activity_type_map.get(dia_diem.loaiDiaDiem, 'sightseeing'))
+                            activity_type = dac_diem.get('type', activity_type_map.get(dia_diem['loaiDiaDiem'], 'sightseeing'))
                             
                             # Estimate duration
                             duration_map = {
@@ -645,31 +690,31 @@ class ActivitiesAgent(BaseAgent):
                                 'giai_tri': 3.0,
                                 'mua_sam': 2.0
                             }
-                            duration_hours = dac_diem.get('duration_hours', duration_map.get(dia_diem.loaiDiaDiem, 2.0))
+                            duration_hours = dac_diem.get('duration_hours', duration_map.get(dia_diem['loaiDiaDiem'], 2.0))
                             
                             # Sử dụng giá thực tế từ database (giaVe)
-                            price_per_person = float(dia_diem.giaVe) if dia_diem.giaVe else 0
+                            price_per_person = float(dia_diem['giaVe']) if dia_diem['giaVe'] else 0
                             
                             fallback_activities.append({
-                                'name': dia_diem.tenDiaDiem or '',
-                                'description': dia_diem.moTa or '',
-                                'category': dia_diem.loaiDiaDiem or 'dia_danh',
+                                'name': dia_diem['tenDiaDiem'] or '',
+                                'description': dia_diem['moTa'] or '',
+                                'category': dia_diem['loaiDiaDiem'] or 'dia_danh',
                                 'type': activity_type,
                                 'price_per_person': price_per_person,  # Giá thực tế từ database
                                 'price': price_per_person,  # Alias for compatibility
                                 'duration_hours': duration_hours,
-                                'rating': float(dia_diem.danhGiaTrungBinh) if dia_diem.danhGiaTrungBinh else 0,
-                                'address': dia_diem.diaChi or dest,
-                                'latitude': float(dia_diem.viDo) if dia_diem.viDo else None,
-                                'longitude': float(dia_diem.kinhDo) if dia_diem.kinhDo else None,
+                                'rating': float(dia_diem['danhGiaTrungBinh']) if dia_diem['danhGiaTrungBinh'] else 0,
+                                'address': dia_diem['diaChi'] or dest,
+                                'latitude': float(dia_diem['viDo']) if dia_diem['viDo'] else None,
+                                'longitude': float(dia_diem['kinhDo']) if dia_diem['kinhDo'] else None,
                                 'source': 'database',  # Luôn là database, không phải fallback
-                                'maDiaDiem': dia_diem.maDiaDiem,  # Lưu ID để reference
+                                'maDiaDiem': dia_diem['maDiaDiem'],  # Lưu ID để reference
                                 'province': province_name,
                                 'city': province_name,
                                 'tags': dac_diem.get('tags', [])
                             })
                     except (json.JSONDecodeError, AttributeError, ValueError, TypeError) as e:
-                        logger.debug(f"Error parsing dia_diem {dia_diem.maDiaDiem}: {e}")
+                        logger.debug(f"Error parsing dia_diem {dia_diem.get('maDiaDiem')}: {e}")
                         continue
                 
                 # KHÔNG tạo generic activities - chỉ lấy từ database
@@ -677,7 +722,8 @@ class ActivitiesAgent(BaseAgent):
                 if not fallback_activities:
                     logger.warning(f"No activities found in database for {province_name}. Returning empty list to avoid fake data.")
                     return []
-                
+
+                cache_set(cache_key, fallback_activities, ttl=self.PLACES_CACHE_TTL)
                 return fallback_activities
             
             # Chạy sync function trong async context
@@ -691,4 +737,3 @@ class ActivitiesAgent(BaseAgent):
         except Exception as e:
             logger.warning(f"Failed to query fallback activities from database: {e}")
             return []
-

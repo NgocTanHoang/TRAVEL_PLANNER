@@ -58,9 +58,16 @@ class DiaDiem(models.Model):
         verbose_name_plural = _('Địa điểm')
         ordering = ['-danhGiaTrungBinh', '-soLuotDanhGia']
         indexes = [
-            models.Index(fields=['maTinhThanh', 'loaiDiaDiem']),
-            models.Index(fields=['-danhGiaTrungBinh']),
-            models.Index(fields=['trangThai']),
+            models.Index(
+                fields=['maTinhThanh', 'loaiDiaDiem', 'trangThai'],
+                name='idx_diadiem_search_core',
+            ),
+            models.Index(
+                fields=['maTinhThanh', 'trangThai'],
+                name='idx_diadiem_province_status',
+            ),
+            models.Index(fields=['-danhGiaTrungBinh'], name='idx_diadiem_rating_desc'),
+            models.Index(fields=['trangThai'], name='idx_diadiem_status'),
         ]
     
     LOAI_DIA_DIEM_CHOICES = [

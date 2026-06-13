@@ -7,9 +7,11 @@ Chịu trách nhiệm:
 - Lọc theo tiêu chí (giá, sao, vị trí)
 """
 import logging
+import json
 from typing import Dict, Any, Optional, List
 from ..base_agent import BaseAgent
 from tools.accommodation_tools import get_accommodation_tools
+from utils.cache import cache_get, cache_set, generate_cache_key
 from utils.location_resolver import resolve_best_province, text_matches_province
 
 logger = logging.getLogger(__name__)
@@ -18,6 +20,9 @@ logger = logging.getLogger(__name__)
 class AccommodationAgent(BaseAgent):
     """Agent xử lý lưu trú"""
     
+    PROVINCE_CACHE_TTL = 24 * 3600
+    HOTELS_CACHE_TTL = 3600
+
     def __init__(self):
         super().__init__(
             agent_name="accommodation_agent",
@@ -188,6 +193,14 @@ class AccommodationAgent(BaseAgent):
             from asgiref.sync import sync_to_async
             from apps.places.models import TinhThanh
 
+            cache_key = generate_cache_key(
+                'agent:accommodation:province',
+                destination.strip().lower(),
+            )
+            cached_result = cache_get(cache_key)
+            if cached_result is not None:
+                return cached_result
+
             def _resolve_sync(dest: str) -> Optional[Dict[str, Any]]:
                 provinces = list(TinhThanh.objects.values_list("maTinhThanh", "tenTinhThanh"))
                 match = resolve_best_province(dest, provinces)
@@ -199,7 +212,10 @@ class AccommodationAgent(BaseAgent):
                     "match_score": float(match[2]),
                 }
 
-            return await sync_to_async(_resolve_sync)(destination)
+            resolved = await sync_to_async(_resolve_sync)(destination)
+            if resolved is not None:
+                cache_set(cache_key, resolved, ttl=self.PROVINCE_CACHE_TTL)
+            return resolved
         except Exception as e:
             logger.warning(f"Failed to resolve destination province for accommodation search: {e}")
             return None
@@ -209,43 +225,63 @@ class AccommodationAgent(BaseAgent):
         try:
             from asgiref.sync import sync_to_async
             from apps.places.models import DiaDiem
-            import json
 
             def _query_sync(province: Dict[str, Any]) -> List[Dict[str, Any]]:
                 province_id = province["maTinhThanh"]
                 province_name = province["tenTinhThanh"]
-                queryset = (
+                cache_key = generate_cache_key(
+                    'agent:accommodation:province_hotels',
+                    province_id,
+                    province_name,
+                )
+                cached_result = cache_get(cache_key)
+                if cached_result is not None:
+                    return cached_result
+
+                queryset = list(
                     DiaDiem.objects.filter(
                         maTinhThanh_id=province_id,
                         trangThai='active',
                         loaiDiaDiem='khach_san',
                     )
-                    .order_by('-danhGiaTrungBinh', '-soLuotDanhGia')[:20]
+                    .order_by('-danhGiaTrungBinh', '-soLuotDanhGia')
+                    .values(
+                        'maDiaDiem',
+                        'tenDiaDiem',
+                        'moTa',
+                        'diaChi',
+                        'danhGiaTrungBinh',
+                        'giaVe',
+                        'viDo',
+                        'kinhDo',
+                        'dacDiem',
+                    )[:20]
                 )
 
                 hotels: List[Dict[str, Any]] = []
                 for dia_diem in queryset:
                     try:
-                        dac_diem = json.loads(dia_diem.dacDiem) if dia_diem.dacDiem else {}
+                        dac_diem = json.loads(dia_diem['dacDiem']) if dia_diem['dacDiem'] else {}
                     except (json.JSONDecodeError, TypeError):
                         dac_diem = {}
 
                     hotels.append({
-                        'maDiaDiem': dia_diem.maDiaDiem,
-                        'name': dia_diem.tenDiaDiem or '',
-                        'description': dia_diem.moTa or '',
-                        'address': dia_diem.diaChi or province_name,
+                        'maDiaDiem': dia_diem['maDiaDiem'],
+                        'name': dia_diem['tenDiaDiem'] or '',
+                        'description': dia_diem['moTa'] or '',
+                        'address': dia_diem['diaChi'] or province_name,
                         'city': province_name,
                         'province': province_name,
-                        'rating': float(dia_diem.danhGiaTrungBinh or 0),
-                        'price_per_night': float(dia_diem.giaVe or 0),
-                        'price': float(dia_diem.giaVe or 0),
-                        'latitude': float(dia_diem.viDo) if dia_diem.viDo is not None else None,
-                        'longitude': float(dia_diem.kinhDo) if dia_diem.kinhDo is not None else None,
+                        'rating': float(dia_diem['danhGiaTrungBinh'] or 0),
+                        'price_per_night': float(dia_diem['giaVe'] or 0),
+                        'price': float(dia_diem['giaVe'] or 0),
+                        'latitude': float(dia_diem['viDo']) if dia_diem['viDo'] is not None else None,
+                        'longitude': float(dia_diem['kinhDo']) if dia_diem['kinhDo'] is not None else None,
                         'amenities': dac_diem.get('amenities', []),
                         'source': 'database',
                     })
 
+                cache_set(cache_key, hotels, ttl=self.HOTELS_CACHE_TTL)
                 return hotels
 
             hotels = await sync_to_async(_query_sync)(resolved_province)

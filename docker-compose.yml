@@ -38,10 +38,23 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_DB: 0
+      PYTHONUNBUFFERED: 1
       CHROMA_HOST: chroma
       CHROMA_PORT: 8000
       CHROMA_URL: http://chroma:8000
       CHROMA_PERSIST_DIRECTORY: ${CHROMA_PERSIST_DIRECTORY:-vector_db_data}
+      HF_HOME: /app/vivu_backend/vector_db_data/.cache
+      CHROMADB_DOWNLOAD_CACHE: /app/vivu_backend/vector_db_data/.cache
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/travel-styles/', timeout=5)\" || exit 1",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
     depends_on:
       db:
         condition: service_healthy
@@ -58,9 +71,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    profiles: ["scraper"]
     command: >
-      sh -c "python vivu_scraper/scripts/run_public_pipeline.py --help"
+      sh -c "mkdir -p /app/vivu_scraper/outputs &&
+             touch /app/vivu_scraper/outputs/scraper-runtime.log &&
+             printf '[scraper] %s service online\n' \"$$(date -Iseconds)\" >> /app/vivu_scraper/outputs/scraper-runtime.log &&
+             exec tail -n 20 -F /app/vivu_scraper/outputs/scraper-runtime.log"
     env_file:
       - .env
     environment:
@@ -68,10 +83,23 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_DB: 0
+      PYTHONUNBUFFERED: 1
       CHROMA_HOST: chroma
       CHROMA_PORT: 8000
       CHROMA_URL: http://chroma:8000
       CHROMA_PERSIST_DIRECTORY: ${CHROMA_PERSIST_DIRECTORY:-vector_db_data}
+      HF_HOME: /app/vivu_backend/vector_db_data/.cache
+      CHROMADB_DOWNLOAD_CACHE: /app/vivu_backend/vector_db_data/.cache
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "test -f /app/vivu_scraper/outputs/scraper-runtime.log && find /app/vivu_scraper/outputs/scraper-runtime.log -mmin -10 | grep -q . || exit 1",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     depends_on:
       db:
         condition: service_healthy
@@ -82,7 +110,7 @@ services:
     working_dir: /app
     volumes:
       - ./vivu_scraper/outputs:/app/vivu_scraper/outputs
-    restart: "no"
+    restart: unless-stopped
     networks:
       - vivu-network
 
@@ -107,9 +135,12 @@ services:
       - "8019:8000"
     volumes:
       - ./${CHROMA_PERSIST_DIRECTORY:-vector_db_data}:/data/chroma
+      - ./${CHROMA_PERSIST_DIRECTORY:-vector_db_data}:/app/vivu_backend/vector_db_data
     environment:
       IS_PERSISTENT: "TRUE"
       PERSIST_DIRECTORY: /data/chroma
+      HF_HOME: /app/vivu_backend/vector_db_data/.cache
+      CHROMADB_DOWNLOAD_CACHE: /app/vivu_backend/vector_db_data/.cache
     healthcheck:
       test:
         [

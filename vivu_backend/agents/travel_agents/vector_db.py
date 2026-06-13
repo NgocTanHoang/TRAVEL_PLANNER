@@ -21,6 +21,28 @@ from ..base_agent import BaseAgent
 
 logger = logging.getLogger(__name__)
 
+
+def _ensure_embedding_cache_environment() -> Path:
+    repo_root = Path(__file__).resolve().parents[3]
+    default_cache_dir = repo_root / "vivu_backend" / "vector_db_data" / ".cache"
+    cache_dir = Path(
+        os.getenv("CHROMADB_DOWNLOAD_CACHE")
+        or os.getenv("HF_HOME")
+        or default_cache_dir
+    )
+    if not cache_dir.is_absolute():
+        cache_dir = (repo_root / cache_dir).resolve()
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    os.environ["HF_HOME"] = str(cache_dir)
+    os.environ["CHROMADB_DOWNLOAD_CACHE"] = str(cache_dir)
+    os.environ.setdefault("XDG_CACHE_HOME", str(cache_dir))
+    if not os.getenv("HOME") or os.getenv("HOME") == "/nonexistent":
+        os.environ["HOME"] = str(cache_dir)
+    return cache_dir
+
+
+_EMBEDDING_CACHE_DIR = _ensure_embedding_cache_environment()
+
 # Lazy import ChromaDB to avoid encoding issues on import
 try:
     import chromadb
