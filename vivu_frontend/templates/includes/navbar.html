@@ -50,11 +50,26 @@
                     </button>
                     <div
                         id="user-dropdown-menu"
-                        class="invisible absolute right-0 top-[calc(100%+0.75rem)] z-50 w-60 translate-y-2 rounded-[1.5rem] border border-white/10 bg-card/85 p-2 opacity-0 shadow-2xl backdrop-blur-xl transition-all duration-200"
+                        class="invisible absolute right-0 top-[calc(100%+0.75rem)] z-50 w-60 translate-y-2 rounded-[1.5rem] border border-white/10 bg-white/80 p-2 opacity-0 shadow-2xl backdrop-blur-xl transition-all duration-200 dark:bg-slate-900/80 dark:border-white/10"
                     >
                         <a
+                            href="{% url 'profile' %}"
+                            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-light text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
+                        >
+                            <i class="fa-solid fa-user-circle w-4"></i>
+                            Hồ sơ cá nhân
+                        </a>
+                        <a
+                            href="{% url 'travel-plan' %}"
+                            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-light text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
+                        >
+                            <i class="fa-solid fa-route w-4"></i>
+                            Lịch trình của tôi
+                        </a>
+                        <div class="my-1 border-t border-slate-200/60 dark:border-white/8"></div>
+                        <a
                             href="{% url 'admin:index' %}"
-                            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-light text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-light text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
                         >
                             <i class="fa-solid fa-gauge-high w-4"></i>
                             Quản trị

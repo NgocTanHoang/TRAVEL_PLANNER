@@ -48,7 +48,7 @@ class LangGraphTravelWorkflow:
                     from langgraph.checkpoint.redis import RedisSaver
 
                     logger.info("Using RedisSaver for LangGraph checkpoints")
-                    return RedisSaver(client=client)
+                    return RedisSaver(redis_client=client)
                 except Exception:
                     logger.warning("RedisSaver unavailable, fallback to MemorySaver", exc_info=True)
         except Exception:

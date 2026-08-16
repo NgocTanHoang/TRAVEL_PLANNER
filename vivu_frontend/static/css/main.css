@@ -241,22 +241,6 @@ body[data-nav-mode="floating"] {
   color: var(--color-text-primary);
 }
 
-.landing-body .site-footer-shell {
-  background: color-mix(in srgb, var(--card-hex) 88%, transparent);
-  color: var(--foreground-hex);
-  border-top-color: color-mix(in srgb, var(--border-hex) 84%, transparent);
-}
-
-.landing-body .site-footer-shell .footer-heading,
-.landing-body .site-footer-shell .footer-link:hover {
-  color: var(--foreground-hex);
-}
-
-.landing-body .site-footer-shell .footer-link,
-.landing-body .site-footer-shell .footer-muted {
-  color: var(--muted-foreground-hex);
-}
-
 html.dark .landing-body,
 html[data-theme="dark"] .landing-body {
   background:
@@ -269,27 +253,6 @@ html.dark .landing-section,
 html[data-theme="dark"] .landing-section {
   background:
     linear-gradient(180deg, rgba(2, 6, 23, 0.92) 0%, rgba(7, 16, 33, 0.98) 100%);
-}
-
-html.dark .landing-body .site-footer-shell,
-html[data-theme="dark"] .landing-body .site-footer-shell {
-  background: rgba(7, 16, 33, 0.94);
-  color: #F8FAFC;
-  border-top-color: rgba(255, 255, 255, 0.08);
-}
-
-html.dark .landing-body .site-footer-shell .footer-heading,
-html.dark .landing-body .site-footer-shell .footer-link:hover,
-html[data-theme="dark"] .landing-body .site-footer-shell .footer-heading,
-html[data-theme="dark"] .landing-body .site-footer-shell .footer-link:hover {
-  color: #F8FAFC;
-}
-
-html.dark .landing-body .site-footer-shell .footer-link,
-html.dark .landing-body .site-footer-shell .footer-muted,
-html[data-theme="dark"] .landing-body .site-footer-shell .footer-link,
-html[data-theme="dark"] .landing-body .site-footer-shell .footer-muted {
-  color: rgba(226, 232, 240, 0.72);
 }
 
 body.drawer-open {
@@ -479,19 +442,8 @@ h6 {
   color: #9cf2e8;
 }
 
-.site-footer-shell {
-  background: color-mix(in srgb, var(--card-hex) 74%, transparent);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: var(--color-shadow-strong);
-  backdrop-filter: blur(24px);
-}
-
 .footer-link {
   transition: color 0.2s ease, opacity 0.2s ease;
-}
-
-.footer-link:hover {
-  color: #9cf2e8;
 }
 
 .ease-cinematic {
@@ -597,6 +549,20 @@ html:not(.dark):not([data-theme="dark"]) .auth-card-surface {
   background: var(--color-bg-secondary);
   color: var(--color-text-primary);
   border-top: 1px solid var(--color-border-glass);
+  box-shadow: var(--color-shadow-soft);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+html.dark .site-footer-shell,
+html[data-theme="dark"] .site-footer-shell {
+  background: color-mix(in srgb, var(--card-hex) 78%, transparent);
+  border-top-color: rgba(255, 255, 255, 0.08);
+  box-shadow: var(--color-shadow-strong);
+}
+
+.site-footer-shell .footer-heading {
+  color: var(--color-text-primary);
 }
 
 .site-footer-shell .footer-muted {
@@ -612,8 +578,18 @@ html:not(.dark):not([data-theme="dark"]) .auth-card-surface {
   color: var(--primary-hex);
 }
 
-.site-footer-shell .footer-heading {
-  color: var(--color-text-primary);
+html.dark .site-footer-shell .footer-link:hover,
+html[data-theme="dark"] .site-footer-shell .footer-link:hover {
+  color: #9cf2e8;
+}
+
+.footer-bottom-bar {
+  border-top: 1px solid var(--color-border-glass);
+}
+
+html.dark .footer-bottom-bar,
+html[data-theme="dark"] .footer-bottom-bar {
+  border-top-color: rgba(255, 255, 255, 0.08);
 }
 
 .site-footer-shell .footer-panel {
@@ -777,3 +753,21 @@ body[data-nav-mode="floating"] .nav-user-button:hover {
     animation: none !important;
   }
 }
+
+ / *   L i g h t - M o d e   F i x   f o r   G l o b a l   I n p u t s   * / 
+ h t m l : n o t ( . d a r k ) : n o t ( [ d a t a - t h e m e = ' d a r k ' ] )   i n p u t [ t y p e = ' t e x t ' ] , 
+ h t m l : n o t ( . d a r k ) : n o t ( [ d a t a - t h e m e = ' d a r k ' ] )   i n p u t [ t y p e = ' n u m b e r ' ] , 
+ h t m l : n o t ( . d a r k ) : n o t ( [ d a t a - t h e m e = ' d a r k ' ] )   i n p u t [ t y p e = ' d a t e ' ] , 
+ h t m l : n o t ( . d a r k ) : n o t ( [ d a t a - t h e m e = ' d a r k ' ] )   s e l e c t , 
+ h t m l : n o t ( . d a r k ) : n o t ( [ d a t a - t h e m e = ' d a r k ' ] )   t e x t a r e a   { 
+     c o l o r :   # 0 f 1 7 2 a   ! i m p o r t a n t ;   / *   t e x t - s l a t e - 9 0 0   * / 
+     b o r d e r - c o l o r :   # c b d 5 e 1   ! i m p o r t a n t ;   / *   b o r d e r - s l a t e - 3 0 0   * / 
+     b a c k g r o u n d - c o l o r :   r g b a ( 2 5 5 ,   2 5 5 ,   2 5 5 ,   0 . 9 )   ! i m p o r t a n t ; 
+ } 
+ 
+ h t m l : n o t ( . d a r k ) : n o t ( [ d a t a - t h e m e = ' d a r k ' ] )   i n p u t : : p l a c e h o l d e r , 
+ h t m l : n o t ( . d a r k ) : n o t ( [ d a t a - t h e m e = ' d a r k ' ] )   t e x t a r e a : : p l a c e h o l d e r   { 
+     c o l o r :   # 6 4 7 4 8 b   ! i m p o r t a n t ;   / *   t e x t - s l a t e - 5 0 0   * / 
+ } 
+  
+ 

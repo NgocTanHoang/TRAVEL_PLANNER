@@ -8,22 +8,22 @@
     <div class="relative mx-auto grid max-w-[1440px] grid-cols-1 gap-8 px-6 py-14 md:grid-cols-2 lg:grid-cols-4 lg:px-[80px]">
         <div class="space-y-4">
             <div class="flex flex-col items-center text-center md:items-start md:text-left">
-                <span class="inline-flex items-center justify-center overflow-hidden rounded-[2rem] border border-white/10 bg-white/5 px-5 py-4 backdrop-blur-xl">
+                <span class="inline-flex items-center justify-center overflow-hidden rounded-[2rem] border border-border/20 bg-card/10 px-5 py-4 backdrop-blur-xl">
                     <img src="{% static 'img/logo_crop.png' %}" alt="Vi Vu" class="brand-display-logo">
                 </span>
                 <div class="mt-4">
-                    <p class="text-xl font-light tracking-[0.08em] text-white">Vi Vu</p>
-                    <p class="text-xs uppercase tracking-[0.24em] text-white/45">Du lịch Việt Nam</p>
+                    <p class="footer-heading text-xl font-light tracking-[0.08em]">Vi Vu</p>
+                    <p class="footer-muted text-xs uppercase tracking-[0.24em]">Du lịch Việt Nam</p>
                 </div>
             </div>
-            <p class="text-sm font-extralight leading-relaxed text-white/60">
+            <p class="footer-muted text-sm font-extralight leading-relaxed">
                 Khơi mở cảm hứng khám phá, lưu giữ những điểm đến đẹp và đồng hành cùng bạn trên từng chặng đường thong dong qua Việt Nam.
             </p>
         </div>
 
         <div>
-            <h3 class="footer-heading text-sm font-light uppercase tracking-[0.22em] text-white">Khám phá</h3>
-            <ul class="mt-4 space-y-3 text-sm font-extralight text-white/60">
+            <h3 class="footer-heading text-sm font-light uppercase tracking-[0.22em]">Khám phá</h3>
+            <ul class="mt-4 space-y-3 text-sm font-extralight">
                 <li><a href="{% url 'place_search' %}" class="footer-link">Điểm đến</a></li>
                 <li><a href="{% url 'travel-plan' %}" class="footer-link">Hành trình</a></li>
                 <li><a href="{% url 'ai-chat' %}" class="footer-link">Trải nghiệm</a></li>
@@ -32,8 +32,8 @@
         </div>
 
         <div>
-            <h3 class="footer-heading text-sm font-light uppercase tracking-[0.22em] text-white">Thông tin</h3>
-            <ul class="mt-4 space-y-3 text-sm font-extralight text-white/60">
+            <h3 class="footer-heading text-sm font-light uppercase tracking-[0.22em]">Thông tin</h3>
+            <ul class="mt-4 space-y-3 text-sm font-extralight">
                 <li><a href="{% url 'home' %}" class="footer-link">Chính sách bảo mật</a></li>
                 <li><a href="{% url 'home' %}" class="footer-link">Điều khoản sử dụng</a></li>
                 <li><a href="{% url 'home' %}" class="footer-link">Liên hệ</a></li>
@@ -42,24 +42,24 @@
         </div>
 
         <div>
-            <h3 class="footer-heading text-sm font-light uppercase tracking-[0.22em] text-white">Gợi ý</h3>
-            <div class="mt-4 space-y-4 text-sm font-extralight leading-relaxed text-white/60">
-                <p>
+            <h3 class="footer-heading text-sm font-light uppercase tracking-[0.22em]">Gợi ý</h3>
+            <div class="mt-4 space-y-4 text-sm font-extralight leading-relaxed">
+                <p class="footer-muted">
                     Chọn một điểm đến bạn yêu thích, mở nhịp hành trình và để cảm hứng dẫn lối qua những khung cảnh giàu bản sắc.
                 </p>
-                <p>
+                <p class="footer-muted">
                     Bố cục điện ảnh, bề mặt kính mờ nhẹ và sắc emerald dịu giúp trải nghiệm khám phá luôn thanh thoát, tinh tế.
                 </p>
             </div>
         </div>
     </div>
 
-    <div class="relative border-t border-white/10">
-        <div class="mx-auto flex max-w-[1440px] flex-col gap-3 px-6 py-5 text-sm font-extralight text-white/55 md:flex-row md:items-center md:justify-between lg:px-[80px]">
-            <p>© 2026 Vi Vu. Giữ toàn quyền bản quyền.</p>
+    <div class="footer-bottom-bar relative">
+        <div class="mx-auto flex max-w-[1440px] flex-col gap-3 px-6 py-5 text-sm font-extralight md:flex-row md:items-center md:justify-between lg:px-[80px]">
+            <p class="footer-muted">© 2026 Vi Vu. Giữ toàn quyền bản quyền.</p>
             <div class="flex items-center gap-3">
                 <a href="{% url 'home' %}" class="footer-link">Điều khoản sử dụng</a>
-                <span class="text-white/25">|</span>
+                <span class="footer-muted opacity-40">|</span>
                 <a href="{% url 'home' %}" class="footer-link">Chính sách bảo mật</a>
             </div>
         </div>

@@ -72,7 +72,7 @@ class DiaDiem(models.Model):
     
     LOAI_DIA_DIEM_CHOICES = [
         ('dia_danh', 'Địa danh'),
-        ('nha_hang', 'Nhà hàng'),
+        ('nha_hang', 'Khách sạn'),
         ('khach_san', 'Khách sạn'),
         ('giai_tri', 'Giải trí'),
         ('mua_sam', 'Mua sắm'),
@@ -117,13 +117,13 @@ class DiaDiem(models.Model):
     giaVe = models.FloatField(_('giá vé'), null=True, blank=True, db_column='giaVe')
     gioMoCua = models.CharField(
         _('giờ mở cửa'),
-        max_length=50,
+        max_length=255,
         blank=True,
         db_column='gioMoCua'
     )
     gioDongCua = models.CharField(
         _('giờ đóng cửa'),
-        max_length=50,
+        max_length=255,
         blank=True,
         db_column='gioDongCua'
     )
@@ -336,7 +336,3 @@ class DiaDiemYeuThich(models.Model):
     
     def __str__(self) -> str:
         return f"{self.maNguoiDung.tenDangNhap} likes {self.maDiaDiem.tenDiaDiem}"
-
-
-
-
