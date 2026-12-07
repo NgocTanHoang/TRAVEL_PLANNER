@@ -119,6 +119,12 @@ test_output.txt
 *_test_result.txt
 
 # Local credentials and caches
+**/chroma.sqlite3
+**/chroma_db/
+*.osm.pbf
+.mypy_cache/
+.ruff_cache/
+/data/datadump_postgres_migration.json
 credentials.json
 *-credentials.json
 service-account*.json
