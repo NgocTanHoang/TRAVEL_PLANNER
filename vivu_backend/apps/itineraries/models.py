@@ -22,10 +22,12 @@ class LichTrinh(models.Model):
             models.Index(fields=['trangThai']),
         ]
     
+    STATUS_ACTIVE = 'active'
     TRANG_THAI_CHOICES = [
         ('draft', 'Draft'),
         ('published', 'Published'),
         ('archived', 'Archived'),
+        (STATUS_ACTIVE, 'Active'),
     ]
     
     maLichTrinh = models.AutoField(primary_key=True, db_column='maLichTrinh')

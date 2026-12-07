@@ -143,7 +143,7 @@ def save_itinerary_to_database(
                 soNguoi=travelers,
                 nganSach=total_cost,
                 chiPhiUocTinh=total_cost,
-                trangThai='draft',
+                trangThai=LichTrinh.STATUS_ACTIVE,
                 chiTiet=str(itinerary_data)  # Store full itinerary data as JSON string
             )
             lich_trinh = LichTrinh.objects.select_for_update().get(pk=lich_trinh.pk)

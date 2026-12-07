@@ -19,7 +19,7 @@ The graph runs transport, optional flight lookup, accommodation, activities, bud
 
 ## Verified data
 
-Read-only counts on 7 December 2026. The project snapshots and the isolated import demonstration are separate databases.
+Read-only counts measured on 7 December 2026 at 22:39 Vietnam time. The project snapshots and the isolated import demonstration are separate databases.
 
 | Snapshot | Provinces | POIs | Active POIs | Itineraries | Chroma embedding rows |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -27,7 +27,7 @@ Read-only counts on 7 December 2026. The project snapshots and the isolated impo
 | Default local Chroma directory `vector_db_data` | — | — | — | — | 0 |
 | Isolated open-data sample | 63 boundary records | 113 | 113 | 0 | 113 |
 
-The sample used two OpenStreetMap extracts in Hà Nội and Hồ Chí Minh City. It produced 5 attractions, 42 accommodation POIs and 66 food POIs, including cafés. One landmark had a Vietnamese Wikipedia summary. Replaying the Hồ Chí Minh City checkpoint processed zero additional POIs. A PBF replay kept 113 records, and a city-filtered retrieval returned three Hà Nội POIs. The 63 rows identify the historical boundary catalog loaded for the sample. POIs were imported in two cities.
+The sample used two OpenStreetMap extracts in Hà Nội and Hồ Chí Minh City. It produced 5 attractions, 42 accommodation POIs and 66 food POIs, including cafés. An earlier enrichment run added a Vietnamese Wikipedia summary to one landmark. The latest verification used cached OSM extracts and the local embedding model. Replaying the Hồ Chí Minh City checkpoint processed zero additional POIs. A PBF replay kept 113 records, and a city-filtered retrieval returned three Hà Nội POIs. The 63 rows identify the historical boundary catalog loaded for the sample. POIs were imported in two cities.
 
 To measure an existing database and its local Chroma index:
 
@@ -89,9 +89,11 @@ For Docker Compose, set `DEBUG=False`, a generated `DJANGO_SECRET_KEY`, new data
 
 A completed streaming response includes `telemetry.duration_ms` and `telemetry.agent_metrics`. The planning agent reports the successful structured-output provider and model, direct POI matches, category-based replacements, unmatched items and destination DB coverage. An empty timeline yields a null rate. Token counts use an approximation of four UTF-8 bytes per token for the successful planning prompt and structured response. `estimated_cost_usd` is null unless `PLANNING_LLM_USD_PER_MTOK` supplies input/output rates for the provider and model. The estimate excludes retry attempts, provider overhead and auxiliary description or chat calls.
 
+The itinerary status choices are draft, published, archived and active. The itinerary saver writes active. The interactive wizard saves drafts.
+
 ## Verification
 
-The SQLite application suite passed **31 tests** in **14.296 seconds** in the development environment, with Redis fallback and mocked external services. It covers itinerary persistence and ownership, the flight budget, route algorithms, location paging, guest chat isolation, SSE delivery, import checkpoint replay and Chroma rebuild. A separate run used the default Chroma model for the 113-record sample. The suite runtime is a test benchmark. No live request latency percentiles, LLM billing totals or accuracy metrics were measured.
+The SQLite application suite passed **31 tests** in **11.542 seconds** in the development environment, with Redis fallback and mocked external services. It covers itinerary persistence and ownership, the flight budget, route algorithms, location paging, guest chat isolation, SSE delivery, import checkpoint replay and Chroma rebuild. A separate run used the default Chroma model for the 113-record sample. The suite runtime is a test benchmark. No live request latency percentiles, LLM billing totals or accuracy metrics were measured.
 
 ```bash
 python vivu_backend/manage.py check

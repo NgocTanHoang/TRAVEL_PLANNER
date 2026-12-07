@@ -105,9 +105,8 @@ class PersistenceAndGroundingTests(TestCase):
         user = get_user_model().objects.create_user(username='status_fixture', password='fixture-only')
         itinerary = save_itinerary_to_database({}, user=user, start_date='2026-12-07', days=1)
         self.assertIsNotNone(itinerary)
-        self.assertEqual(itinerary.trangThai, 'draft')
-        itinerary.trangThai = 'active'
-        itinerary.save(update_fields=['trangThai'])
+        self.assertEqual(itinerary.trangThai, 'active')
+        itinerary._meta.get_field('trangThai').validate(itinerary.trangThai, itinerary)
         migration = importlib.import_module('apps.itineraries.migrations.0004_normalize_legacy_status')
         migration.normalize_active(apps, SimpleNamespace(connection=SimpleNamespace(alias='default')))
         itinerary.refresh_from_db()

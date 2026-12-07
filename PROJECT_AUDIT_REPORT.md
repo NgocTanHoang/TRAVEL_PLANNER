@@ -15,7 +15,7 @@ Ngày kiểm tra 7/12/2026, múi giờ Asia/Saigon. Phạm vi gồm Git cục b�
 3. Planning tạo lịch trình theo schema Pydantic, chuẩn hóa tuyến và đối chiếu ID/tên địa điểm với POI đang hoạt động tại tỉnh đích. Khi provider lỗi, pipeline có thể dùng bản kế hoạch theo quy tắc. Kết quả truyền qua SSE và được lưu với trạng thái `draft` khi người dùng lưu.
 4. Gunicorn dùng worker Uvicorn và entry point ASGI. SSE chọn trình lặp bất đồng bộ cho request ASGI và giữ trình lặp đồng bộ cho môi trường WSGI. Cấu hình Compose gọi cùng CMD như image.
 
-Đã bỏ định nghĩa `TravelPlanCreateView` bị che khuất và bổ sung khai báo schema SSE. Route `travel-styles/combine/` đứng trước route tham số. Chi phí di chuyển dùng tổng đã bao gồm vé. Test với vé 2.000.000 đồng, lưu trú 1.000.000, ăn uống 300.000 và hoạt động 200.000 xác nhận tổng 3.920.000 đồng sau 420.000 đồng dự phòng. Migration chuyển giá trị lịch trình `active` cũ về `draft`, nhất quán với bộ lựa chọn của model.
+Đã bỏ định nghĩa `TravelPlanCreateView` bị che khuất và bổ sung khai báo schema SSE. Route `travel-styles/combine/` đứng trước route tham số. Chi phí di chuyển dùng tổng đã bao gồm vé. Test với vé 2.000.000 đồng, lưu trú 1.000.000, ăn uống 300.000 và hoạt động 200.000 xác nhận tổng 3.920.000 đồng sau 420.000 đồng dự phòng. Migration 0004 chuyển giá trị lịch trình `active` cũ về draft. Migration 0005 bổ sung active vào enum để trình lưu lịch trình có thể ghi trạng thái này. Dữ liệu đã chuyển trong 0004 vẫn là draft.
 
 `/api/v1/places/` trả mặc định 20 mục, tối đa 100 mỗi trang qua `limit` và `offset`. `count` là tổng kết quả phù hợp. Hai tài khoản hoặc hai phiên khách dùng cùng ID hội thoại vẫn có lịch sử riêng. Chat dùng JWT hoặc phiên Django kèm kiểm tra CSRF cho tài khoản đăng nhập, và tiếp tục hỗ trợ khách. Search history của tài khoản đi qua kiểm tra đăng nhập và lọc theo người dùng.
 
@@ -49,7 +49,7 @@ Log sự kiện `agent_metrics` ghi thời gian từng agent bằng đồng hồ
 ## 5. Kiểm thử và triển khai
 
 - `manage.py check` báo 0 lỗi. `makemigrations --check --dry-run` không phát hiện chênh lệch. Các migration chạy thành công trên SQLite mới trong mẫu ingestion.
-- Bộ test SQLite hoàn tất **31/31 trong 14,296 giây**. Bao gồm quan hệ dữ liệu, quyền sở hữu, điều hướng URL, tổng chi phí, phân trang, lịch sử chat, iterator SSE trên ASGI, checkpoint và thay collection. Mock dùng cho dịch vụ ngoài và embedding trong test CI; lần rebuild mẫu dùng model thật. Một bài workflow ghi cảnh báo khóa bảng analytics khi dùng SQLite, nhưng suite vẫn đạt.
+- Bộ test SQLite hoàn tất **31/31 trong 11,542 giây**. Bao gồm quan hệ dữ liệu, quyền sở hữu, điều hướng URL, tổng chi phí, phân trang, lịch sử chat, iterator SSE trên ASGI, checkpoint và thay collection. Mock dùng cho dịch vụ ngoài và embedding trong test CI; lần rebuild mẫu dùng model thật. Một bài workflow ghi cảnh báo khóa bảng analytics khi dùng SQLite, nhưng suite vẫn đạt.
 - `check --deploy` chạy thành công với **31 cảnh báo** trong môi trường kiểm tra, chủ yếu về schema OpenAPI của các view cũ và cấu hình HTTPS/HSTS/cookie/secret kiểm thử. `docker compose config --quiet` hợp lệ. Docker daemon không sẵn sàng nên chưa build và chạy image tại máy này. CI có system check, kiểm tra migration, tám module test và build image. Chưa có kết quả của một lượt CI từ xa cho lịch sử mới.
 
 ## 6. Việc cần kiểm chứng tiếp
