@@ -117,3 +117,12 @@ test_page_structure.html
 output.txt
 test_output.txt
 *_test_result.txt
+
+# Local credentials and caches
+credentials.json
+*-credentials.json
+service-account*.json
+**/.cache/
+.cache/
+.streamlit/secrets.toml
+*.sqlite3
