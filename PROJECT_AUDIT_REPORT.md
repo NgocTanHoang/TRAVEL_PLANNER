@@ -1,109 +1,63 @@
-# Báo cáo kiểm toán kỹ thuật và bảo mật — Vi Vu
+# Kiểm toán kỹ thuật Vi Vu Travel Planner
 
-Ngày kiểm tra: 07/12/2026. Phạm vi là mã nguồn và dữ liệu có sẵn tại máy này; đây không phải kết quả kiểm thử môi trường production. Các số đếm là ảnh chụp cục bộ, không suy ra quy mô dữ liệu trên PostgreSQL hay Chroma server.
+Ngày kiểm tra 7/12/2026, múi giờ Asia/Saigon. Phạm vi gồm Git cục bộ, mã ứng dụng, cấu hình container, bộ test SQLite và hai ảnh chụp dữ liệu. Kết quả production cần được đo trên chính môi trường triển khai.
 
-## Tóm tắt điều hành
+## 1. Lịch sử Git và cấu hình
 
-- Hệ thống là Django/DRF với LangGraph, PostgreSQL hoặc SQLite, Chroma và Redis; frontend dùng Django templates, JavaScript và Tailwind. Có luồng tạo lịch trình, streaming SSE, xác thực và lưu dữ liệu.
-- Đã viết lại lịch sử Git cục bộ để thay chuỗi khóa Google và loại `.env`; phép kiểm tra `git log --all -p -S <tien-to-khoa-Google>` không trả kết quả. Remote chưa được cập nhật. Khóa đã lộ phải được thu hồi/đổi tại nhà cung cấp; xóa khỏi Git không vô hiệu hóa khóa hoặc các bản sao khác.
-- Rủi ro ưu tiên: cấu hình mặc định phát triển, chạy `runserver`, dữ liệu chat dùng `conversation_id` do client cung cấp mà không gắn quyền sở hữu, tác vụ nền chạy bằng daemon thread, và thiếu đánh giá AI định lượng. Không nên coi cấu hình hiện tại là production-ready.
-- SQLite cục bộ có 20.760 địa điểm và 34 tỉnh/thành; Chroma cục bộ có 15.603 dòng embeddings. Không thể coi chênh lệch là số bản ghi thiếu index nếu chưa đối chiếu ID và thời điểm đồng bộ.
+- Đã viết lại lịch sử cục bộ với `git-filter-repo`, xóa blob theo ID và đường dẫn, xử lý cả các ref checkpoint cục bộ mà công cụ bỏ qua, rồi expire reflog và chạy GC. Trước khi lọc có **19 blob trên 10.000.000 byte**, bao gồm SQLite, Chroma, vector, mô hình và dump. Sau khi lọc có **0 blob** vượt ngưỡng theo `git rev-list --objects --all` và `git cat-file --batch-check`. Video dùng Git LFS nên lịch sử Git giữ con trỏ của video.
+- Lịch sử đã bỏ tệp cấu hình sinh bởi TestSprite có chuỗi dạng khóa API và thay các chuỗi mật khẩu hardcode phát hiện được. Lần quét sau lọc có **0 khớp** theo các mẫu đã dùng cho Google, Groq, OpenAI, GitHub, AWS, khóa riêng, Slack và phép dò gán credential. Lệnh Git pickaxe tìm tiền tố khóa Google trả 0 byte. Đây là kiểm tra theo mẫu trên ref và tệp dự án, không bao gồm giá trị credential trong tệp môi trường runtime bị ignore.
+- Dump PostgreSQL được giữ lại ngoài Git trong thư mục dữ liệu cục bộ. SQLite, thư mục Chroma, PBF, checkpoint và cache được ignore. Cấu hình mẫu dùng placeholder. Django từ chối secret rỗng hoặc placeholder khi DEBUG tắt. Giá trị đã bị công bố trước đây cần được thu hồi tại nhà cung cấp. Ref trên GitHub và clone khác có thể còn lịch sử cũ cho đến khi được đồng bộ theo quy trình của chủ repo.
 
-## 1. Kiến trúc và công nghệ
+## 2. Kiến trúc và nghiệp vụ
 
-- Backend: Python 3.11 theo `Dockerfile:1`, Django 5/DRF, JWT SimpleJWT; schema API dùng drf-spectacular (`vivu_backend/vivu_core/urls.py:54`). `requirements.txt` có Uvicorn nhưng image/Compose chạy Django development server.
-- AI: LangChain/LangGraph, sáu node transport, flight, accommodation, activities, budget, planning (`vivu_backend/agents/langgraph_workflow.py:65`). Luồng provider RAG dự kiến Groq → Gemini → OpenRouter → OpenAI (`vivu_backend/agents/travel_agents/rag.py:55`).
-- Frontend: Django templates, JavaScript thuần, CSS/Tailwind; hai cây `vivu_frontend` và `vivu_backend` cùng chứa static/templates, cần xác định nguồn chính khi bảo trì (`vivu_backend/vivu_core/settings.py`, `package.json:8`).
-- Dữ liệu: PostgreSQL 16 qua Compose, SQLite tùy chọn; Chroma HTTP khi cấu hình host hoặc local persistent (`vivu_backend/agents/travel_agents/vector_db.py:77`); Redis cho cache/checkpoint/rate limit, có đường lui bộ nhớ.
-- Hạ tầng: Docker, Compose với healthcheck; GitHub Actions lint, kiểm tra Django, nhóm test và build image. Job deploy chỉ thông báo, không triển khai (`.github/workflows/production-pipeline.yml:104`).
+1. Trình duyệt dùng Django templates và JavaScript gửi yêu cầu wizard, chat hoặc tra cứu địa điểm. Django REST Framework xử lý đầu vào, xác thực tài khoản và quyền sở hữu lịch trình.
+2. LangGraph điều phối transport, flight khi phù hợp, accommodation, activities, budget và planning. Dữ liệu quan hệ dùng PostgreSQL trong Compose hoặc SQLite cục bộ. Chroma phục vụ tìm POI theo ngữ nghĩa. Redis chia sẻ cache, trạng thái tiến trình và replay SSE.
+3. Planning tạo lịch trình theo schema Pydantic, chuẩn hóa tuyến và đối chiếu ID/tên địa điểm với POI đang hoạt động tại tỉnh đích. Khi provider lỗi, pipeline có thể dùng bản kế hoạch theo quy tắc. Kết quả truyền qua SSE và được lưu với trạng thái `draft` khi người dùng lưu.
+4. Gunicorn dùng worker Uvicorn và entry point ASGI. SSE chọn trình lặp bất đồng bộ cho request ASGI và giữ trình lặp đồng bộ cho môi trường WSGI. Cấu hình Compose gọi cùng CMD như image.
 
-Luồng chính: (1) trình duyệt gửi bốn bước qua `/api/v1/travel-plans/step1..4/`; (2) serializer kiểm tra đầu vào, yêu cầu tạo chạy orchestration; (3) LangGraph gọi các node, công cụ và retrieval Chroma/ORM khi phù hợp; (4) planning tạo `FullTravelPlanOutput`, đối chiếu/chuẩn hóa địa điểm và fallback khi lỗi; (5) SSE truyền tiến độ và kết quả; (6) người dùng đã xác thực lưu lịch trình cùng các dòng liên kết vào cơ sở dữ liệu. Không phải mọi endpoint đều đi qua cùng graph hoặc cùng retrieval.
+Đã bỏ định nghĩa `TravelPlanCreateView` bị che khuất và bổ sung khai báo schema SSE. Route `travel-styles/combine/` đứng trước route tham số. Chi phí di chuyển dùng tổng đã bao gồm vé. Test với vé 2.000.000 đồng, lưu trú 1.000.000, ăn uống 300.000 và hoạt động 200.000 xác nhận tổng 3.920.000 đồng sau 420.000 đồng dự phòng. Migration chuyển giá trị lịch trình `active` cũ về `draft`, nhất quán với bộ lựa chọn của model.
 
-## 2. Chức năng và nghiệp vụ
+`/api/v1/places/` trả mặc định 20 mục, tối đa 100 mỗi trang qua `limit` và `offset`. `count` là tổng kết quả phù hợp. Hai tài khoản hoặc hai phiên khách dùng cùng ID hội thoại vẫn có lịch sử riêng. Chat dùng JWT hoặc phiên Django kèm kiểm tra CSRF cho tài khoản đăng nhập, và tiếp tục hỗ trợ khách. Search history của tài khoản đi qua kiểm tra đăng nhập và lọc theo người dùng.
 
-Inventory route đăng ký tại `vivu_backend/apps/api/urls.py:9` (tiền tố `/api/v1/`):
+## 3. Ingestion và tính tái lập
 
-| Nhóm | Đường dẫn |
-|---|---|
-| Xác thực | `auth/register/`, `auth/login/`, `auth/refresh/` |
-| Địa điểm | `places/`, `places/search/`, `places/<id>/`, `places/<id>/enriched/`, `places/create/` |
-| Lịch trình và thống kê | `itineraries/`, `itineraries/<id>/`, `itineraries/recent/`, `analytics/` |
-| Tìm vị trí/thời tiết | `locations/suggestions/`, `locations/reverse-geocode/`, `weather/` |
-| AI | `chat/`, `chat/itinerary/`, `query/`, `plan/`, `recommendations/content-based/`, `recommendations/cluster/`, `recommendations/predict-cost/`, `recommendations/hybrid/` |
-| Lập kế hoạch | `travel-plans/preview/`, `travel-plans/`, `travel-plans/stream/<thread_id>/`, `travel-plans/save/`, `travel-plans/step1/` đến `step4/`, `travel-plans/step4/save/` |
-| Phong cách | `travel-styles/`, `travel-styles/<style>/`, `travel-styles/combine/` |
+`import_open_data` đọc PBF/OSM XML cục bộ, trích POI có tên và tọa độ, tra polygon WGS84, ghi provenance và upsert theo ID OSM có unique constraint. Checkpoint lưu dấu băm dữ liệu đầu vào, thiết lập liên quan và vị trí đã xử lý. Lần chạy lại đọc tuần tự và bỏ qua phần đã hoàn tất. Một điểm nằm ngoài ranh giới hoặc trùng nhiều tỉnh bị bỏ qua và được đếm. Luồng thu thập trực tiếp từ cổng dữ liệu du lịch của chính phủ bị chặn tại entry point và hàm tải dữ liệu cũ.
 
-Ngoài API còn có trang chính, tìm kiếm/chi tiết, chatbot, wizard, đăng nhập/đăng xuất, tài khoản, đóng góp địa điểm và duyệt quản trị (`vivu_backend/vivu_core/urls.py:20`, `vivu_backend/apps/places/urls.py:9`). Crawler/pipeline và xuất dữ liệu nằm tại `vivu_scraper/` và `vivu_backend/scripts/`; không kết luận mọi script đang được chạy tự động.
+Làm giàu tài liệu chỉ dùng URL Wikipedia tiếng Việt từ tag OSM ở địa danh có bài phù hợp. Yêu cầu thực hiện đơn luồng, chờ 1,5 giây trước mỗi lượt, có ngân sách yêu cầu và cache. Dữ liệu OSM theo ODbL, trích đoạn Wikipedia mang provenance và giấy phép CC BY-SA. Một số snapshot cũ không có metadata đủ để xác nhận nguồn gốc của toàn bộ các bản ghi. [Điều khoản OSM](https://www.openstreetmap.org/copyright) · [Điều khoản Wikimedia](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use)
 
-Điểm bất nhất cụ thể: `TravelPlanCreateView` được định nghĩa hai lần (`vivu_backend/apps/api/travel_plan_views.py:634`, `:934`); định nghĩa sau che định nghĩa trước khi import, khiến nhánh cũ không được route dùng. `travel-styles/<str:style>/` đứng trước `travel-styles/combine/` (`vivu_backend/apps/api/urls.py:60`), vì vậy `combine` bị route động bắt trước; cần đổi thứ tự và kiểm thử. README mô tả triển khai hướng production nhưng Dockerfile và web Compose thực tế dùng `runserver` (`Dockerfile:64`, `docker-compose.yml:29`). Liên kết README chứa đường dẫn máy cá nhân (`README.md:23`).
+Mẫu thật dùng API bản đồ OpenStreetMap ở hai ô tọa độ Hà Nội `105.833,21.027,105.837,21.030` và TP.HCM `106.694,10.772,106.699,10.777`. Catalog Natural Earth có 63 polygon. Kết quả là **19 POI Hà Nội** và **94 POI TP.HCM**, tổng **113**. Một địa danh có trích đoạn Wikipedia. Chạy lại checkpoint TP.HCM xử lý **0** POI. Nhập lại Hà Nội từ PBF giữ tổng 113 POI và truy vấn Chroma có bộ lọc Hà Nội trả 3 POI. `rebuild_chroma` tạo **113 embedding** bằng mô hình mặc định của Chroma trong lúc chạy mẫu, tải bản ONNX all-MiniLM-L6-v2. Index được xây theo thứ tự khóa POI, mỗi POI đang hoạt động một document, kiểm tra số lượng rồi thay collection.
 
-## 3. Dữ liệu và phương pháp AI
+| Loại POI | Tổng snapshot cũ | Đang hoạt động snapshot cũ | Mẫu hai thành phố |
+| --- | ---: | ---: | ---: |
+| Địa danh | 9.160 | 9.158 | 5 |
+| Giải trí | 1.175 | 1.175 | 0 |
+| Khác | 1.001 | 1.001 | 0 |
+| Khách sạn | 5.134 | 5.134 | 42 |
+| Mua sắm | 991 | 985 | 0 |
+| Nhà hàng/quán cà phê | 3.297 | 3.297 | 66 |
+| Giá trị cũ `shopping` | 2 | 2 | 0 |
+| **Tổng** | **20.760** | **20.752** | **113** |
 
-Đếm bằng `sqlite3` mở URI `mode=ro`, không sửa DB:
+Đếm bằng `count_local_records.py` qua SQLite URI `mode=ro`. Snapshot ứng dụng có **34** tỉnh/thành, **61** lịch trình và **2.723** ảnh, còn snapshot mẫu có 63 dòng tỉnh/thành và 0 lịch trình. Chroma legacy tại `vivu_backend/vector_db` có **15.603** dòng embedding. Chroma mặc định `vector_db_data` có **0** dòng tại thời điểm đo. Index mẫu độc lập có **113** dòng. Chênh lệch số dòng giữa các snapshot không phản ánh tỷ lệ POI chưa index nếu chưa đối chiếu ID và nguồn dữ liệu.
 
-| Nguồn cục bộ | Kết quả |
-|---|---|
-| `vivu_backend/vivudb.sqlite3` | `DIADIEM` 20.760; `DIADIEM_BACKUP` 20.760; `TINHTHANH` 34; `HINHANHDIADIEM` 2.723; `LICHTRINH` 61; `LICHTRINH_DIADIEM` 59; `NGUOIDUNG` 6; `YEUCAULOTRINH` 5; `DANHGIA` 0; `LICHSU_TIMKIEM` 3 |
-| `vivu_backend/vector_db/chroma.sqlite3` | collection `vietnam_places`: bảng `embeddings` 15.603 dòng; `collections` 1. Đây là số dòng metadata SQLite, chưa kiểm tra tìm kiếm/độ toàn vẹn vector. |
-| `vector_db_data/chroma.sqlite3` | collection `vietnam_places`, 0 dòng embeddings tại thời điểm sau khi chạy test. Test khởi tạo client tại đường dẫn này; không suy ra trạng thái production. |
-| `data/crawl_100pages.json` / CSV | 5.127 phần tử / 5.127 dòng dữ liệu |
-| `data/crawl_10pages.json` / CSV | 750 / 750 |
-| Probe architecture / extra / ethical JSON | 406 / 75 / 5 phần tử; CSV tương ứng 406 / 75 / 5 dòng |
-| `data/crawl_probe.json` | 75 phần tử |
-| `data/datadump_postgres_migration.json` | 23.657 phần tử top-level, không đồng nghĩa 23.657 địa điểm |
-| `data/exports/diadiem_export_20251104_213742.json` | 273 phần tử |
-| `data/vietnam_tourism_db_scraped.json` | 30 phần tử top-level |
-| `data/tourism_qa_dataset.json` | 139 phần tử trong mảng `data` |
-| `data/tinhthanh_export.csv` | 76 dòng sau header; là export, không phải số tỉnh hiện tại trong DB |
+## 4. AI, grounding và quan sát vận hành
 
-Workbook `data/22_cities_pois_complete.xlsx` báo chiều sheet `POIs` là 14.686 dòng × 14 cột; workbook CPI có các sheet 33, 66, 35, 30 dòng. Đây là kích thước sheet, chưa phân loại header/dòng trống nên không công bố là số record. Hai Chroma cục bộ khác đường dẫn: cần xác nhận biến `CHROMA_PERSIST_DIRECTORY` và đồng bộ index đang dùng (`vivu_backend/agents/travel_agents/vector_db.py:62`). Các file audit/FK là object metadata, không cộng vào tổng. Không truy vấn PostgreSQL hoặc Chroma server đang chạy; không đối chiếu các snapshot hay suy ra dữ liệu production. Các mô hình FK và indexes nằm trong `vivu_backend/apps/places/models.py:19`, `vivu_backend/apps/itineraries/models.py:11`, `vivu_backend/apps/analytics/models.py:8`.
+Retrieval dùng tìm kiếm top-k trên Chroma, có lọc metadata. Document index gồm tên, tỉnh, loại, địa chỉ và mô tả; đường rebuild hiện dùng một document cho mỗi POI. RAG chat giới hạn tài liệu đưa vào prompt và có thể trả nguồn. Planning khóa cấu trúc bằng Pydantic, ưu tiên POI có thật, đối chiếu tên/ID và chuẩn hóa plan B. Một số item thiếu đối sánh được thay bằng POI theo nhóm, nên metric tách số khớp trực tiếp, số thay thế và số còn thiếu. Tỷ lệ khớp dựa trên DB đích, không đo tính đúng của mô tả, giờ mở cửa, giá vé hoặc relevance.
 
-- Vector: collection cosine, truy vấn text top-k có lọc metadata (`vivu_backend/agents/travel_agents/vector_db.py:238`, `:540`), `similarity_score = 1 - distance` (`:590`). Không thấy embedding function/model được chỉ định khi tạo collection (`:248`); phụ thuộc default/version Chroma, không thể khẳng định tên model chỉ từ code. Đoạn nạp xây dựng document theo địa điểm, cắt metadata description 500 ký tự (`:309`, `:324`); chưa thấy pipeline chunking tổng quát hoặc reranker rõ ràng trong đường này. `query()` nhận embedding nhưng trả cảnh báo không hỗ trợ (`:738`), là API chưa hoàn chỉnh.
-- RAG dùng tối đa năm tài liệu trong prompt và temperature 0,7; trả sources (`vivu_backend/agents/travel_agents/rag.py:254`). Planning yêu cầu giữ draft, dùng schema Pydantic, ground theo place ID và fallback dựa quy tắc (`vivu_backend/agents/travel_agents/planning_agent.py:205`, `:299`, `:400`, `:468`). Các biện pháp này giảm lỗi cấu trúc nhưng không chứng minh tính đúng của giá, giờ mở cửa hoặc thông tin thực tế.
-- LangSmith có cấu hình tùy chọn (`vivu_backend/config/langsmith_config.py:18`); `llm_token_usage` được khởi tạo `total: 0` (`vivu_backend/agents/langgraph_workflow.py:519`). Chưa tìm thấy báo cáo đánh giá độ chính xác, latency percentile hay chi phí token end-to-end có thể kiểm chứng; không suy ra giá trị thực tế từ trường mặc định.
+Log sự kiện `agent_metrics` ghi thời gian từng agent bằng đồng hồ đơn điệu. Payload analytics và kết quả SSE có thời gian toàn luồng, provider/model tạo JSON đã được chấp nhận, số POI theo kết quả đối sánh và ước tính token/chi phí của lần gọi structured output thành công. Chi phí dùng bảng giá do vận hành cấu hình; nếu thiếu giá, kết quả là null. Chưa có đo latency p50/p95 trên tải production, chi phí hóa đơn hay độ chính xác của lịch trình.
 
-## 4. Bảo mật, hiệu năng và độ tin cậy
+## 5. Kiểm thử và triển khai
 
-### Lịch sử khóa
+- `manage.py check` báo 0 lỗi. `makemigrations --check --dry-run` không phát hiện chênh lệch. Các migration chạy thành công trên SQLite mới trong mẫu ingestion.
+- Bộ test SQLite hoàn tất **31/31 trong 14,296 giây**. Bao gồm quan hệ dữ liệu, quyền sở hữu, điều hướng URL, tổng chi phí, phân trang, lịch sử chat, iterator SSE trên ASGI, checkpoint và thay collection. Mock dùng cho dịch vụ ngoài và embedding trong test CI; lần rebuild mẫu dùng model thật. Một bài workflow ghi cảnh báo khóa bảng analytics khi dùng SQLite, nhưng suite vẫn đạt.
+- `check --deploy` chạy thành công với **31 cảnh báo** trong môi trường kiểm tra, chủ yếu về schema OpenAPI của các view cũ và cấu hình HTTPS/HSTS/cookie/secret kiểm thử. `docker compose config --quiet` hợp lệ. Docker daemon không sẵn sàng nên chưa build và chạy image tại máy này. CI có system check, kiểm tra migration, tám module test và build image. Chưa có kết quả của một lượt CI từ xa cho lịch sử mới.
 
-Trước rewrite, các commit sau chứa chuỗi `tien-to-khoa-Google` tại `.streamlit/secrets.toml` (hash gốc, không ghi giá trị bí mật):
+## 6. Việc cần kiểm chứng tiếp
 
-```
-4a8e04516f1b55c66e86961d723d41d26ecd98f4
-f72fef3a0a64aea754e7bd59280ded9e5c0c98a1
-4e0a6a9a0ceafdf1094aa2f95abf264605dfb29d
-a5483b5a866059a39fbd9d890f08d6e1dfed72f1
-dd0c204b9ef4f78ba775350356674463fd2ff4e8
-d7601b766ce46a938ff865706b5c09a97c4511a1
-582a6c58c7f3196b0c5b0bbe8c9f08c3ed729b2f
-210f6f5bd4158a31ca0a63b55dc428467fed4ad2
-f9311309d5ad406775b829f7e6b0555bb0e8f8db
-```
-
-Hai commit thay đổi chuỗi là `f9311309d5ad406775b829f7e6b0555bb0e8f8db` và `a14f51efc686f95efa4b90a202d0c72fbf460d36`. Không tìm thấy `.env` được theo dõi trong lịch sử các ref đã kiểm tra; `.env.example` có lịch sử nhưng được giữ làm mẫu. Đã thêm ignore cho credential JSON/cache/SQLite, bỏ SQLite hiện tại khỏi index nhưng giữ file local, commit dọn dẹp, thay chuỗi trong toàn bộ lịch sử bằng `git-filter-repo`, expire reflog và GC. Search lịch sử không còn `tien-to-khoa-Google`; xác nhận này chỉ bao phủ ref Git cục bộ và mẫu tìm kiếm đó, không chứng minh mọi loại bí mật đã được phát hiện. `.env` local bị ignore vẫn tồn tại; remote, clone, cache, backup và log bên ngoài vẫn có thể giữ lịch sử cũ. SQLite từng được track vẫn có thể tồn tại trong commit cũ: cần đánh giá dữ liệu cá nhân trước khi công bố và chỉ xóa lịch sử DB sau khi xác định phạm vi được phép.
-
-### Các phát hiện khác
-
-- `settings.py:41` có secret phát triển dự phòng, `:42` mặc định DEBUG=True; `:195` cho phép mọi origin khi DEBUG và `:201` bật credentials. Không dùng các default này trong môi trường public. `settings.py:405` tắt DRF throttle mặc định nếu Redis không khả dụng.
-- Chat cho phép anonymous (`vivu_backend/apps/api/chat_views.py:68`), khóa history chỉ theo `conversation_id` từ client (`:33`, `:192`); ai biết/đoán ID có thể ảnh hưởng hoặc đưa history của ID đó vào phản hồi. Cần gắn session/user và kiểm tra quyền, kể cả anonymous. Ngược lại, create/stream/save lịch trình có kiểm tra riêng và stream có kiểm tra ownership (`vivu_backend/apps/api/travel_plan_views.py:941`, `:1015`, `:1027`, `:1481`); `AllowAny` ở lớp không tự chứng minh bỏ qua xác thực.
-- Tạo plan dùng daemon thread theo request (`vivu_backend/apps/api/travel_plan_views.py:982`) và SSE polling `sleep(1)` (`:425`); worker chết khi process restart, không có hàng đợi bền vững. Fallback rate limit trong bộ nhớ process (`vivu_backend/utils/travel_plan_streaming.py:247`) không thống nhất giữa nhiều worker.
-- `PlaceListView` đã dùng `select_related` và `prefetch_related` (`vivu_backend/apps/api/views.py:68`); không kết luận toàn hệ thống không có N+1 nếu chưa profile. Search chọn quan hệ tỉnh nhưng serializer hình ảnh cần kiểm tra query thực tế (`views.py:150`, `serializers.py:68`).
-- Có nhiều `except Exception` và fallback (`vivu_backend/apps/api/travel_plan_views.py:558`, `:592`): cần telemetry phân biệt kết quả degraded và lỗi thật, tránh hiển thị ước tính như dữ liệu xác minh.
-- CI chạy một tập test chọn lọc trên SQLite, không đo coverage (`.github/workflows/production-pipeline.yml:45`, `:79`); test nguồn bao gồm CRUD, ownership, workflow với mock, và thuật toán routing (`vivu_backend/apps/api/tests/`). Test được mock không xác nhận API bên ngoài, chất lượng LLM, Redis/Chroma thật, PostgreSQL concurrency hay tải SSE. Các module routing không nằm trong danh sách CI đã trích. Không suy ra tỷ lệ coverage.
-- Đã chạy cục bộ năm module test (bốn module CI và `apps.api.tests.test_routing_algorithms`): **19 test thành công**, 71,333 giây, Django system check không báo lỗi. Redis không kết nối được, ứng dụng dùng cache bộ nhớ; log test cũng ghi một cảnh báo khóa bảng SQLite analytics. Test dùng SQLite test database và có mock; kết quả không xác nhận tích hợp dịch vụ thực.
-
-## 5. Kế hoạch ưu tiên
-
-| Mức | Việc cần làm và bằng chứng |
-|---|---|
-| P0 | Thu hồi/rotate khóa Google đã lộ, kiểm tra quota/log nhà cung cấp; sau phê duyệt, đồng bộ lịch sử đã viết lại và yêu cầu các bản clone tái clone. Bổ sung secret scanning cho CI/pre-commit; audit cả dữ liệu và các bản sao (`.streamlit/secrets.toml`, `.gitignore`). |
-| P0 | Gắn conversation với user/session, kiểm tra ownership mọi lần đọc/ghi, dùng ID ngẫu nhiên không đoán được và test truy cập chéo (`vivu_backend/apps/api/chat_views.py:33`, `:68`, `:192`). |
-| P1 | Mặc định DEBUG=False, yêu cầu secret mạnh từ môi trường, cấu hình allowlist CORS/host, secure cookies/TLS và chạy `check --deploy`; thay `runserver` bằng runner production và kiểm thử triển khai (`vivu_backend/vivu_core/settings.py:41`, `:195`; `Dockerfile:64`, `docker-compose.yml:29`). |
-| P1 | Chuyển daemon thread sang hàng đợi bền vững, giới hạn concurrency, retry/idempotency, timeout và cleanup; đo SSE khi worker restart và nhiều process (`vivu_backend/apps/api/travel_plan_views.py:425`, `:982`). |
-| P1 | Bảo đảm rate limiting tập trung cả khi Redis lỗi, chặn/làm chậm an toàn và quan sát tình trạng fallback; thêm quota cho endpoint AI công khai (`vivu_backend/vivu_core/settings.py:405`, `vivu_backend/utils/travel_plan_streaming.py:247`). |
-| P1 | Sửa thứ tự route `combine`, bỏ định nghĩa bị che, test tất cả route và ownership; bổ sung CI với PostgreSQL/Redis/Chroma thật và coverage theo module (`vivu_backend/apps/api/urls.py:60`, `vivu_backend/apps/api/travel_plan_views.py:634`, `:934`, `.github/workflows/production-pipeline.yml:79`). |
-| P2 | Khóa phiên bản Chroma/model embedding, quản lý phiên bản index và đối chiếu ID nguồn; xây bộ đánh giá retrieval/grounding và báo cáo latency, token/cost, tỷ lệ fallback; profile query và tải trước tối ưu (`vivu_backend/agents/travel_agents/vector_db.py:248`, `:540`, `vivu_backend/agents/travel_agents/rag.py:254`). |
-
-## Giới hạn kiểm tra
-
-Đếm dữ liệu thực hiện read-only; không sửa database. Không có kết quả kiểm toán bí mật chuyên dụng toàn diện hoặc kiểm thử xâm nhập; không công bố credentials, nội dung hồ sơ người dùng hay giá trị `.env`. Các điểm rủi ro là kết luận tĩnh từ code và cần kiểm tra trong môi trường triển khai thực tế.
+| Ưu tiên | Hành động |
+| --- | --- |
+| P0 | Thu hồi credential từng công bố. Sau khi chủ repo duyệt, cập nhật nhánh từ lịch sử mới và xử lý các bản clone/ref còn lưu lịch sử cũ. |
+| P1 | Chạy smoke test trên Docker với PostgreSQL, Redis và Chroma thật. Xác nhận proxy SSE, TLS, secure cookie, giới hạn kết nối và khả năng phục hồi sau khi worker dừng. |
+| P1 | Chuyển tác vụ tạo lịch trình từ daemon thread sang hàng đợi bền vững. Giám sát lúc Redis mất kết nối để tránh cache theo process làm gián đoạn resume. |
+| P1 | Bổ sung kiểm thử schema rõ ràng cho các APIView còn cảnh báo. Kiểm tra hiệu năng query và telemetry analytics trên PostgreSQL. |
+| P2 | Chạy import toàn quốc với bộ ranh giới đã chọn. Đối chiếu ID giữa DB và index, đo Recall@k trên tập câu hỏi tiếng Việt và thiết lập SLO cho workflow. |

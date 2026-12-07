@@ -3,6 +3,9 @@ Base Agent class for all Vi Vu agents.
 Provides common functionality: logging, LangSmith tracing, error handling.
 """
 import logging
+import functools
+import time
+import json
 from typing import Dict, Any, Optional
 from datetime import datetime
 
@@ -23,6 +26,30 @@ class BaseAgent:
     - Performance monitoring
     """
     
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        execute = cls.__dict__.get("execute")
+        if execute is None:
+            return
+
+        @functools.wraps(execute)
+        async def measured(self, state, *args, **kwargs):
+            metrics = {"llm_provider": None, "llm_model": None}
+            state.setdefault("agent_metrics", {})[self.agent_name] = metrics
+            started = time.perf_counter()
+            try:
+                result = await execute(self, state, *args, **kwargs)
+                metrics["status"] = "degraded" if result.get(self.agent_name.removesuffix("_agent") + "_error") else "success"
+                return result
+            except Exception:
+                metrics["status"] = "error"
+                raise
+            finally:
+                metrics["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
+                self.logger.info("agent_metrics %s", json.dumps({"agent": self.agent_name, **metrics}))
+
+        cls.execute = measured
+
     def __init__(self, agent_name: str, description: str = ""):
         """
         Initialize the base agent.

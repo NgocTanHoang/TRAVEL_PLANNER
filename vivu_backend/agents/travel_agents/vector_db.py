@@ -73,6 +73,15 @@ def _resolve_persist_directory(persist_directory: Optional[str] = None) -> Path:
     return candidate
 
 
+def province_index_key(name: str) -> str:
+    from utils.location_resolver import normalize_location_text
+
+    normalized = normalize_location_text(name.lower().replace('đ', 'd'))
+    for prefix in ('thanh pho ', 'thu do ', 'tinh ', 'tp '):
+        normalized = normalized.removeprefix(prefix)
+    return normalized.removesuffix(' city').replace(' ', '')
+
+
 def _build_chroma_client(persist_directory: str):
     """Use HttpClient inside Docker when CHROMA_HOST is configured, else local PersistentClient."""
     chroma_host = os.getenv("CHROMA_HOST")
@@ -534,7 +543,11 @@ class VectorDatabaseAgent(BaseAgent):
                 where = None
                 if city_filter:
                     normalized_city = self._normalize_city_name(city_filter)
-                    where = {"city": {"$eq": normalized_city}}
+                    city_names = sorted({city_filter, normalized_city})
+                    where = {"$or": [
+                        {"city_key": {"$eq": province_index_key(city_filter)}},
+                        {"city": {"$in": city_names}},
+                    ]}
                 
                 # Query vector database (blocking I/O)
                 results = self.collection.query(

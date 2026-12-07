@@ -22,6 +22,8 @@ HEADERS = {
 }
 
 def test_page_structure():
+    from unittest import SkipTest
+    raise SkipTest("Live requests for this retired source are disabled.")
     """Test cấu trúc của trang"""
     print("Đang tải trang chủ...")
     try:

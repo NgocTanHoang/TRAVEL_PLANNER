@@ -11,7 +11,7 @@ Subproject thu thập du lieu cong khai cho `Vi Vu`, duoc thiet ke de chay tren 
 
 ## Nguon du lieu an toan / public
 
-- `csdl.vietnamtourism.gov.vn`: nguon public du lich Viet Nam, da co script import/upsert.
+- Luồng cũ đọc `csdl.vietnamtourism.gov.vn` đã ngừng hoạt động. Dùng lệnh Django `import_open_data` với tệp OpenStreetMap cục bộ và ranh giới GeoJSON.
 - OpenStreetMap / Overpass / Nominatim / Wikipedia: nguon public cho harvest POI quy mo lon.
 
 ## Khong nam trong pham vi

@@ -301,7 +301,7 @@ class Command(BaseCommand):
         except:
             pass
         
-        return {
+        metadata = {
             'name': place.tenDiaDiem,
             'city': place.maTinhThanh.tenTinhThanh,
             'category': dict(DiaDiem.LOAI_DIA_DIEM_CHOICES).get(place.loaiDiaDiem, place.loaiDiaDiem),
@@ -322,6 +322,8 @@ class Command(BaseCommand):
             'place_id': int(place.maDiaDiem),
             'province_id': int(place.maTinhThanh.maTinhThanh),
         }
+        # Chroma metadata cannot contain null scalar values.
+        return {key: value for key, value in metadata.items() if value is not None}
 
     def _get_price_level(self, price: float) -> int:
         """Xác định mức giá (0-4)"""

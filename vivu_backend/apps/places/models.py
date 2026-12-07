@@ -72,7 +72,7 @@ class DiaDiem(models.Model):
     
     LOAI_DIA_DIEM_CHOICES = [
         ('dia_danh', 'Địa danh'),
-        ('nha_hang', 'Khách sạn'),
+        ('nha_hang', 'Nhà hàng'),
         ('khach_san', 'Khách sạn'),
         ('giai_tri', 'Giải trí'),
         ('mua_sam', 'Mua sắm'),
@@ -86,6 +86,7 @@ class DiaDiem(models.Model):
     ]
     
     maDiaDiem = models.AutoField(primary_key=True, db_column='maDiaDiem')
+    osm_source_id = models.CharField(max_length=32, null=True, blank=True, unique=True)
     tenDiaDiem = models.CharField(
         _('tên địa điểm'),
         max_length=255,

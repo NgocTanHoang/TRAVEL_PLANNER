@@ -3,6 +3,7 @@ from rest_framework import status, generics, filters
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.pagination import LimitOffsetPagination
 from rest_framework_simplejwt.views import TokenObtainPairView
 from django.db.models import Count, Avg, Q
 from django.core.cache import cache
@@ -54,6 +55,11 @@ class RegisterView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+class PlacePagination(LimitOffsetPagination):
+    default_limit = 20
+    max_limit = 100
+
+
 class PlaceListView(generics.ListAPIView):
     """List places with search, ordering, and limit."""
     serializer_class = DiaDiemListSerializer
@@ -61,8 +67,8 @@ class PlaceListView(generics.ListAPIView):
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['tenDiaDiem', 'moTa', 'diaChi']
     ordering_fields = ['danhGiaTrungBinh', 'soLuotDanhGia', 'soLuotXem', 'tenDiaDiem', 'ngayTao']
-    ordering = ['-danhGiaTrungBinh', '-soLuotDanhGia']  # Default ordering
-    pagination_class = None  # Disable pagination by default, handle in list() method
+    ordering = ['-danhGiaTrungBinh', '-soLuotDanhGia', 'pk']
+    pagination_class = PlacePagination
     
     def get_queryset(self):
         queryset = DiaDiem.objects.filter(trangThai='active').select_related('maTinhThanh').prefetch_related('hinh_anhs')
@@ -80,56 +86,18 @@ class PlaceListView(generics.ListAPIView):
         return queryset
     
     def list(self, request, *args, **kwargs):
-        """Override to support limit parameter and save search history."""
-        try:
-            queryset = self.filter_queryset(self.get_queryset())
-            
-            # Get limit from query params
-            limit = request.query_params.get('limit')
-            if limit:
-                try:
-                    limit = int(limit)
-                    queryset = queryset[:limit]
-                except ValueError:
-                    limit = None
-            
-            # Serialize data
-            serializer = self.get_serializer(queryset, many=True)
-            results = serializer.data
-            
-            # Build response
-            response_data = {
-                'count': len(results),
-                'next': None,
-                'previous': None,
-                'results': results
-            }
-            
-            # Save search history if user is authenticated and has search query
-            if request.user.is_authenticated and 'search' in request.query_params:
-                query = request.query_params.get('search', '')
-                if query and len(results) > 0:
-                    try:
-                        LichSuTimKiem.objects.create(
-                            maNguoiDung=request.user,
-                            tuKhoa=query,
-                            soKetQua=len(results),
-                            maDiaDiem=results[0].get('maDiaDiem')
-                        )
-                    except Exception:
-                        pass  # Ignore search history errors
-            
-            return Response(response_data, status=status.HTTP_200_OK)
-            
-        except Exception as e:
-            logger.error(f"Error in PlaceListView.list: {e}", exc_info=True)
-            # Return empty response instead of crashing
-            return Response({
-                'count': 0,
-                'next': None,
-                'previous': None,
-                'results': []
-            }, status=status.HTTP_200_OK)
+        response = super().list(request, *args, **kwargs)
+        query = request.query_params.get('search', '')
+        results = response.data['results']
+        if request.user.is_authenticated and query and results:
+            try:
+                LichSuTimKiem.objects.create(
+                    maNguoiDung=request.user, tuKhoa=query[:255],
+                    soKetQua=response.data['count'], maDiaDiem_id=results[0]['maDiaDiem'],
+                )
+            except Exception:
+                logger.warning("Could not record place search history", exc_info=True)
+        return response
 
 
 class PlaceSearchView(APIView):

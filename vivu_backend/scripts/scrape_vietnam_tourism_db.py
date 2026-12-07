@@ -286,6 +286,7 @@ def fetch_url(
     *,
     label: str,
 ) -> requests.Response:
+    raise RuntimeError("Government-source fetching is retired. Use the import_open_data command.")
     last_error: Optional[Exception] = None
     for attempt in range(1, policy.max_retries + 1):
         polite_sleep(policy.min_delay_seconds, policy.max_delay_seconds, f"{label} | attempt {attempt}")
@@ -983,6 +984,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    raise SystemExit("Government-source fetching is retired. Use the import_open_data command.")
     parser = build_arg_parser()
     args = parser.parse_args()
     categories = parse_categories(args.categories)

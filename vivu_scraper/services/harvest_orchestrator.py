@@ -547,6 +547,8 @@ class HarvestOrchestrator:
         categories: Optional[Sequence[str]] = None,
         skip_vector_sync: bool = False,
     ) -> Dict[str, Any]:
+        if self.source == "tourism":
+            raise ValueError("Government-source fetching is retired. Use import_open_data.")
         state = self.checkpoint_store.load()
         state.update(
             {

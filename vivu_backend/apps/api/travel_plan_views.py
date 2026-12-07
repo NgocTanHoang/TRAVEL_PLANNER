@@ -26,6 +26,10 @@ from django.core.cache import cache
 from django.shortcuts import get_object_or_404
 from django.db import IntegrityError, transaction
 from django.http import StreamingHttpResponse
+from django.core.handlers.asgi import ASGIRequest
+from asgiref.sync import sync_to_async
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 import logging
 import asyncio
 import traceback
@@ -73,7 +77,6 @@ if str(BACKEND_DIR) not in sys.path:
 
 from .travel_plan_serializers import (
     TravelPlanRequestSerializer,
-    TravelPlanResponseSerializer,
     TravelPlanPreviewSerializer,
     TravelPlanPreviewQuerySerializer,
 )
@@ -344,6 +347,7 @@ def _build_streaming_response_data(
         'thread_id': result_state.get('thread_id'),
         'workflow_engine': workflow_engine,
         'telemetry': {
+            'agent_metrics': result_state.get('agent_metrics', {}),
             'analytics_request_id': analytics_request_id,
             'duration_ms': result_state.get('workflow_duration_ms', 0),
             'llm_token_usage': result_state.get('llm_token_usage', {'total': 0}),
@@ -373,6 +377,7 @@ def _build_streaming_response_data(
             'server_flags': result_state.get('server_flags', {}),
             'map_completion_status': result_state.get('map_completion_status', {}),
             'completed_steps': result_state.get('completed_steps', []),
+            'agent_metrics': result_state.get('agent_metrics', {}),
             'completed_at': _iso_timestamp(),
         },
     )
@@ -422,10 +427,10 @@ def _stream_travel_plan_events(thread_id: str):
             })
             break
 
-        time.sleep(1)
+        yield None
 
 
-def _safe_stream_travel_plan_events(thread_id: str):
+def _guarded_stream_events(thread_id: str):
     try:
         for chunk in _stream_travel_plan_events(thread_id):
             yield chunk
@@ -439,6 +444,35 @@ def _safe_stream_travel_plan_events(thread_id: str):
         })
     finally:
         release_streaming_connections()
+
+
+def _sync_stream_events(thread_id):
+    for chunk in _guarded_stream_events(thread_id):
+        if chunk is None:
+            time.sleep(1)
+        else:
+            yield chunk
+
+
+async def _async_stream_events(thread_id):
+    events = _guarded_stream_events(thread_id)
+    end = object()
+    try:
+        while (chunk := await sync_to_async(next)(events, end)) is not end:
+            if chunk is None:
+                await asyncio.sleep(1)
+            else:
+                yield chunk
+    finally:
+        await sync_to_async(events.close)()
+
+
+def _stream_response(request, thread_id):
+    stream = _async_stream_events if isinstance(request._request, ASGIRequest) else _sync_stream_events
+    response = StreamingHttpResponse(stream(thread_id), content_type='text/event-stream; charset=utf-8')
+    response['Cache-Control'] = 'no-cache'
+    response['X-Accel-Buffering'] = 'no'
+    return response
 
 
 def _execute_travel_plan_run(request, validated_data: Dict[str, Any], thread_id: str) -> None:
@@ -632,310 +666,11 @@ def _execute_travel_plan_run(request, validated_data: Dict[str, Any], thread_id:
 
 
 class TravelPlanCreateView(APIView):
-    """
-    POST /api/v1/travel-plans/
-    
-    Tạo kế hoạch du lịch hoàn chỉnh với 7 agents
-    """
-    permission_classes = [AllowAny]  # Có thể đổi thành IsAuthenticated
-    
-    def post(self, request):
-        """
-        Tạo travel plan
-        
-        Request body:
-        {
-            "origin": "Hà Nội",
-            "destination": "Đà Nẵng",
-            "start_date": "2025-02-01",
-            "days": 5,
-            "travelers": 2,
-            "travel_style": "standard",
-            "budget": 10000000,
-            "rooms": 1,
-            "interests": ["văn hóa", "ẩm thực"],
-            "selected_hotel": {...} (optional)
-        }
-        """
-        try:
-            use_langgraph_workflow = os.environ.get("USE_LANGGRAPH_WORKFLOW", "False").lower() == "true"
-
-            # Validate request
-            serializer = TravelPlanRequestSerializer(data=request.data)
-            if not serializer.is_valid():
-                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-            
-            validated_data = serializer.validated_data
-            
-            # Rate limiting
-            user_id = request.user.id if request.user.is_authenticated else 0
-            if not rate_limit_check(user_id, limit=10, window=60):
-                return Response({
-                    'error': 'Rate limit exceeded. Maximum 10 requests per minute.'
-                }, status=status.HTTP_429_TOO_MANY_REQUESTS)
-            
-            # Import orchestrator agent
-            from agents.travel_agents.orchestrator_agent import OrchestratorAgent
-            
-            # Prepare state
-            state = {
-                'origin': validated_data['origin'],
-                'destination': validated_data['destination'],
-                'start_date': validated_data['start_date'].strftime('%Y-%m-%d'),
-                'days': validated_data['days'],
-                'travelers': validated_data['travelers'],
-                'travel_style': validated_data.get('travel_style', 'standard'),
-                'rooms': validated_data.get('rooms', 1),
-                'interests': validated_data.get('interests', []),
-            }
-            
-            if validated_data.get('budget'):
-                state['max_budget'] = validated_data['budget']
-            
-            if validated_data.get('selected_hotel'):
-                state['selected_hotel'] = validated_data['selected_hotel']
-            
-            orchestrator = OrchestratorAgent()
-            workflow_engine = "orchestrator"
-
-            async def run_orchestrator_plan():
-                return await orchestrator.execute(state)
-
-            async def run_langgraph_plan():
-                from agents.langgraph_workflow import LangGraphTravelWorkflow
-
-                workflow = LangGraphTravelWorkflow()
-                thread_id = (
-                    f"travel-plan-{request.user.pk}-{validated_data['start_date'].strftime('%Y%m%d')}"
-                    if request.user.is_authenticated
-                    else f"travel-plan-guest-{validated_data['start_date'].strftime('%Y%m%d')}"
-                )
-                return await workflow.run(
-                    state,
-                    config={
-                        'configurable': {
-                            'thread_id': thread_id
-                        }
-                    }
-                )
-            
-            try:
-                loop = asyncio.get_event_loop()
-                if loop.is_running():
-                    import concurrent.futures
-                    with concurrent.futures.ThreadPoolExecutor() as executor:
-                        if use_langgraph_workflow:
-                            try:
-                                future = executor.submit(asyncio.run, run_langgraph_plan())
-                                result_state = future.result(timeout=120)
-                                if result_state.get('status') == 'error':
-                                    raise RuntimeError(result_state.get('error', 'LangGraph workflow returned error state'))
-                                workflow_engine = "langgraph"
-                            except Exception as langgraph_err:
-                                logger.warning(
-                                    "LangGraph workflow failed, falling back to orchestrator: %s",
-                                    langgraph_err,
-                                    exc_info=True
-                                )
-                                future = executor.submit(asyncio.run, run_orchestrator_plan())
-                                result_state = future.result(timeout=120)
-                                workflow_engine = "orchestrator_fallback"
-                        else:
-                            future = executor.submit(asyncio.run, run_orchestrator_plan())
-                            result_state = future.result(timeout=120)  # 2 minutes timeout
-                else:
-                    if use_langgraph_workflow:
-                        try:
-                            result_state = loop.run_until_complete(run_langgraph_plan())
-                            if result_state.get('status') == 'error':
-                                raise RuntimeError(result_state.get('error', 'LangGraph workflow returned error state'))
-                            workflow_engine = "langgraph"
-                        except Exception as langgraph_err:
-                            logger.warning(
-                                "LangGraph workflow failed, falling back to orchestrator: %s",
-                                langgraph_err,
-                                exc_info=True
-                            )
-                            result_state = loop.run_until_complete(run_orchestrator_plan())
-                            workflow_engine = "orchestrator_fallback"
-                    else:
-                        result_state = loop.run_until_complete(run_orchestrator_plan())
-            except RuntimeError:
-                if use_langgraph_workflow:
-                    try:
-                        result_state = asyncio.run(run_langgraph_plan())
-                        if result_state.get('status') == 'error':
-                            raise RuntimeError(result_state.get('error', 'LangGraph workflow returned error state'))
-                        workflow_engine = "langgraph"
-                    except Exception as langgraph_err:
-                        logger.warning(
-                            "LangGraph workflow failed, falling back to orchestrator: %s",
-                            langgraph_err,
-                            exc_info=True
-                        )
-                        result_state = asyncio.run(run_orchestrator_plan())
-                        workflow_engine = "orchestrator_fallback"
-                else:
-                    result_state = asyncio.run(run_orchestrator_plan())
-            
-            # Check for errors
-            if result_state.get('status') == 'error':
-                return Response({
-                    'error': result_state.get('error', 'Unknown error occurred')
-                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-            structured_output = result_state.get('itinerary_json')
-            weather_snapshot = _fetch_destination_weather(validated_data.get('destination'))
-            
-            # Save itinerary to database if user is authenticated
-            saved_itinerary = None
-            if request.user.is_authenticated:
-                try:
-                    from utils.itinerary_saver import save_itinerary_to_database
-                    saved_itinerary = save_itinerary_to_database(
-                        itinerary_data=result_state.get('itinerary', {}),
-                        user=request.user,
-                        destination=validated_data.get('destination'),
-                        origin=validated_data.get('origin'),
-                        start_date=validated_data['start_date'].strftime('%Y-%m-%d'),
-                        days=validated_data['days'],
-                        travelers=validated_data['travelers'],
-                        travel_style=validated_data.get('travel_style', 'standard'),
-                        total_cost=result_state.get('budget', {}).get('total_vnd', 0)
-                    )
-                    if saved_itinerary:
-                        logger.info(f"Saved itinerary {saved_itinerary.maLichTrinh} to database")
-                except Exception as e:
-                    logger.error(f"Error saving itinerary to database: {e}", exc_info=True)
-                    # Don't fail the request if saving fails
-            
-            # Format response
-            response_data = {
-                'status': 'success',
-                'plan': {
-                    'transport': result_state.get('transport', {}),
-                    'flight': result_state.get('flight'),
-                    'hotels': result_state.get('hotels', []),
-                    'selected_hotel': result_state.get('selected_hotel'),
-                    'activities': result_state.get('activities', []),
-                    'restaurants': result_state.get('restaurants', []),
-                    'budget': result_state.get('budget', {}),
-                    'itinerary': result_state.get('itinerary', {}),
-                    'structured_output': structured_output,
-                    'weather': weather_snapshot,
-                },
-                'costs': {
-                    'transport': result_state.get('transport_cost', 0),
-                    'accommodation': result_state.get('accommodation_cost', 0),
-                    'activities': result_state.get('activities_cost', 0),
-                    'dining': result_state.get('dining_cost', 0),
-                    'total': result_state.get('budget', {}).get('total_vnd', 0),
-                },
-                'saved_itinerary_id': saved_itinerary.maLichTrinh if saved_itinerary else None,
-                'timestamp': timezone.now()
-            }
-
-            # Ghi nhận yêu cầu hoàn chỉnh để phục vụ tracking hành vi.
-            ghi_nhan_yeu_cau_lo_trinh_async(
-                user_id=request.user.pk if request.user.is_authenticated else None,
-                loai_yeu_cau=YeuCauLoTrinh.LoaiYeuCau.TAO_KE_HOACH,
-                trang_thai=YeuCauLoTrinh.TrangThaiXuLy.THANH_CONG,
-                diem_di=validated_data['origin'],
-                diem_den=validated_data['destination'],
-                so_ngay_di=validated_data['days'],
-                so_nguoi=validated_data['travelers'],
-                ngan_sach_du_kien=validated_data.get('budget') or result_state.get('budget', {}).get('total_vnd'),
-                ngay_khoi_hanh_du_kien=validated_data['start_date'],
-                du_lieu_phan_hoi={
-                    'transport': result_state.get('transport', {}),
-                    'flight': result_state.get('flight'),
-                    'budget': result_state.get('budget', {}),
-                    'costs': response_data['costs'],
-                    'selected_hotel': result_state.get('selected_hotel'),
-                    'activities_count': len(result_state.get('activities', [])),
-                    'restaurants_count': len(result_state.get('restaurants', [])),
-                    'saved_itinerary_id': saved_itinerary.maLichTrinh if saved_itinerary else None,
-                    'travel_style': validated_data.get('travel_style', 'standard'),
-                    'workflow_engine': workflow_engine,
-                },
-            )
-            
-            response_serializer = TravelPlanResponseSerializer(response_data)
-            
-            return Response(response_serializer.data, status=status.HTTP_201_CREATED)
-            
-        except ValidationError as e:
-            return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
-        except Exception as e:
-            try:
-                request_data = request.data if hasattr(request, 'data') else {}
-                validated_data_local = locals().get('validated_data', {})
-                ghi_nhan_yeu_cau_lo_trinh_async(
-                    user_id=request.user.pk if request.user.is_authenticated else None,
-                    loai_yeu_cau=YeuCauLoTrinh.LoaiYeuCau.TAO_KE_HOACH,
-                    trang_thai=YeuCauLoTrinh.TrangThaiXuLy.THAT_BAI,
-                    diem_di=validated_data_local.get('origin') or request_data.get('origin', ''),
-                    diem_den=validated_data_local.get('destination') or request_data.get('destination', ''),
-                    so_ngay_di=validated_data_local.get('days') or request_data.get('days'),
-                    so_nguoi=validated_data_local.get('travelers') or request_data.get('travelers'),
-                    ngan_sach_du_kien=validated_data_local.get('budget') or request_data.get('budget'),
-                    ngay_khoi_hanh_du_kien=validated_data_local.get('start_date') or request_data.get('start_date'),
-                    du_lieu_phan_hoi={
-                        'error_message': str(e),
-                        'traceback': traceback.format_exc(),
-                        'travel_style': validated_data_local.get('travel_style') or request_data.get('travel_style', 'standard'),
-                        'use_langgraph_workflow': os.environ.get("USE_LANGGRAPH_WORKFLOW", "False"),
-                    },
-                )
-            except Exception:
-                logger.exception("Không thể ghi analytics lỗi cho travel-plans request")
-            logger.error(f"Error creating travel plan: {e}", exc_info=True)
-            return Response({
-                'error': str(e)
-            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-
-            # Format response
-            response_data = {
-                'status': 'success',
-                'plan': {
-                    'transport': result_state.get('transport', {}),
-                    'flight': result_state.get('flight'),
-                    'hotels': result_state.get('hotels', []),
-                    'selected_hotel': result_state.get('selected_hotel'),
-                    'activities': result_state.get('activities', []),
-                    'restaurants': result_state.get('restaurants', []),
-                    'budget': result_state.get('budget', {}),
-                    'itinerary': result_state.get('itinerary', {}),
-                },
-                'costs': {
-                    'transport': result_state.get('transport_cost', 0),
-                    'accommodation': result_state.get('accommodation_cost', 0),
-                    'activities': result_state.get('activities_cost', 0),
-                    'dining': result_state.get('dining_cost', 0),
-                    'total': result_state.get('budget', {}).get('total_vnd', 0),
-                },
-                'timestamp': timezone.now()
-            }
-            
-            response_serializer = TravelPlanResponseSerializer(response_data)
-            
-            return Response(response_serializer.data, status=status.HTTP_201_CREATED)
-            
-        except ValidationError as e:
-            return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
-        except Exception as e:
-            logger.error(f"Error creating travel plan: {e}", exc_info=True)
-            return Response({
-                'error': str(e)
-            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-
-class TravelPlanCreateView(APIView):
     """POST /api/v1/travel-plans/ voi SSE streaming."""
 
     permission_classes = [AllowAny]
 
+    @extend_schema(request=TravelPlanRequestSerializer, responses={(200, 'text/event-stream'): OpenApiTypes.STR})
     def post(self, request):
         try:
             auth_response = _require_authenticated_request(request)
@@ -986,14 +721,7 @@ class TravelPlanCreateView(APIView):
                 )
                 worker.start()
 
-            response = StreamingHttpResponse(
-                _safe_stream_travel_plan_events(thread_id),
-                content_type='text/event-stream; charset=utf-8',
-                status=status.HTTP_200_OK,
-            )
-            response['Cache-Control'] = 'no-cache'
-            response['X-Accel-Buffering'] = 'no'
-            return response
+            return _stream_response(request, thread_id)
         except ValidationError as e:
             return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
@@ -1011,6 +739,7 @@ class TravelPlanStreamView(APIView):
 
     permission_classes = [AllowAny]
 
+    @extend_schema(responses={(200, 'text/event-stream'): OpenApiTypes.STR})
     def get(self, request, thread_id: str):
         auth_response = _require_authenticated_request(request)
         if auth_response is not None:
@@ -1032,14 +761,7 @@ class TravelPlanStreamView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        response = StreamingHttpResponse(
-            _safe_stream_travel_plan_events(thread_id),
-            content_type='text/event-stream; charset=utf-8',
-            status=status.HTTP_200_OK,
-        )
-        response['Cache-Control'] = 'no-cache'
-        response['X-Accel-Buffering'] = 'no'
-        return response
+        return _stream_response(request, thread_id)
 
 
 def _validate_full_travel_plan_output(payload: Dict[str, Any]) -> FullTravelPlanOutput:

@@ -38,8 +38,14 @@ except (UnicodeDecodeError, Exception):
         pass
 
 # Security
-SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', 'django-insecure-dev-key-CHANGE-IN-PRODUCTION')
-DEBUG = os.getenv('DEBUG', 'True') == 'True'
+DEBUG = os.getenv('DEBUG', 'False') == 'True'
+SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', '')
+if not SECRET_KEY or SECRET_KEY in {'your_django_secret_key_here', 'change_me_in_production'}:
+    if DEBUG:
+        SECRET_KEY = 'django-insecure-dev-key-CHANGE-IN-PRODUCTION'
+    else:
+        from django.core.exceptions import ImproperlyConfigured
+        raise ImproperlyConfigured('Set DJANGO_SECRET_KEY before starting with DEBUG=False.')
 # Allowed hosts: include LAN IP by default for local network access
 # Django 4.0+ supports wildcard patterns starting with dot (.*) or asterisk (*)
 allowed_hosts_default = 'localhost,127.0.0.1,192.168.1.3,testserver'
@@ -47,6 +53,10 @@ if DEBUG:
     # In debug mode, allow all ngrok domains
     allowed_hosts_default += ',.ngrok-free.app,.ngrok.io'
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', allowed_hosts_default).split(',')
+SECURE_SSL_REDIRECT = os.getenv('DJANGO_SECURE_SSL_REDIRECT', 'False') == 'True'
+SESSION_COOKIE_SECURE = os.getenv('DJANGO_SESSION_COOKIE_SECURE', 'False') == 'True'
+CSRF_COOKIE_SECURE = os.getenv('DJANGO_CSRF_COOKIE_SECURE', 'False') == 'True'
+SECURE_HSTS_SECONDS = int(os.getenv('DJANGO_SECURE_HSTS_SECONDS', '0'))
 
 # CSRF Trusted Origins (required for POST/CSRF over HTTPS domains like ngrok)
 # Note: Django supports wildcard patterns for CSRF_TRUSTED_ORIGINS

@@ -57,8 +57,8 @@ urlpatterns = [
     
     # Travel Styles API
     path('travel-styles/', travel_styles_views.TravelStylesListView.as_view(), name='travel-styles-list'),
-    path('travel-styles/<str:style>/', travel_styles_views.TravelStyleDetailView.as_view(), name='travel-style-detail'),
     path('travel-styles/combine/', travel_styles_views.TravelStyleCombineView.as_view(), name='travel-styles-combine'),
+    path('travel-styles/<str:style>/', travel_styles_views.TravelStyleDetailView.as_view(), name='travel-style-detail'),
 ]
 
 

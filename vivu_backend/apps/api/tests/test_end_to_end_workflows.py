@@ -396,6 +396,8 @@ class EndToEndWorkflowTests(TestCase):
                 raise RuntimeError("Groq timeout")
             return validated_plan
 
+        planning_state = {"destination": "Tỉnh Đồng Nai", "days": 1, "start_date": date.today().isoformat()}
+
         async def run_case():
             with patch("agents.travel_agents.planning_agent.get_llm_candidates", return_value=[
                 {"name": "groq", "type": "gemini", "api_key": "x", "model": "groq-mock"},
@@ -409,10 +411,12 @@ class EndToEndWorkflowTests(TestCase):
                 side_effect=lambda result, state: result,
             ):
                 return await agent._build_structured_output(
-                    state={"destination": "Tỉnh Đồng Nai", "days": 1, "start_date": date.today().isoformat()},
+                    state=planning_state,
                     itinerary={"days": []},
                 )
 
         result = asyncio.run(run_case())
         self.assertEqual(candidate_calls, ["groq", "gemini"])
+        self.assertEqual(planning_state["agent_metrics"]["planning_agent"]["llm_provider"], "gemini")
+        self.assertEqual(planning_state["agent_metrics"]["planning_agent"]["llm_model"], "gemini-mock")
         self.assertEqual(result.trip_overview.total_estimated_cost, 3200000)

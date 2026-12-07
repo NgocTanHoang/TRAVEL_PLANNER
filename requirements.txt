@@ -39,6 +39,7 @@ django-redis>=5.4.0,<7.0.0  # Django Redis cache backend (supports version 6.0.0
 
 fastapi>=0.115.0,<1.0.0
 uvicorn[standard]>=0.30.0,<1.0.0
+gunicorn>=23.0.0,<24.0.0
 pydantic>=2.7.0,<3.0.0
 
 # ============================================================================
@@ -73,6 +74,8 @@ langsmith>=0.3.0,<1.0.0
 
 # ChromaDB for vector storage
 chromadb>=0.4.0,<2.0.0
+osmium>=4,<5
+shapely>=2,<3
 
 # ============================================================================
 # DATA PROCESSING & ANALYSIS

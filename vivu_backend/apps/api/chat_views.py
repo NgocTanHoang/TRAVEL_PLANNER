@@ -6,11 +6,14 @@ Sử dụng RAG Agent với Vector Database và Travel Chatbot với LLM
 
 import os
 import sys
+from secrets import token_urlsafe
 from pathlib import Path
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny
+from rest_framework.authentication import SessionAuthentication
+from rest_framework_simplejwt.authentication import JWTAuthentication
 from django.core.cache import cache
 from django.db.models import Q
 import logging
@@ -30,8 +33,40 @@ CHAT_HISTORY_TTL_SECONDS = 60 * 60 * 6
 CHAT_HISTORY_MAX_MESSAGES = 20
 
 
+class ChatRequestSerializer(serializers.Serializer):
+    message = serializers.CharField(max_length=4000)
+    destination = serializers.CharField(max_length=200, allow_blank=True, allow_null=True, required=False)
+    conversation_id = serializers.RegexField(
+        r"\A[A-Za-z0-9_-]*\Z", max_length=80, allow_blank=True, allow_null=True, required=False,
+    )
+    use_chatbot = serializers.BooleanField(default=True)
+
+
+class ItineraryChatRequestSerializer(serializers.Serializer):
+    destination = serializers.CharField(max_length=200)
+    days = serializers.IntegerField(min_value=1, max_value=30, default=3)
+    travelers = serializers.IntegerField(min_value=1, max_value=50, default=2)
+    travel_style = serializers.CharField(max_length=100, default='standard')
+    interests = serializers.ListField(
+        child=serializers.CharField(max_length=100), max_length=20, required=False,
+    )
+
+
+def _scoped_conversation_id(request, conversation_id):
+    if not conversation_id:
+        return ''
+    if request.user.is_authenticated:
+        return f"user:{request.user.pk}:{conversation_id}"
+    session = getattr(request, 'session', None)
+    if session is None:
+        return ''
+    if 'chat_scope' not in session:
+        session['chat_scope'] = token_urlsafe(24)
+    return f"guest:{session['chat_scope']}:{conversation_id}"
+
+
 def _conversation_cache_key(conversation_id: str) -> str:
-    return f"travel_chat:conversation:{conversation_id}"
+    return f"travel_chat:v2:conversation:{conversation_id}"
 
 
 def _load_conversation_history(conversation_id: str) -> list:
@@ -66,6 +101,8 @@ class ChatView(APIView):
     }
     """
     permission_classes = [AllowAny]
+    authentication_classes = [JWTAuthentication, SessionAuthentication]
+    serializer_class = ChatRequestSerializer
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -186,17 +223,15 @@ class ChatView(APIView):
     
     def post(self, request):
         """Xử lý câu hỏi từ user với workflow tìm kiếm thông tin"""
+        serializer = ChatRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        message = data['message']
+        destination = data.get('destination')
+        conversation_id = data.get('conversation_id') or ''
+        history_id = _scoped_conversation_id(request, conversation_id)
+        use_chatbot = data['use_chatbot']
         try:
-            message = request.data.get('message', '').strip()
-            destination = request.data.get('destination')
-            conversation_id = (request.data.get('conversation_id') or '').strip()
-            use_chatbot = request.data.get('use_chatbot', True)
-            
-            if not message:
-                return Response({
-                    'error': 'Tin nhắn không được để trống'
-                }, status=status.HTTP_400_BAD_REQUEST)
-            
             # Rate limiting
             user_id = request.user.id if request.user.is_authenticated else 0
             cache_key = f"chat_rate_limit:user_{user_id}"
@@ -206,7 +241,7 @@ class ChatView(APIView):
                     'error': 'Quá nhiều yêu cầu. Vui lòng thử lại sau.'
                 }, status=status.HTTP_429_TOO_MANY_REQUESTS)
             cache.set(cache_key, count + 1, 60)
-            conversation_history = _load_conversation_history(conversation_id)
+            conversation_history = _load_conversation_history(history_id)
             recent_history = conversation_history[-10:]
             
             # Bước 1: Tìm kiếm thông tin từ nhiều nguồn
@@ -248,9 +283,9 @@ class ChatView(APIView):
                             }
                             for place in db_places
                         ]
-                        _record_conversation_turn(conversation_id, 'user', message)
+                        _record_conversation_turn(history_id, 'user', message)
                         updated_history = _record_conversation_turn(
-                            conversation_id,
+                            history_id,
                             'assistant',
                             chatbot_response.get('response', ''),
                         )
@@ -298,8 +333,8 @@ class ChatView(APIView):
                         'source': 'rag_agent',
                         'conversation_id': conversation_id
                     }
-                    _record_conversation_turn(conversation_id, 'user', message)
-                    updated_history = _record_conversation_turn(conversation_id, 'assistant', response_text)
+                    _record_conversation_turn(history_id, 'user', message)
+                    updated_history = _record_conversation_turn(history_id, 'assistant', response_text)
                     response_data['conversation_turns'] = len(updated_history)
                     
                     return Response(response_data, status=status.HTTP_200_OK)
@@ -319,7 +354,7 @@ class ChatView(APIView):
                     }
                     for place in db_places[:3]
                 ]
-                _record_conversation_turn(conversation_id, 'user', message)
+                _record_conversation_turn(history_id, 'user', message)
                 return Response({
                     'status': 'success',
                     'message': response_text,
@@ -328,7 +363,7 @@ class ChatView(APIView):
                     'conversation_id': conversation_id,
                     'conversation_turns': len(
                         _record_conversation_turn(
-                            conversation_id,
+                            history_id,
                             'assistant',
                             response_text,
                         )
@@ -337,8 +372,8 @@ class ChatView(APIView):
             
             # Ultimate fallback
             fallback_message = self._fallback_response(message)
-            _record_conversation_turn(conversation_id, 'user', message)
-            updated_history = _record_conversation_turn(conversation_id, 'assistant', fallback_message)
+            _record_conversation_turn(history_id, 'user', message)
+            updated_history = _record_conversation_turn(history_id, 'assistant', fallback_message)
             return Response({
                 'status': 'success',
                 'message': fallback_message,
@@ -436,6 +471,7 @@ class ItineraryChatView(APIView):
     }
     """
     permission_classes = [AllowAny]
+    serializer_class = ItineraryChatRequestSerializer
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -454,17 +490,15 @@ class ItineraryChatView(APIView):
     
     def post(self, request):
         """Generate itinerary using chatbot"""
+        serializer = ItineraryChatRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
         try:
-            destination = request.data.get('destination')
-            days = int(request.data.get('days', 3))
-            travelers = int(request.data.get('travelers', 2))
-            travel_style = request.data.get('travel_style', 'standard')
-            interests = request.data.get('interests', [])
-            
-            if not destination:
-                return Response({
-                    'error': 'Điểm đến không được để trống'
-                }, status=status.HTTP_400_BAD_REQUEST)
+            destination = data['destination']
+            days = data['days']
+            travelers = data['travelers']
+            travel_style = data['travel_style']
+            interests = data.get('interests', [])
             
             if not self.travel_chatbot:
                 return Response({

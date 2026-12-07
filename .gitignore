@@ -122,6 +122,7 @@ test_output.txt
 **/chroma.sqlite3
 **/chroma_db/
 *.osm.pbf
+/open_data_work/
 .mypy_cache/
 .ruff_cache/
 /data/datadump_postgres_migration.json

@@ -49,16 +49,14 @@ RUN mkdir -p /app/vivu_backend/staticfiles /app/vivu_backend/media /app/vector_d
 
 USER appuser
 
-ENV DATABASE_ENGINE=django.db.backends.sqlite3 \
-    SQLITE_DB_PATH=/tmp/docker-build.sqlite3 \
-    CHROMA_PERSIST_DIRECTORY=vector_db_data \
+ENV CHROMA_PERSIST_DIRECTORY=vector_db_data \
     DJANGO_STATICFILES_STORAGE=whitenoise.storage.CompressedStaticFilesStorage \
     REDIS_HOST=localhost \
     REDIS_PORT=6379 \
     REDIS_DB=0
 
-RUN python vivu_backend/manage.py collectstatic --noinput
+RUN DATABASE_ENGINE=django.db.backends.sqlite3 SQLITE_DB_PATH=/tmp/docker-build.sqlite3 DJANGO_SECRET_KEY=build-only-collectstatic-key python vivu_backend/manage.py collectstatic --noinput
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "python vivu_backend/manage.py migrate --noinput && python vivu_backend/manage.py runserver 0.0.0.0:8000"]
+CMD ["sh", "-c", "python vivu_backend/manage.py migrate --noinput && exec gunicorn --chdir vivu_backend vivu_core.asgi:application --bind 0.0.0.0:8000 --worker-class uvicorn.workers.UvicornWorker --workers 2 --timeout 180 --access-logfile -"]

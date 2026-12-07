@@ -72,6 +72,9 @@ jobs:
       - name: Run Django system check
         working-directory: vivu_backend
         run: python manage.py check
+      - name: Check migration consistency
+        working-directory: vivu_backend
+        run: python manage.py makemigrations --check --dry-run
 
       - name: Run protected integration suites
         working-directory: vivu_backend
@@ -80,6 +83,10 @@ jobs:
             apps.api.tests.test_end_to_end_workflows \
             apps.api.tests.test_database_crud \
             apps.api.tests.test_travel_plan_auth \
+            apps.api.tests.test_routing_algorithms \
+            apps.api.tests.test_production_hardening \
+            apps.api.tests.test_access_and_pagination \
+            apps.api.tests.test_open_data \
             tests.test_save_travel_plan_view \
             --verbosity 1
 

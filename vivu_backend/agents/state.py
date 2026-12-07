@@ -66,6 +66,7 @@ class TravelPlanningState(TypedDict, total=False):
     analytics_request_id: Optional[int]
     workflow_started_at: Optional[str]
     workflow_duration_ms: Optional[int]
+    agent_metrics: Optional[Dict[str, Any]]
     llm_token_usage: Optional[Dict[str, int]]
     server_flags: Optional[Dict[str, Any]]
     map_completion_status: Optional[Dict[str, Any]]

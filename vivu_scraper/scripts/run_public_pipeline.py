@@ -35,6 +35,7 @@ def run_schema() -> int:
 
 
 def run_tourism_db(args: argparse.Namespace) -> int:
+    raise SystemExit("Government-source fetching is retired. Use the import_open_data command.")
     cmd = [
         sys.executable,
         str(BACKEND_DIR / "scripts" / "scrape_vietnam_tourism_db.py"),
@@ -98,7 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers.add_parser("schema", help="Xuat schema bang DIADIEM tu Django model")
 
-    tourism = subparsers.add_parser("tourism-db", help="Chay pipeline crawl nguon public csdl.vietnamtourism.gov.vn")
+    tourism = subparsers.add_parser("tourism-db", help="Retired. Use the Django import_open_data command.")
     tourism.add_argument("--categories", default="all")
     tourism.add_argument("--max-pages-per-category", type=int, default=None)
     tourism.add_argument("--max-items-per-category", type=int, default=None)

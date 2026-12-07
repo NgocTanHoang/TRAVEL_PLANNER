@@ -40,6 +40,26 @@ logger = logging.getLogger(__name__)
 DEFAULT_PROVIDER_TIMEOUT_SECONDS = float(os.getenv("PLANNING_LLM_TIMEOUT_SECONDS", "10"))
 
 
+def _planning_llm_usage(candidate, prompt, output):
+    # A coarse estimate of application prompt and returned JSON, excluding provider overhead.
+    input_tokens = math.ceil(len(prompt.encode('utf-8')) / 4)
+    output_tokens = math.ceil(len(output.model_dump_json().encode('utf-8')) / 4)
+    cost = None
+    try:
+        rates = json.loads(os.getenv('PLANNING_LLM_USD_PER_MTOK', '{}'))
+        price = rates.get(f"{candidate.get('name')}/{candidate.get('model')}")
+        if price is not None:
+            input_rate, output_rate = map(float, (price['input'], price['output']))
+            if all(math.isfinite(rate) and rate >= 0 for rate in (input_rate, output_rate)):
+                cost = round((input_tokens * input_rate + output_tokens * output_rate) / 1_000_000, 8)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        logger.warning("Invalid PLANNING_LLM_USD_PER_MTOK; omitting cost estimate.")
+    return {
+        'unit': 'token', 'input_count': input_tokens, 'output_count': output_tokens,
+        'total_count': input_tokens + output_tokens, 'estimated_cost_usd': cost,
+    }
+
+
 class PlanningAgent(BaseAgent):
     """Agent xu ly lap ke hoach va dong goi output cuoi cung."""
 
@@ -245,12 +265,18 @@ class PlanningAgent(BaseAgent):
                         timeout=DEFAULT_PROVIDER_TIMEOUT_SECONDS,
                     )
 
-                logger.info("Structured planning output succeeded with provider: %s", candidate_name)
-                return await asyncio.to_thread(
+                processed = await asyncio.to_thread(
                     self._post_process_structured_output,
                     validated,
                     state,
                 )
+                state.setdefault("agent_metrics", {}).setdefault("planning_agent", {}).update({
+                    'llm_provider': candidate_name,
+                    'llm_model': candidate.get('model'),
+                    'estimated_structured_llm_usage': _planning_llm_usage(candidate, prompt, validated),
+                })
+                logger.info("Structured planning output succeeded with provider: %s", candidate_name)
+                return processed
             except asyncio.TimeoutError:
                 logger.warning(
                     "Structured planning output timed out with provider %s after %.1fs",
@@ -400,16 +426,22 @@ class PlanningAgent(BaseAgent):
         source_index = self._build_source_place_index(state)
         province_place_context = self._build_destination_place_context(state)
         payload = self._model_dump(plan_output)
+        poi_ids = province_place_context.get("place_ids") or set()
+        total = direct_matches = fallback_picks = raw_id_matches = 0
 
         for day in payload.get("daily_itinerary", []):
             for item in day.get("timeline", []):
                 place_id = str(item.get("place_id", "") or "")
                 source_place = source_index.get(place_id, {})
-                resolved_place_id, resolved_place = self._resolve_grounded_place(
+                total += 1
+                raw_id_matches += place_id in poi_ids
+                resolved_place_id, resolved_place, match_kind = self._resolve_grounded_place(
                     item=item,
                     source_place=source_place,
                     province_place_context=province_place_context,
                 )
+                direct_matches += match_kind == 'matched'
+                fallback_picks += match_kind == 'fallback'
                 if resolved_place_id:
                     item["place_id"] = resolved_place_id
                 if resolved_place:
@@ -436,7 +468,18 @@ class PlanningAgent(BaseAgent):
             if route_flow:
                 day["route_flow"] = route_flow
 
-        return FullTravelPlanOutput.model_validate(payload)
+        validated = FullTravelPlanOutput.model_validate(payload)
+        state.setdefault('agent_metrics', {}).setdefault('planning_agent', {}).update({
+            'poi_items': total,
+            'poi_input_matches': raw_id_matches,
+            'poi_input_match_rate': raw_id_matches / total if total else None,
+            'poi_direct_matches': direct_matches,
+            'poi_fallback_picks': fallback_picks,
+            'poi_unmatched': total - direct_matches - fallback_picks,
+            'poi_grounding_match_rate': direct_matches / total if total else None,
+            'poi_db_coverage_rate': (direct_matches + fallback_picks) / total if total else None,
+        })
+        return validated
 
     def _build_source_place_index(self, state: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         """Lap index place_id -> source place de enrich hint/fallback grounded."""
@@ -508,7 +551,7 @@ class PlanningAgent(BaseAgent):
             }
 
         places = list(
-            DiaDiem.objects.filter(maTinhThanh=province)
+            DiaDiem.objects.filter(maTinhThanh=province, trangThai='active')
             .only("maDiaDiem", "tenDiaDiem", "diaChi", "loaiDiaDiem", "moTa", "dacDiem")
         )
         by_id: Dict[str, Dict[str, Any]] = {}
@@ -573,7 +616,7 @@ class PlanningAgent(BaseAgent):
         item: Dict[str, Any],
         source_place: Dict[str, Any],
         province_place_context: Dict[str, Any],
-    ) -> Tuple[Optional[str], Dict[str, Any]]:
+    ) -> Tuple[Optional[str], Dict[str, Any], str]:
         """Co gang resolve timeline item ve place_id that cua tinh dich."""
         province_ids = province_place_context.get("place_ids") or set()
         by_id = province_place_context.get("by_id") or {}
@@ -598,7 +641,7 @@ class PlanningAgent(BaseAgent):
         ):
             resolved = resolve_candidate_id(candidate)
             if resolved:
-                return resolved
+                return *resolved, 'matched'
 
         name_candidates = [
             item.get("activity_name"),
@@ -611,7 +654,7 @@ class PlanningAgent(BaseAgent):
                 continue
             matched_place = by_name.get(normalized_name)
             if matched_place:
-                return str(matched_place["maDiaDiem"]), matched_place
+                return str(matched_place["maDiaDiem"]), matched_place, 'matched'
 
             contains_matches = [
                 place_payload
@@ -620,7 +663,7 @@ class PlanningAgent(BaseAgent):
             ]
             if len(contains_matches) == 1:
                 matched_place = contains_matches[0]
-                return str(matched_place["maDiaDiem"]), matched_place
+                return str(matched_place["maDiaDiem"]), matched_place, 'matched'
 
         normalized_activity_name = normalize_location_text(str(item.get("activity_name") or ""))
         if normalized_activity_name:
@@ -633,11 +676,12 @@ class PlanningAgent(BaseAgent):
             bucket_items = category_candidates.get(candidate_bucket) or category_candidates.get("activity") or []
             if bucket_items:
                 matched_place = bucket_items[0]
-                return str(matched_place["maDiaDiem"]), matched_place
+                return str(matched_place["maDiaDiem"]), matched_place, 'fallback'
 
         return (
             str(item.get("place_id")) if item.get("place_id") not in (None, "") else None,
             source_place,
+            'unmatched',
         )
 
     def _normalize_transport_to_next(self, transport: Dict[str, Any]) -> Dict[str, Any]:
@@ -805,7 +849,8 @@ class PlanningAgent(BaseAgent):
 
         flight_data = state.get("flight") or {}
         flight_total = self._extract_price(flight_data)
-        transportation_total = self._to_int(state.get("transport_cost")) + flight_total
+        # The workflow's transport_cost already includes the ticket price.
+        transportation_total = self._to_int(state["transport_cost"]) if state.get("transport_cost") is not None else flight_total
 
         activities_total = self._to_int(state.get("activities_cost"))
         food_total = self._to_int(state.get("dining_cost"))

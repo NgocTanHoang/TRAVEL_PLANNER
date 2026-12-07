@@ -26,9 +26,6 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: vivu-web
-    command: >
-      sh -c "python vivu_backend/manage.py migrate &&
-             python vivu_backend/manage.py runserver 0.0.0.0:8000"
     ports:
       - "8000:8000"
     env_file:
