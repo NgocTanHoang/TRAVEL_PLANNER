@@ -352,7 +352,6 @@ let sovereigntyMarkersAdded = false;
 let isUpdatingMapViewport = false;
 let isResolvingCurrentLocation = false;
 
-const CARTO_DARK_TILE_URL = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
 const VIETNAM_MAP_BOUNDS = L.latLngBounds(
     [6.0, 102.0],
     [24.0, 118.0]
@@ -448,12 +447,7 @@ function ensureOriginMap(center = VIETNAM_DEFAULT_CENTER, zoom = VIETNAM_DEFAULT
             maxBoundsViscosity: 1.0
         }).setView(center, zoom);
 
-        L.tileLayer(CARTO_DARK_TILE_URL, {
-            attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; OpenStreetMap contributors',
-            minZoom: VIETNAM_MIN_ZOOM,
-            maxZoom: 16,
-            noWrap: true
-        }).addTo(originMap);
+        window.vivuTiles(originMap, { minZoom: VIETNAM_MIN_ZOOM, maxZoom: 16, noWrap: true });
 
         addSovereigntyMarkers(originMap);
     }
@@ -1183,6 +1177,7 @@ function displayStep4Result(data) {
     if (!resultDiv) return;
     
     const plan = data.plan || {};
+    requestAnimationFrame(() => window.vivuShowPlanRoute?.(resultDiv, plan.itinerary_json || plan));
     const costs = data.costs || {};
     const activities = plan.activities || [];
     const itinerary = plan.itinerary || {};

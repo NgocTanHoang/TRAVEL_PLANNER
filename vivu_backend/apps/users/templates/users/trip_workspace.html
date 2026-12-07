@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}{{ trip.tieuDe }} | Vi Vu{% endblock %}
+{% block content %}<div class="vivu-workspace vivu-stack"><h1>{{ trip.tieuDe }}</h1><p>{{ trip.ngayBatDau|date:"d/m/Y" }} – {{ trip.ngayKetThuc|date:"d/m/Y" }}</p>
+<div class="vivu-controls vivu-no-print"><button type="button" onclick="window.print()">Xuất PDF</button>
+{% if not shared %}<a class="vivu-action" href="{% url 'trip-edit' trip.pk %}">Chỉnh sửa</a>
+<form method="post" action="{% url 'trip-action' trip.pk 'duplicate' %}">{% csrf_token %}<button>Sao chép</button></form>
+<form method="post" action="{% url 'trip-action' trip.pk 'share' %}">{% csrf_token %}<button>{% if trip.laCongKhai %}Tắt chia sẻ{% else %}Bật chia sẻ{% endif %}</button></form>
+{% if trip.laCongKhai %}<button id="copy-trip" type="button" data-url="{% url 'trip-share' trip.pk %}">Sao chép liên kết</button><a href="{% url 'trip-share' trip.pk %}">Xem bản chia sẻ</a>{% endif %}
+<form method="post" action="{% url 'trip-action' trip.pk 'delete' %}" onsubmit="return confirm('Xóa chuyến đi này?')">{% csrf_token %}<button>Xóa</button></form>
+<form method="post" action="{% url 'trip-action' trip.pk 'status' %}">{% csrf_token %}<label>Trạng thái<select name="status"><option value="draft" {% if trip.trangThai == 'draft' %}selected{% endif %}>Bản nháp</option><option value="published" {% if trip.trangThai == 'published' %}selected{% endif %}>Đã lên lịch</option><option value="active" {% if trip.trangThai == 'active' %}selected{% endif %}>Đang diễn ra</option><option value="archived" {% if trip.trangThai == 'archived' %}selected{% endif %}>Hoàn thành</option></select></label><button>Cập nhật</button></form>
+{% endif %}</div>
+{% for day in days %}<section class="vivu-panel vivu-stack"><h2>{{ day.theme|default:"Lịch trình" }}</h2>{% for stop in day.timeline %}<p>{{ stop.time_start }} {% firstof stop.name stop.activity stop.activity_name stop.title "Điểm dừng" %}{% if stop.cost %} · {{ stop.cost }} ₫{% endif %}</p>{% endfor %}</section>{% empty %}<p>Chưa có hoạt động.</p>{% endfor %}
+{% if not shared %}<form method="post" action="{% url 'trip-action' trip.pk 'tracker' %}" class="vivu-panel vivu-stack vivu-no-print">{% csrf_token %}<h2>Chi phí và tiến độ</h2>
+<p>Ước tính {{ trip.chiPhiUocTinh|default_if_none:"0" }} ₫ · Ngân sách {{ trip.nganSach|default_if_none:"0" }} ₫</p><label>Chi phí thực tế (₫)<input name="expense" type="number" min="0" value="{{ tracker.expense|default:'0' }}"></label><label>Tiến độ {{ progress }}%<progress max="100" value="{{ progress }}"></progress></label>
+{% for index, name, done in checklist %}<label><span><input type="checkbox" name="done" value="{{ index }}" {% if done %}checked{% endif %}> {{ name }}</span></label>{% endfor %}<button>Lưu tiến độ</button></form>{% endif %}</div>
+<script>document.querySelector('#copy-trip')?.addEventListener('click', async event => {const link = new URL(event.currentTarget.dataset.url, location.origin).href; try {await navigator.clipboard.writeText(link);} catch {window.prompt('Liên kết chia sẻ', link);}});</script>{% endblock %}

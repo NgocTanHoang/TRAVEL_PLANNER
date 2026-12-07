@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% load static %}{% block title %}Lịch trình thủ công | Vi Vu{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}<div class="vivu-workspace"><h1>Lịch trình thủ công</h1><div class="vivu-grid">
+<form id="manual-trip" class="vivu-panel vivu-stack">{% csrf_token %}<label>Tên chuyến đi<input name="title" required value="{{ trip.tieuDe }}"></label>
+<label>Điểm đi<input name="origin" value="{{ initial.origin }}"></label><label>Điểm đến<input name="destination" value="{{ initial.destination }}"></label>
+<div class="vivu-controls"><label>Bắt đầu<input name="start" required type="date" value="{{ trip.ngayBatDau|date:'Y-m-d' }}"></label><label>Kết thúc<input name="end" required type="date" value="{{ trip.ngayKetThuc|date:'Y-m-d' }}"></label></div>
+<label>Ngân sách (₫)<input name="budget" type="number" min="0" value="{{ trip.nganSach|default_if_none:'' }}"></label><label>Sở thích và phong cách<input name="style" value="{{ initial.style }}"></label>
+<div id="manual-days" class="vivu-stack"></div><button type="button" id="add-day">Thêm ngày</button><p id="manual-total"></p><button>Lưu chuyến đi</button><p id="manual-feedback" role="status"></p></form>
+<div id="manual-map" class="vivu-map"></div></div></div>
+{{ initial|json_script:"manual-initial" }}{% if place %}<span id="manual-place" hidden data-id="{{ place.pk }}" data-name="{{ place.tenDiaDiem }}" data-cost="{{ place.giaVe|default_if_none:0 }}" data-lat="{{ place.viDo|default_if_none:'' }}" data-lng="{{ place.kinhDo|default_if_none:'' }}"></span>{% endif %}
+{% endblock %}{% block extra_scripts %}<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="{% static 'js/vivu-manual.js' %}"></script>{% endblock %}

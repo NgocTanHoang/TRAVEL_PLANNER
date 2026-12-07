@@ -26,6 +26,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 # Django imports
 from apps.places.models import DiaDiem, TinhThanh
+from apps.itineraries.models import LichTrinh
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ class ChatRequestSerializer(serializers.Serializer):
         r"\A[A-Za-z0-9_-]*\Z", max_length=80, allow_blank=True, allow_null=True, required=False,
     )
     use_chatbot = serializers.BooleanField(default=True)
+    trip_id = serializers.IntegerField(min_value=1, required=False)
 
 
 class ItineraryChatRequestSerializer(serializers.Serializer):
@@ -247,6 +249,14 @@ class ChatView(APIView):
             # Bước 1: Tìm kiếm thông tin từ nhiều nguồn
             logger.info(f"Searching information for query: {message}, destination: {destination}")
             context = self._get_context_from_multiple_sources(message, destination)
+            if data.get('trip_id') and request.user.is_authenticated:
+                trip = LichTrinh.objects.filter(pk=data['trip_id'], maNguoiDung=request.user).first()
+                if trip:
+                    context += (
+                        f"\nChuyến đi của người dùng: {trip.tieuDe} "
+                        f"({trip.ngayBatDau} đến {trip.ngayKetThuc}), ngân sách {trip.nganSach}.\n"
+                        f"Chi tiết đã lưu: {trip.chiTiet[:4000]}"
+                    )
             
             # Bước 2: Sử dụng Travel Chatbot với context đã tìm được
             if use_chatbot and self.travel_chatbot and self.travel_chatbot.llm:

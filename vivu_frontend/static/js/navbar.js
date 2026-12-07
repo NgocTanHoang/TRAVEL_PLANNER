@@ -164,14 +164,6 @@
         button.addEventListener("click", toggleTheme);
     });
 
-    if (window.matchMedia) {
-        const media = window.matchMedia("(prefers-color-scheme: dark)");
-        media.addEventListener("change", function (event) {
-            if (!localStorage.getItem(storageKey)) {
-                applyTheme(event.matches ? "dark" : "light", { persist: false });
-            }
-        });
-    }
 
     if (mobileToggle) {
         mobileToggle.addEventListener("click", openDrawer);
@@ -228,6 +220,9 @@
 
     document.addEventListener("keydown", function (event) {
         if (event.key === "Escape") {
+            if (userAvatarBtn?.getAttribute("aria-expanded") === "true") {
+                userAvatarBtn.focus();
+            }
             closeDrawer();
             hideLogoutModal();
             toggleUserDropdown(false);

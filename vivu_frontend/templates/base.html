@@ -77,7 +77,7 @@
             const root = document.documentElement;
             const stored = localStorage.getItem(storageKey);
             const systemDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-            const theme = stored || (systemDark ? "dark" : "light");
+            const theme = stored === "light" ? "light" : "dark";
             root.setAttribute("data-theme", theme);
             root.classList.toggle("dark", theme === "dark");
             root.style.colorScheme = theme;
@@ -85,6 +85,7 @@
     </script>
     <link rel="stylesheet" href="{% static 'css/main.css' %}">
     <link rel="stylesheet" href="{% static 'css/animations.css' %}">
+    <link rel="stylesheet" href="{% static 'css/vivu-workspaces.css' %}">
     {% block extra_styles %}{% endblock %}
 </head>
 <body
@@ -102,7 +103,7 @@
     {% endblock %}
 
     {% if user.is_authenticated %}
-    <div id="logout-modal-overlay" class="fixed inset-0 z-[90] hidden items-center justify-center bg-black/55 px-4 backdrop-blur-sm">
+    <div id="logout-modal-overlay" class="fixed inset-0 z-[1200] hidden items-center justify-center bg-black/55 px-4 backdrop-blur-sm">
         <div class="theme-surface-strong w-full max-w-md overflow-hidden rounded-[2rem]">
             <div class="bg-gradient-to-r from-ocean to-primary px-6 py-5 text-white">
                 <div class="flex items-center gap-3">
@@ -134,6 +135,7 @@
     {% endif %}
 
     <script src="{% static 'js/navbar.js' %}"></script>
+    <script src="{% static 'js/vivu-maps.js' %}"></script>
     {% block extra_scripts %}{% endblock %}
 </body>
 </html>

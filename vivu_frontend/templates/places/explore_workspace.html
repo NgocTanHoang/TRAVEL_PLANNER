@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Khám phá | Vi Vu{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}
+<div class="vivu-workspace">
+<h1>Khám phá Việt Nam</h1><p>{{ poi_count }} địa điểm · {{ province_count }} tỉnh thành</p>
+<div class="vivu-grid">
+<details class="vivu-panel vivu-stack" open><summary>Tìm kiếm và bộ lọc</summary>
+<form id="explore-filter" class="vivu-stack">{% csrf_token %}
+<label>Tên địa điểm, tỉnh hoặc khu vực<input name="q" value="{{ request.GET.q }}"></label>
+<div class="vivu-controls" aria-label="Lọc nhanh"><button type="button" data-explore-category="nha_hang">Nhà hàng</button><button type="button" data-explore-category="khach_san">Khách sạn</button><button type="button" data-explore-category="giai_tri">Khu vui chơi</button><button type="button" data-explore-category="dia_danh">Danh lam thắng cảnh</button></div>
+<label>Tỉnh thành<select name="province"><option value="">Tất cả</option>{% for province in provinces %}<option value="{{ province.pk }}">{{ province.tenTinhThanh }}</option>{% endfor %}</select></label>
+<label>Loại địa điểm<select name="category"><option value="">Tất cả</option><option value="nha_hang">Nhà hàng</option><option value="khach_san">Khách sạn</option><option value="giai_tri">Khu vui chơi</option><option value="dia_danh">Danh lam thắng cảnh</option></select></label>
+<details><summary>Bộ lọc nâng cao</summary><label>Đánh giá tối thiểu<input name="rating" type="number" min="0" max="5" step=".5"></label><label>Giá tối đa (₫)<input name="price" type="number" min="0"></label><label>Bán kính từ tâm bản đồ (km)<input name="radius" type="number" min="1" max="500"></label></details>
+<button>Tìm địa điểm</button></form>
+<p id="explore-status" role="status"></p><div id="explore-results" class="vivu-stack" style="max-height:45vh;overflow:auto"></div>
+</details>
+<div class="vivu-map-wrap"><div id="explore-map" class="vivu-map" aria-label="Bản đồ địa điểm"></div>
+<section id="explore-detail" class="vivu-panel vivu-place-drawer vivu-stack" hidden aria-label="Chi tiết địa điểm">
+<button type="button" id="explore-close">Đóng</button><div id="explore-details" class="vivu-stack"></div>
+{% if user.is_authenticated %}<button id="explore-favorite" type="button">Lưu yêu thích</button>
+<form id="explore-add" class="vivu-stack"><label>Thêm vào lịch trình<select name="trip"><option value="">Chọn chuyến đi</option>{% for trip in trips %}<option value="{{ trip.pk }}">{{ trip.tieuDe }}</option>{% endfor %}</select></label><button>Thêm</button></form><a id="explore-new" class="vivu-action">Tạo bản nháp mới</a>
+{% else %}<a href="{% url 'login' %}?next={{ request.path|urlencode }}">Đăng nhập để lưu địa điểm</a>{% endif %}
+<p id="explore-action-status" role="status"></p></section></div>
+</div></div>
+{% endblock %}
+{% block extra_scripts %}<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="{% static 'js/vivu-explore.js' %}"></script>{% endblock %}

@@ -333,7 +333,7 @@
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div class="glass-panel reveal-up rounded-[1.75rem] p-4" style="animation-delay: 0.05s;">
                 <p class="theme-text-muted text-xs font-semibold uppercase tracking-[0.2em]">Dữ liệu địa điểm</p>
-                <p class="mt-3 text-3xl font-bold" style="color: rgb(var(--primary));">1289+</p>
+                <p class="mt-3 text-3xl font-bold" style="color: rgb(var(--primary));">{{ poi_count }}</p>
                 <p class="theme-text-muted mt-2 text-sm leading-6">POI đã được làm sạch để tìm kiếm, lọc và hiển thị trên bản đồ.</p>
             </div>
             <div class="glass-panel reveal-up rounded-[1.75rem] p-4" style="animation-delay: 0.1s;">
@@ -563,7 +563,6 @@
     const toggleSidebarBtn = document.getElementById('toggle-sidebar-btn');
     const searchShell = document.getElementById('search-shell');
     const detailMapFocus = document.getElementById('detail-map-focus');
-    const CARTO_DARK_TILE_URL = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
     const VIETNAM_BOUNDS = L.latLngBounds(L.latLng(6.0, 102.0), L.latLng(24.0, 118.0));
     const SOVEREIGNTY_MARKERS = [
         {
@@ -637,12 +636,7 @@
         });
         searchMap.setMinZoom(5);
 
-        L.tileLayer(CARTO_DARK_TILE_URL, {
-            attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; OpenStreetMap contributors',
-            minZoom: 5,
-            maxZoom: 16,
-            noWrap: true,
-        }).addTo(searchMap);
+        window.vivuTiles(searchMap, { minZoom: 5, maxZoom: 16, noWrap: true });
 
         SOVEREIGNTY_MARKERS.forEach((item) => {
             L.marker(item.coords, {

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}{{ title }} | Vi Vu{% endblock %}
+{% block content %}<div class="vivu-workspace vivu-stack"><h1>{{ title }}</h1><section class="vivu-panel vivu-stack">
+{% if section == 'favorites' %}{% for favorite in favorites %}<a href="{% url 'place_detail' favorite.maDiaDiem_id %}">{{ favorite.maDiaDiem.tenDiaDiem }}</a>{% empty %}<p>Bạn chưa lưu địa điểm nào.</p>{% endfor %}<a href="{% url 'place_search' %}">Khám phá</a>
+{% elif section == 'collections' %}{% for trip in collections %}<a href="{% url 'trip-detail' trip.pk %}">{{ trip.tieuDe }}</a>{% empty %}<p>Bạn chưa có chuyến đi đã lưu.</p>{% endfor %}
+{% elif section == 'preferences' %}<form method="post" class="vivu-stack">{% csrf_token %}<label>Sở thích<textarea name="preferences" maxlength="500">{{ preferences }}</textarea></label><button>Lưu sở thích trong phiên</button></form>
+{% elif section == 'notifications' %}<p>Bạn chưa có thông báo.</p>
+{% elif section == 'privacy' %}<p>Bạn có thể bật hoặc tắt quyền chia sẻ trong trang chi tiết chuyến đi.</p>{% if user.is_authenticated %}<a href="{% url 'change_password' %}">Đổi mật khẩu</a>{% endif %}
+{% else %}<p>Dùng Khám phá để tìm địa điểm, hoặc mở công cụ lập lịch trình để bắt đầu chuyến đi.</p><a href="{% url 'travel-plan' %}">Tạo lịch trình</a>{% endif %}</section></div>{% endblock %}

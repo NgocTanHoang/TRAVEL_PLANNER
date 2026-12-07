@@ -1,0 +1,6 @@
+{% with route=request.resolver_match.url_name %}
+<a href="{% url 'travel-plan' %}" {% if route == 'travel-plan' %}aria-current="page"{% endif %}>Tạo lịch trình</a>
+<a href="{% url 'place_search' %}" {% if route == 'place_search' or route == 'place_detail' %}aria-current="page"{% endif %}>Khám phá</a>
+<a href="{% url 'itineraries' %}" {% if route == 'itineraries' or route == 'trip-detail' %}aria-current="page"{% endif %}>Chuyến đi</a>
+<a href="{% url 'ai-chat' %}" {% if route == 'ai-chat' %}aria-current="page"{% endif %}>Vivu AI</a>
+{% endwith %}

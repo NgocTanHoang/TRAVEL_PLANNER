@@ -263,7 +263,7 @@ GOOGLE_API_KEY = os.getenv('GOOGLE_API_KEY', os.getenv('GOOGLE_MAPS_API_KEY', ''
 GOOGLE_MAPS_API_KEY = GOOGLE_API_KEY
 CHROMA_PERSIST_DIRECTORY = os.getenv(
     'CHROMA_PERSIST_DIRECTORY',
-    str(PROJECT_ROOT / 'vector_db_data'),
+    str(BASE_DIR / 'vector_db'),
 )
 
 # OpenRouteService API - For geocoding and routing

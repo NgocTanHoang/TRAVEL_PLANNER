@@ -1,200 +1,25 @@
 {% load static %}
-<header
-    id="navbar"
-    class="nav-shell {% if request.path == '/' %}nav-floating{% else %}nav-solid{% endif %} fixed inset-x-0 top-0 z-50 font-sans transition-all duration-300"
->
-    <div class="mx-auto grid h-[4.75rem] w-full max-w-[1440px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-5 sm:px-6 lg:px-[80px]">
-        <a href="{% url 'home' %}" class="flex min-w-0 w-full items-center gap-3 justify-self-start justify-start" aria-label="Vi Vu">
-            <span class="nav-brand-mark inline-flex items-center justify-center overflow-hidden rounded-[1.25rem] border border-white/15 bg-white/8 px-3 py-2 backdrop-blur-xl">
-                <img
-                    src="{% static 'img/logo_crop-Photoroom.png' %}"
-                    alt="Vi Vu"
-                    class="h-8 w-auto"
-                >
-            </span>
-            <span class="sr-only">Vi Vu</span>
-        </a>
-
-        <nav class="hidden items-center justify-center gap-4 justify-self-center lg:flex">
-            <a href="{% url 'home' %}" class="nav-link whitespace-nowrap rounded-full px-3 py-2 text-[13px] font-semibold tracking-[0.08em] xl:px-4 {% if request.path == '/' %}is-active{% endif %}">Trang chủ</a>
-            <a href="{% url 'place_search' %}" class="nav-link whitespace-nowrap rounded-full px-3 py-2 text-[13px] font-semibold tracking-[0.08em] xl:px-4 {% if '/places/' in request.path %}is-active{% endif %}">Khám phá</a>
-            <a href="{% url 'travel-plan' %}" class="nav-link whitespace-nowrap rounded-full px-3 py-2 text-[13px] font-semibold tracking-[0.08em] xl:px-4 {% if '/travel-plan/' in request.path %}is-active{% endif %}">Hành trình</a>
-            <a href="{% url 'ai-chat' %}" class="nav-link whitespace-nowrap rounded-full px-3 py-2 text-[13px] font-semibold tracking-[0.08em] xl:px-4 {% if '/ai-chat/' in request.path %}is-active{% endif %}">Trải nghiệm</a>
-        </nav>
-
-        <div class="hidden w-full items-center justify-end gap-2 justify-self-end lg:flex">
-            {% if user.is_authenticated %}
-                <a
-                    href="{% url 'profile' %}"
-                    aria-label="Thông báo và tài khoản"
-                    class="nav-icon-button inline-flex h-11 w-11 items-center justify-center rounded-full text-current transition-all duration-300"
-                >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5">
-                        <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5"></path>
-                        <path d="M10 17a2 2 0 0 0 4 0"></path>
-                    </svg>
-                </a>
-
-                <div class="relative">
-                    <button
-                        id="user-avatar-btn"
-                        type="button"
-                        class="nav-user-button inline-flex items-center gap-2 rounded-full px-3 py-1.5 pr-3.5 text-left transition-all duration-300"
-                    >
-                        <span class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/10 text-xs font-bold text-current">
-                            {{ user.username|slice:":1"|upper }}
-                        </span>
-                        <span class="max-w-[8rem] truncate text-xs font-semibold tracking-[0.04em] text-current">
-                            {{ user.username }}
-                        </span>
-                    </button>
-                    <div
-                        id="user-dropdown-menu"
-                        class="invisible absolute right-0 top-[calc(100%+0.75rem)] z-50 w-60 translate-y-2 rounded-[1.5rem] border border-white/10 bg-white/80 p-2 opacity-0 shadow-2xl backdrop-blur-xl transition-all duration-200 dark:bg-slate-900/80 dark:border-white/10"
-                    >
-                        <a
-                            href="{% url 'profile' %}"
-                            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-light text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
-                        >
-                            <i class="fa-solid fa-user-circle w-4"></i>
-                            Hồ sơ cá nhân
-                        </a>
-                        <a
-                            href="{% url 'travel-plan' %}"
-                            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-light text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
-                        >
-                            <i class="fa-solid fa-route w-4"></i>
-                            Lịch trình của tôi
-                        </a>
-                        <div class="my-1 border-t border-slate-200/60 dark:border-white/8"></div>
-                        <a
-                            href="{% url 'admin:index' %}"
-                            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-light text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white"
-                        >
-                            <i class="fa-solid fa-gauge-high w-4"></i>
-                            Quản trị
-                        </a>
-                        <button
-                            id="dropdown-logout-link"
-                            type="button"
-                            class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-light text-rose-600 transition-colors hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                        >
-                            <i class="fa-solid fa-arrow-right-from-bracket w-4"></i>
-                            Đăng xuất
-                        </button>
-                    </div>
-                </div>
-            {% else %}
-                <a href="{% url 'login' %}" class="nav-utility-link px-3 py-2 text-[13px] font-semibold tracking-[0.08em]">Đăng nhập</a>
-                <a href="{% url 'signup' %}" class="nav-utility-pill inline-flex items-center justify-center rounded-full px-4 py-2 text-[13px] font-semibold tracking-[0.08em]">Đăng ký</a>
-            {% endif %}
-
-            <button
-                id="theme-toggle-desktop"
-                type="button"
-                aria-label="Chuyển giao diện"
-                class="nav-icon-button inline-flex h-11 w-11 items-center justify-center rounded-full text-current transition-all duration-300"
-            >
-                <span class="theme-toggle-icon inline-flex h-5 w-5 items-center justify-center"></span>
-            </button>
-        </div>
-
-        <div class="flex w-full items-center justify-end gap-2 justify-self-end lg:hidden">
-            <button
-                id="theme-toggle-mobile-top"
-                type="button"
-                aria-label="Chuyển giao diện"
-                class="nav-icon-button inline-flex h-11 w-11 items-center justify-center rounded-full text-current transition-all duration-300"
-            >
-                <span class="theme-toggle-icon inline-flex h-5 w-5 items-center justify-center"></span>
-            </button>
-            <button
-                id="mobile-menu-toggle"
-                type="button"
-                aria-label="Mở menu điều hướng"
-                class="nav-icon-button inline-flex h-11 w-11 items-center justify-center rounded-full text-current transition-all duration-300"
-            >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5">
-                    <path d="M4 7h16"></path>
-                    <path d="M4 12h16"></path>
-                    <path d="M4 17h16"></path>
-                </svg>
-            </button>
-        </div>
-    </div>
-
-    <div id="mobile-menu-overlay" class="pointer-events-none fixed inset-0 z-50 bg-black/45 opacity-0 transition-opacity duration-300 lg:hidden"></div>
-
-    <aside
-        id="mobile-drawer"
-        class="pointer-events-none fixed right-0 top-0 z-[60] flex h-full w-full max-w-sm translate-x-full flex-col border-l border-white/10 bg-slate-950/92 text-slate-100 opacity-0 shadow-2xl backdrop-blur-2xl transition-all duration-300 lg:hidden"
-        aria-hidden="true"
-    >
-        <div class="flex items-center justify-between border-b border-white/10 px-5 py-5">
-            <div class="flex items-center gap-3">
-                <img src="{% static 'img/logo_crop-Photoroom.png' %}" alt="Vi Vu" class="h-8 w-auto">
-                <div>
-                    <p class="text-xs tracking-[0.24em] text-slate-400 uppercase">Vi Vu</p>
-                </div>
-            </div>
-            <button
-                id="mobile-menu-close"
-                type="button"
-                aria-label="Đóng menu điều hướng"
-                class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-slate-300 transition-colors hover:border-emerald-400 hover:text-emerald-300"
-            >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5">
-                    <path d="M6 6l12 12"></path>
-                    <path d="M18 6L6 18"></path>
-                </svg>
-            </button>
-        </div>
-
-        <div class="flex-1 overflow-y-auto px-5 py-6">
-            <nav class="flex flex-col gap-2">
-                <a href="{% url 'home' %}" class="mobile-drawer-link rounded-2xl px-4 py-4 text-base font-semibold tracking-[0.04em] text-white transition-colors hover:bg-white/5 hover:text-emerald-300">Trang chủ</a>
-                <a href="{% url 'place_search' %}" class="mobile-drawer-link rounded-2xl px-4 py-4 text-base font-semibold tracking-[0.04em] text-white transition-colors hover:bg-white/5 hover:text-emerald-300">Khám phá</a>
-                <a href="{% url 'travel-plan' %}" class="mobile-drawer-link rounded-2xl px-4 py-4 text-base font-semibold tracking-[0.04em] text-white transition-colors hover:bg-white/5 hover:text-emerald-300">Hành trình</a>
-                <a href="{% url 'ai-chat' %}" class="mobile-drawer-link rounded-2xl px-4 py-4 text-base font-semibold tracking-[0.04em] text-white transition-colors hover:bg-white/5 hover:text-emerald-300">Trải nghiệm</a>
-            </nav>
-
-            <div class="mt-8 rounded-[1.75rem] border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
-                <p class="text-xs font-semibold tracking-[0.16em] text-emerald-300 uppercase">Cảm hứng Việt Nam</p>
-                <p class="mt-3 text-sm font-extralight leading-relaxed text-slate-300">
-                    Khởi hành từ một ý tưởng nhỏ, lưu lại những điểm dừng chân đẹp và hoàn thiện hành trình theo nhịp riêng của bạn.
-                </p>
-                <button
-                    id="theme-toggle-drawer"
-                    type="button"
-                    class="mt-4 inline-flex items-center gap-2 rounded-full border border-white/10 px-4 py-2 text-sm font-semibold tracking-[0.04em] text-emerald-300 transition-colors hover:bg-white/5"
-                >
-                    <span class="theme-toggle-icon inline-flex h-5 w-5 items-center justify-center"></span>
-                    Đổi giao diện
-                </button>
-            </div>
-        </div>
-
-        <div class="border-t border-white/10 px-5 py-5">
-            {% if user.is_authenticated %}
-                <div class="mb-4 flex items-center gap-3 rounded-2xl bg-white/5 px-4 py-4 backdrop-blur-xl">
-                    <span class="inline-flex h-11 w-11 items-center justify-center rounded-full bg-emerald-400/15 text-sm font-semibold text-emerald-300">
-                        {{ user.username|slice:":1"|upper }}
-                    </span>
-                    <div class="min-w-0">
-                        <p class="truncate text-sm font-semibold text-white">{{ user.username }}</p>
-                        <p class="text-xs text-slate-400">Sẵn sàng cho chuyến đi mới</p>
-                    </div>
-                </div>
-                <div class="flex flex-col gap-3">
-                    <a href="{% url 'admin:index' %}" class="inline-flex items-center justify-center rounded-full border border-white/10 px-4 py-3 text-sm font-semibold text-white transition-colors hover:border-emerald-400 hover:text-emerald-300">Quản trị</a>
-                    <button id="drawer-logout-link" type="button" class="inline-flex items-center justify-center rounded-full bg-rose-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-rose-700">Đăng xuất</button>
-                </div>
-            {% else %}
-                <div class="flex flex-col gap-3">
-                    <a href="{% url 'login' %}" class="inline-flex items-center justify-center rounded-full border border-white/10 px-4 py-3 text-sm font-semibold text-white transition-colors hover:border-emerald-400 hover:text-emerald-300">Đăng nhập</a>
-                    <a href="{% url 'signup' %}" class="inline-flex items-center justify-center rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Đăng ký</a>
-                </div>
-            {% endif %}
-        </div>
-    </aside>
+<header id="navbar" class="vivu-header">
+  <a class="vivu-brand" href="{% url 'home' %}">{% include 'includes/brand_mark.html' %}Vi Vu</a>
+  <nav class="vivu-tabs" aria-label="Điều hướng chính">{% include 'includes/module_links.html' %}</nav>
+  <div class="vivu-account">
+    <button id="theme-toggle-desktop" type="button" aria-label="Chuyển giao diện"><span class="theme-toggle-icon"></span></button>
+    {% if user.is_authenticated %}
+      <button id="user-avatar-btn" class="vivu-avatar" aria-controls="user-dropdown-menu" aria-expanded="false" aria-label="Tài khoản">{{ user.username|slice:":1"|upper }}</button>
+      <div id="user-dropdown-menu" class="vivu-menu invisible opacity-0 translate-y-2">
+        <div class="vivu-menu-head"><span class="vivu-avatar">{{ user.username|slice:":1"|upper }}</span><div><strong>{{ user.get_full_name|default:user.username }}</strong><small>{{ user.email|default:"Tài khoản cá nhân" }}</small></div></div>
+        <a href="{% url 'profile' %}"><i class="fa-regular fa-user"></i>Hồ sơ cá nhân</a>
+        <a href="{% url 'hub' 'favorites' %}"><i class="fa-regular fa-heart"></i>Địa điểm yêu thích</a>
+        <a href="{% url 'hub' 'collections' %}"><i class="fa-regular fa-bookmark"></i>Bộ sưu tập đã lưu</a>
+        <a href="{% url 'hub' 'preferences' %}"><i class="fa-solid fa-sliders"></i>Sở thích du lịch</a>
+        <a href="{% url 'hub' 'notifications' %}"><i class="fa-regular fa-bell"></i>Thông báo</a>
+        <a href="{% url 'profile' %}"><i class="fa-solid fa-gear"></i>Cài đặt tài khoản</a>
+        <a href="{% url 'hub' 'privacy' %}"><i class="fa-solid fa-lock"></i>Quyền riêng tư &amp; bảo mật</a>
+        <a href="{% url 'hub' 'support' %}"><i class="fa-regular fa-circle-question"></i>Trợ giúp &amp; hỗ trợ</a>
+        <button type="button" class="vivu-danger" id="dropdown-logout-link">Đăng xuất</button>
+      </div>
+    {% else %}
+      <a href="{% url 'login' %}">Đăng nhập</a><a href="{% url 'signup' %}">Đăng ký</a>
+    {% endif %}
+  </div>
 </header>

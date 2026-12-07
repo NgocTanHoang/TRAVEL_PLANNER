@@ -87,6 +87,7 @@ jobs:
             apps.api.tests.test_production_hardening \
             apps.api.tests.test_access_and_pagination \
             apps.api.tests.test_open_data \
+            apps.api.tests.test_ui_workspaces \
             tests.test_save_travel_plan_view \
             --verbosity 1
 

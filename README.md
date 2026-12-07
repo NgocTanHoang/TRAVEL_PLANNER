@@ -55,7 +55,7 @@ DEBUG=True
 DATABASE_ENGINE=django.db.backends.sqlite3
 SQLITE_DB_PATH=vivu_backend/vivudb.sqlite3
 CHROMA_HOST=
-CHROMA_PERSIST_DIRECTORY=vector_db_data
+CHROMA_PERSIST_DIRECTORY=vivu_backend/vector_db
 ```
 
 Use an absolute `SQLITE_DB_PATH` if you launch Django from a different working directory. Create the schema, import POIs as shown below, and start the browser UI at `http://127.0.0.1:8000/`.
@@ -93,14 +93,30 @@ The itinerary status choices are draft, published, archived and active. The itin
 
 ## Verification
 
-The SQLite application suite passed **31 tests** in **11.542 seconds** in the development environment, with Redis fallback and mocked external services. It covers itinerary persistence and ownership, the flight budget, route algorithms, location paging, guest chat isolation, SSE delivery, import checkpoint replay and Chroma rebuild. A separate run used the default Chroma model for the 113-record sample. The suite runtime is a test benchmark. No live request latency percentiles, LLM billing totals or accuracy metrics were measured.
+The UI overhaul passed **35 Django tests in 15.510 seconds** on SQLite, including all 31 existing tests and four workspace tests for access, trip duplication and status changes, Explore filters and favorites, and manual trip persistence. Headless Edge returned HTTP 200 for the landing page, login, sign-up, Trip Planner, Explore, and Vivu AI. It observed no browser console errors or failed images on those pages. CARTO returned 45 dark and 15 Voyager tiles in that run. Chat history reopened and the draft command updated the UI with stubbed API responses.
+
+For a local PowerShell preview with the existing database and index:
+
+```powershell
+$env:DATABASE_ENGINE = 'django.db.backends.sqlite3'
+$env:SQLITE_DB_PATH = (Resolve-Path 'vivu_backend/vivudb.sqlite3').Path
+$env:CHROMA_HOST = ''
+$env:CHROMA_PERSIST_DIRECTORY = (Resolve-Path 'vivu_backend/vector_db').Path
+$env:DEBUG = 'True'
+.\.venv\Scripts\python.exe vivu_backend/manage.py check
+.\.venv\Scripts\python.exe vivu_backend/manage.py runserver 127.0.0.1:8000
+```
+
+The four workspace entry points are `/travel-plan/`, `/places/search/`, `/accounts/itineraries/`, and `/ai-chat/`. Trip edits and actions require the owner. A trip owner can enable the read-only URL at `/trips/shared/<id>/`. Chat threads persist in the browser. PDF export opens the browser's print dialog. Photo attribution and tokens are in [DESIGN.md](DESIGN.md).
+
+The suite uses the Redis fallback and mocks external providers. It also covers flight budgets, route algorithms, API pagination, guest chat isolation, SSE delivery, import checkpoint replay, and Chroma rebuild. A separate run used the default Chroma model for the 113-record sample.
 
 ```bash
 python vivu_backend/manage.py check
 python vivu_backend/manage.py check --deploy
 python vivu_backend/manage.py makemigrations --check --dry-run
 cd vivu_backend
-python manage.py test apps.api.tests.test_end_to_end_workflows apps.api.tests.test_database_crud apps.api.tests.test_travel_plan_auth apps.api.tests.test_routing_algorithms apps.api.tests.test_production_hardening apps.api.tests.test_access_and_pagination apps.api.tests.test_open_data tests.test_save_travel_plan_view
+python manage.py test apps.api.tests.test_end_to_end_workflows apps.api.tests.test_database_crud apps.api.tests.test_travel_plan_auth apps.api.tests.test_routing_algorithms apps.api.tests.test_production_hardening apps.api.tests.test_access_and_pagination apps.api.tests.test_open_data apps.api.tests.test_ui_workspaces tests.test_save_travel_plan_view
 ```
 
 See the [Vietnamese technical audit](PROJECT_AUDIT_REPORT.md) for scope, data breakdowns and deployment limits. Source-code licensing has yet to be declared in a repository license file.

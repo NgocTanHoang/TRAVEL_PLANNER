@@ -24,7 +24,7 @@
         border: 1px solid rgba(255, 255, 255, 0.07);
     }
 
-    .atlas-bubble {
+    .vivu-bubble {
         background: rgba(45, 52, 73, 0.56);
         border: 1px solid rgba(255, 255, 255, 0.06);
     }
@@ -127,6 +127,15 @@
                         <i class="fa-solid fa-location-dot text-emerald-300"></i>
                     </button>
                 </div>
+                <section class="vivu-panel vivu-stack">
+                    <label>Cuộc trò chuyện<select id="chat-history"><option value="">Phiên mới</option></select></label>
+                    <div class="vivu-controls"><button type="button" id="chat-rename">Đổi tên</button><button type="button" id="chat-delete">Xóa</button></div>
+                    <label>Ngữ cảnh chuyến đi<select id="chat-trip"><option value="">Chọn chuyến đi</option>{% for trip in saved_trips %}<option value="{{ trip.pk }}">{{ trip.tieuDe }}</option>{% endfor %}</select></label>
+                    <div class="vivu-controls"><a href="{% url 'travel-plan' %}" id="chat-create">Tạo lịch trình</a><a href="{% url 'itineraries' %}" id="chat-edit">Chỉnh sửa chuyến đi</a></div>
+                    {% if user.is_authenticated %}<details><summary>Lệnh chuyến đi</summary><p><code>/draft YYYY-MM-DD YYYY-MM-DD Tên chuyến đi</code></p><p><code>/add Tên địa điểm</code> thêm địa điểm vào chuyến đang chọn.</p></details>{% endif %}
+                    <details><summary>So sánh địa điểm</summary><label>Địa điểm 1<input id="compare-a"></label><label>Địa điểm 2<input id="compare-b"></label><button type="button" id="chat-compare">So sánh</button><div id="chat-comparison" class="vivu-controls" role="status"></div></details>
+                    <button type="button" id="chat-weather">Gợi ý theo thời tiết</button>
+                </section>
                 <p id="chat-context-note" class="mt-4 text-xs leading-6 text-slate-400">Chưa có hành trình đang mở. Bạn có thể chọn nhanh một khu vực hoặc để Vi Vu suy luận từ tin nhắn.</p>
             </div>
         </aside>
@@ -159,7 +168,7 @@
                     <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-white/5 text-emerald-300">
                         <i class="fa-solid fa-robot"></i>
                     </div>
-                    <div class="atlas-bubble max-w-3xl rounded-3xl rounded-tl-none px-5 py-4 text-sm leading-7 text-slate-100">
+                    <div class="vivu-bubble max-w-3xl rounded-3xl rounded-tl-none px-5 py-4 text-sm leading-7 text-slate-100">
                         Xin chào! Tôi là Vi Vu. Tôi có thể giúp bạn tìm địa điểm, khách sạn, món ăn hoặc gợi ý lịch trình dựa trên dữ liệu thật trong hệ thống.
                     </div>
                 </div>
@@ -181,6 +190,7 @@
 
             <div class="border-t border-white/10 bg-white/[0.03] px-6 py-5 sm:px-8">
                 <form id="chat-form" class="space-y-4">
+                    {% csrf_token %}
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-slate-300">
                             Phiên trò chuyện
@@ -230,32 +240,106 @@ const CHAT_STORAGE_KEY = "vivu-chat-session";
         let conversationId = "";
         let selectedDestination = "";
 
+        const historySelect = document.querySelector('#chat-history');
+        const tripSelect = document.querySelector('#chat-trip');
+        const threadKey = CHAT_STORAGE_KEY + ':threads:{{ user.pk|default:"guest" }}';
+        const greeting = messages.innerHTML;
+        let threads = {};
+        let pending = false;
+        try { threads = JSON.parse(localStorage.getItem(threadKey) || '{}') || {}; } catch { threads = {}; }
         function loadSession() {
-            try {
-                const raw = window.localStorage.getItem(CHAT_STORAGE_KEY);
-                if (!raw) {
-                    return;
-                }
-                const parsed = JSON.parse(raw);
-                conversationId = parsed.conversationId || "";
-                selectedDestination = parsed.destination || "";
-            } catch (error) {
-                console.warn("Không thể đọc session chat đã lưu.", error);
-            }
+            refreshThreads();
         }
-
+        function refreshThreads() {
+            historySelect.replaceChildren(new Option('Phiên mới', ''));
+            for (const [id, entry] of Object.entries(threads)) historySelect.add(new Option(entry.name, id));
+            historySelect.value = conversationId;
+        }
         function persistSession() {
-            try {
-                window.localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify({
-                    conversationId,
-                    destination: selectedDestination,
-                }));
-            } catch (error) {
-                console.warn("Không thể lưu session chat.", error);
+            if (conversationId && threads[conversationId]) {
+                threads[conversationId].destination = selectedDestination;
+                threads[conversationId].trip = tripSelect.value;
             }
+            try { localStorage.setItem(threadKey, JSON.stringify(threads)); } catch {}
+            refreshThreads();
         }
-
+        function switchThread(id) {
+            if (pending) return;
+            conversationId = id;
+            const entry = threads[id];
+            selectedDestination = entry?.destination || '';
+            tripSelect.value = entry?.trip || '';
+            refreshTripLinks();
+            messages.innerHTML = greeting;
+            (entry?.messages || []).forEach(msg => appendMessage(msg.role, msg.content, msg.sources, false));
+            refreshThreads();
+            updateContextUI();
+        }
+        function refreshTripLinks() {
+            document.querySelector('#chat-edit').href = tripSelect.value ? '/accounts/itineraries/' + tripSelect.value + '/edit/' : '/accounts/itineraries/';
+            const query = new URLSearchParams();
+            if (selectedDestination) query.set('destination',selectedDestination);
+            document.querySelector('#chat-create').href = '/travel-plan/?' + query;
+        }
+        historySelect.addEventListener('change', () => switchThread(historySelect.value));
+        tripSelect.addEventListener('change', () => { refreshTripLinks(); persistSession(); });
+        document.querySelector('#chat-rename').addEventListener('click', () => {
+            if (pending || !threads[conversationId]) return;
+            const name = prompt('Tên cuộc trò chuyện', threads[conversationId].name)?.trim();
+            if (name) { threads[conversationId].name = name.slice(0,80); persistSession(); }
+        });
+        document.querySelector('#chat-delete').addEventListener('click', () => {
+            if (pending || !threads[conversationId] || !confirm('Xóa cuộc trò chuyện này khỏi thiết bị?')) return;
+            delete threads[conversationId];
+            switchThread('');
+            persistSession();
+        });
+        document.querySelector('#chat-compare').addEventListener('click', async () => {
+            const output = document.querySelector('#chat-comparison');
+            output.replaceChildren();
+            const queries = ['#compare-a','#compare-b'].map(id => document.querySelector(id).value.trim());
+            if (!queries.every(Boolean)) { output.textContent = 'Nhập tên hai địa điểm.'; return; }
+            try {
+                const places = await Promise.all(queries.map(async q => {
+                    const response = await fetch('/places/explore-data/?q=' + encodeURIComponent(q));
+                    if (!response.ok) throw new Error();
+                    return (await response.json()).places[0];
+                }));
+                places.forEach((place, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'vivu-panel';
+                    if (!place) card.textContent = 'Không tìm thấy ' + queries[index];
+                    else {
+                        const link = document.createElement('a');
+                        link.href = '/places/' + place.id + '/';
+                        link.textContent = place.name;
+                        card.append(link, document.createElement('br'), place.address || place.province, document.createElement('br'), 'Đánh giá ' + place.rating + '/5');
+                    }
+                    output.append(card);
+                });
+            } catch { output.textContent = 'Không tải được kết quả so sánh.'; }
+        });
+        document.querySelector('#chat-weather').addEventListener('click', async () => {
+            if (pending) return;
+            if (!selectedDestination) { input.value = 'Hãy gợi ý hoạt động trong nhà nếu trời mưa tại '; input.focus(); return; }
+            let observation = '';
+            try {
+                const found = await fetch('/places/explore-data/?q=' + encodeURIComponent(selectedDestination));
+                const {places} = await found.json();
+                const place = places?.find(row => row.lat != null && row.lng != null);
+                if (place) {
+                    const response = await fetch('/api/v1/weather/?lat=' + place.lat + '&lon=' + place.lng);
+                    if (response.ok) {
+                        const weather = await response.json();
+                        if (weather.weather?.[0]?.description) observation = 'Thời tiết hiện tại: ' + weather.weather[0].description + '. ';
+                    }
+                }
+            } catch {}
+            input.value = observation + 'Gợi ý hoạt động trong nhà tại ' + selectedDestination + ' nếu trời mưa.';
+            input.focus();
+        });
         function updateContextUI() {
+            refreshTripLinks();
             conversationPill.textContent = conversationId ? "Đã kết nối phiên trò chuyện hiện tại." : "Phiên trò chuyện mới sẽ bắt đầu khi bạn gửi tin nhắn đầu tiên.";
         contextNote.textContent = selectedDestination ? `Vi Vu sẽ ưu tiên ngữ cảnh cho ${selectedDestination} khi gợi ý hành trình và điểm đến.` : "Chưa có hành trình đang mở. Bạn có thể chọn nhanh một khu vực hoặc để Vi Vu suy luận từ tin nhắn.";
         }
@@ -295,7 +379,13 @@ const CHAT_STORAGE_KEY = "vivu-chat-session";
             }, 900);
         }
 
-        function appendMessage(role, content, sources = []) {
+        function appendMessage(role, content, sources = [], remember = true) {
+            if (remember && conversationId && threads[conversationId]) {
+                const entries = threads[conversationId].messages;
+                entries.push({role, content, sources});
+                if (entries.length > 60) entries.shift();
+                persistSession();
+            }
             const wrapper = document.createElement("div");
             wrapper.className = role === "user"
                 ? "flex justify-end"
@@ -324,7 +414,7 @@ const CHAT_STORAGE_KEY = "vivu-chat-session";
                     <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-white/5 text-emerald-300">
                         <i class="fa-solid fa-robot"></i>
                     </div>
-                    <div class="atlas-bubble max-w-3xl rounded-3xl rounded-tl-none px-5 py-4 text-sm leading-7 text-slate-100">
+                    <div class="vivu-bubble max-w-3xl rounded-3xl rounded-tl-none px-5 py-4 text-sm leading-7 text-slate-100">
                         <div class="whitespace-pre-wrap">${escapeHtml(content)}</div>
                         ${sourcesHtml}
                     </div>
@@ -336,6 +426,7 @@ const CHAT_STORAGE_KEY = "vivu-chat-session";
         }
 
         async function sendMessage(message) {
+            pending = true;
             setLoadingState(true);
 
             try {
@@ -350,6 +441,7 @@ const CHAT_STORAGE_KEY = "vivu-chat-session";
                         destination: selectedDestination || null,
                         conversation_id: conversationId,
                         use_chatbot: true,
+                        ...(tripSelect.value && {trip_id: Number(tripSelect.value)}),
                     }),
                 });
 
@@ -377,8 +469,42 @@ const CHAT_STORAGE_KEY = "vivu-chat-session";
                     redirectToLogin();
                 }
             } finally {
+                pending = false;
                 setLoadingState(false);
             }
+        }
+
+        async function runTripCommand(message) {
+            const token = form.querySelector('input[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken');
+            const headers = {'X-CSRFToken': token};
+            const draft = /^\/draft\s+(\d{4}-\d{2}-\d{2})\s+(\d{4}-\d{2}-\d{2})\s+(.+)$/.exec(message);
+            if (draft) {
+                const [, start, end, title] = draft;
+                const response = await fetch('/accounts/itineraries/new/', {
+                    method:'POST', headers:{...headers, 'Content-Type':'application/json'},
+                    body:JSON.stringify({title, start, end, destination:selectedDestination, days:[[]]}),
+                });
+                if (!response.ok || response.redirected) throw new Error('Không tạo được bản nháp. Kiểm tra ngày và đăng nhập.');
+                const result = await response.json();
+                const option = new Option(title, result.id, true, true);
+                tripSelect.add(option);
+                refreshTripLinks();
+                return 'Đã tạo bản nháp ' + title + '. Bạn có thể chỉnh sửa bằng liên kết Chỉnh sửa chuyến đi.';
+            }
+            if (!message.startsWith('/add ')) throw new Error('Dùng /draft YYYY-MM-DD YYYY-MM-DD Tên chuyến đi để tạo bản nháp.');
+            if (!tripSelect.value) throw new Error('Chọn chuyến đi trước khi thêm địa điểm.');
+            const name = message.slice(5).trim();
+            if (!name) throw new Error('Nhập tên địa điểm.');
+            const response = await fetch('/places/explore-data/?q=' + encodeURIComponent(name));
+            if (!response.ok) throw new Error('Không tìm được địa điểm.');
+            const {places} = await response.json();
+            const matches = places.filter(place => place.name.toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'));
+            if (matches.length !== 1) throw new Error('Cần một tên địa điểm khớp duy nhất. Bạn có thể chọn địa điểm từ trang Khám phá.');
+            const body = new FormData();
+            body.set('trip', tripSelect.value);
+            const saved = await fetch('/places/' + matches[0].id + '/action/add/', {method:'POST', headers, body});
+            if (!saved.ok || saved.redirected) throw new Error('Không thêm được địa điểm. Kiểm tra phiên đăng nhập.');
+            return 'Đã thêm ' + matches[0].name + ' vào ngày đầu tiên.';
         }
 
         form.addEventListener("submit", async function (event) {
@@ -388,8 +514,23 @@ const CHAT_STORAGE_KEY = "vivu-chat-session";
                 return;
             }
 
+            if (pending) return;
+            if (message === '/edit' && tripSelect.value) { location.href = document.querySelector('#chat-edit').href; return; }
+            if (message.startsWith('/plan ')) { location.href = '/travel-plan/?destination=' + encodeURIComponent(message.slice(6).trim()); return; }
+            if (!conversationId) {
+                conversationId = crypto.randomUUID();
+                threads[conversationId] = {name: message.slice(0, 64), messages: []};
+            }
             appendMessage("user", message);
             input.value = "";
+            if (/^\/(draft|add)(?:\s|$)/.test(message)) {
+                pending = true;
+                setLoadingState(true);
+                try { appendMessage('assistant', await runTripCommand(message)); }
+                catch (error) { appendMessage('assistant', error.message); }
+                finally { pending = false; setLoadingState(false); }
+                return;
+            }
             await sendMessage(message);
         });
 
@@ -416,27 +557,7 @@ const CHAT_STORAGE_KEY = "vivu-chat-session";
             });
         });
 
-        resetButton.addEventListener("click", function () {
-            conversationId = "";
-            selectedDestination = "";
-            try {
-                window.localStorage.removeItem(CHAT_STORAGE_KEY);
-            } catch (error) {
-                console.warn("Không thể xóa session chat.", error);
-            }
-            updateContextUI();
-            destinationButtons.forEach((chip) => chip.classList.remove("border-emerald-400/40", "bg-emerald-400/15"));
-            messages.innerHTML = `
-                <div class="flex gap-4">
-                    <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-white/5 text-emerald-300">
-                        <i class="fa-solid fa-robot"></i>
-                    </div>
-                    <div class="atlas-bubble max-w-3xl rounded-3xl rounded-tl-none px-5 py-4 text-sm leading-7 text-slate-100">
-                        Xin chào! Tôi là Vi Vu. Tôi có thể giúp bạn tìm địa điểm, khách sạn, món ăn hoặc gợi ý lịch trình dựa trên dữ liệu thật trong hệ thống.
-                    </div>
-                </div>
-            `;
-        });
+        resetButton.addEventListener('click', () => switchThread(''));
 
         loadSession();
         updateContextUI();

@@ -3,6 +3,7 @@ URL configuration for Vi Vu project.
 """
 from django.contrib import admin
 from django.urls import path, include
+from apps.users import workspaces
 from django.contrib.auth import views as auth_views
 from django.conf import settings
 from django.conf.urls.static import static
@@ -23,10 +24,13 @@ urlpatterns = [
     path('travel-plan/', TemplateView.as_view(template_name='travel_plan.html'), name='travel-plan'),
     
     # AI Chat Assistant
-    path('ai-chat/', TemplateView.as_view(template_name='ai_chat.html'), name='ai-chat'),
+    path('ai-chat/', workspaces.chat_workspace, name='ai-chat'),
     
     # Place search
-    path('places/search/', PlaceSearchView.as_view(), name='place_search'),
+    path('places/search/', workspaces.explore, name='place_search'),
+    path('places/explore-data/', workspaces.explore_data, name='explore-data'),
+    path('places/<int:pk>/action/<slug:action>/', workspaces.place_action, name='place-action'),
+    path('trips/shared/<int:pk>/', workspaces.trip_detail, {'shared': True}, name='trip-share'),
     path('places/<int:id>/', PlaceDetailView.as_view(), name='place_detail'),
     
     # Logo - Direct serve

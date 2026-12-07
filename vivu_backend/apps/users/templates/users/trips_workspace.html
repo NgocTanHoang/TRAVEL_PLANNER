@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Chuyến đi | Vi Vu{% endblock %}
+{% block content %}<div class="vivu-workspace vivu-stack"><h1>Chuyến đi</h1>
+<div class="vivu-controls"><a class="vivu-action" href="{% url 'travel-plan' %}">Tạo bằng AI</a><a class="vivu-action" href="{% url 'manual-trip' %}">Lập thủ công</a></div>
+<div class="vivu-controls"><button data-trip-tab="draft">Bản nháp</button><button data-trip-tab="upcoming">Sắp tới</button><button data-trip-tab="active">Đang diễn ra</button><button data-trip-tab="completed">Đã hoàn thành</button></div>
+{% for status, trips in groups.items %}<section class="vivu-panel vivu-stack" data-trip-group="{{ status }}" {% if not forloop.first %}hidden{% endif %}>
+{% for trip in trips %}<article class="vivu-panel"><h2><a href="{% url 'trip-detail' trip.pk %}">{{ trip.tieuDe }}</a></h2><p>{{ trip.ngayBatDau|date:"d/m/Y" }} – {{ trip.ngayKetThuc|date:"d/m/Y" }}</p><a href="{% url 'trip-edit' trip.pk %}">Chỉnh sửa</a></article>
+{% empty %}<p>Chưa có chuyến đi ở trạng thái này.</p>{% endfor %}</section>{% endfor %}</div>
+<script>const tabs = [...document.querySelectorAll('[data-trip-tab]')]; function showTrips(key) {tabs.forEach(t => t.setAttribute('aria-pressed', String(t.dataset.tripTab === key))); document.querySelectorAll('[data-trip-group]').forEach(g => g.hidden = g.dataset.tripGroup !== key);} tabs.forEach(t => t.addEventListener('click', () => showTrips(t.dataset.tripTab))); showTrips('draft');</script>{% endblock %}
