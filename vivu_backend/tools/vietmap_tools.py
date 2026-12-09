@@ -88,6 +88,7 @@ class VietMapTools:
         display = result.get('display', '').lower()
         address = result.get('address', '').lower()
         full_text = f"{name} {display} {address}".lower()
+        ref_id = result.get('ref_id', '')
         
         # Kiểm tra khớp chính xác tên - ưu tiên khớp với tên thành phố
         if query_lower == name or query_lower == display:
@@ -120,7 +121,7 @@ class VietMapTools:
                 score += 10.0  # Tăng điểm cho địa điểm nổi tiếng
         
         # Ưu tiên CITY hơn POI (thành phố quan trọng hơn địa điểm cụ thể)
-        ref_id = result.get('ref_id', '')
+
         if 'CITY' in ref_id:
             score += 10.0  # Tăng điểm cho CITY
         elif 'POI' in ref_id:

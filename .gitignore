@@ -53,6 +53,8 @@ pip-delete-this-directory.txt
 
 # Environment variables
 .env
+.env.*
+!.env.example
 .env.local
 .env.*.local
 
@@ -132,4 +134,7 @@ service-account*.json
 **/.cache/
 .cache/
 .streamlit/secrets.toml
+.streamlit/*.toml
 *.sqlite3
+/design_refs/
+vivu_backend/data_staging/
