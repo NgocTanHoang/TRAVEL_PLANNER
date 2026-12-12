@@ -50,10 +50,11 @@ def _get_redis_retry_settings() -> Dict[str, float]:
 def get_redis_client():
     """Get or create Redis client."""
     global _redis_client, _redis_last_failure_at
-    
-    if not REDIS_AVAILABLE:
+
+    raw_redis_url = os.getenv('REDIS_URL', '').strip()
+    if not raw_redis_url or not REDIS_AVAILABLE:
         return None
-    
+
     if _redis_client is None:
         retry_settings = _get_redis_retry_settings()
         if _redis_last_failure_at is not None:
@@ -62,19 +63,11 @@ def get_redis_client():
                 return None
 
         try:
-            redis_host = os.getenv('REDIS_HOST', 'localhost')
-            redis_port = int(os.getenv('REDIS_PORT', 6379))
-            redis_db = int(os.getenv('REDIS_DB', 0))
-            redis_password = os.getenv('REDIS_PASSWORD', None)
-
             last_error = None
             for attempt in range(1, int(retry_settings["max_attempts"]) + 1):
                 try:
-                    candidate = redis.Redis(
-                        host=redis_host,
-                        port=redis_port,
-                        db=redis_db,
-                        password=redis_password,
+                    candidate = redis.from_url(
+                        raw_redis_url,
                         decode_responses=True,
                         socket_connect_timeout=5,
                         socket_timeout=5
@@ -82,7 +75,7 @@ def get_redis_client():
                     candidate.ping()
                     _redis_client = candidate
                     _redis_last_failure_at = None
-                    logger.info(f"Redis connected: {redis_host}:{redis_port} (attempt {attempt})")
+                    logger.info(f"Redis connected via REDIS_URL (attempt {attempt})")
                     break
                 except Exception as exc:
                     last_error = exc

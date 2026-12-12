@@ -1,0 +1,320 @@
+{
+  "trip_overview": {
+    "total_distance_km": 240.44,
+    "total_estimated_cost": 5063310,
+    "fitness_level_required": "Trung bình"
+  },
+  "daily_itinerary": [
+    {
+      "day": 1,
+      "date": "2026-06-15",
+      "theme": "Khám phá Hạ Long: Cà phê ngắm cảnh và không gian giải trí",
+      "route_flow": [
+        "fallback_nhà_hàng_địa_phương_quang_ninh",
+        "9416",
+        "day1_item3",
+        "fallback_nhà_hàng_địa_phương_quang_ninh",
+        "9521",
+        "day1_item6",
+        "fallback_nhà_hàng_địa_phương_quang_ninh"
+      ],
+      "timeline": [
+        {
+          "time_start": "08:30",
+          "time_end": "09:35",
+          "place_id": "fallback_nhà_hàng_địa_phương_quang_ninh",
+          "activity_name": "Nhà hàng địa phương Quang Ninh",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 0,
+            "distance_km": 0.0
+          },
+          "local_hint": "Bắt đầu ngày mới với bữa sáng đặc trưng tại Nhà hàng địa phương Quảng Ninh. Hãy thử các món bún, phở hoặc hải sản tươi ngon của vùng để có năng lượng cho một ngày khám phá.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Quán cà phê hoặc nhà hàng có mái che gần đó",
+            "reason": "Dự phòng nếu thời tiết không thuận lợi (mưa lớn, nắng gắt) hoặc nhà hàng quá đông, bạn có thể tìm một địa điểm ăn sáng khác trong khu vực."
+          }
+        },
+        {
+          "time_start": "09:35",
+          "time_end": "10:05",
+          "place_id": "9416",
+          "activity_name": "Ô Pal Tầng Thượng Coffee & Tea",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 5,
+            "distance_km": 0.0
+          },
+          "local_hint": "Thưởng thức cà phê tại Ô Pal Tầng Thượng Coffee & Tea. Quán nằm ở tầng 5 và tầng thượng, mang đến tầm nhìn bao quát vịnh Hạ Long tuyệt đẹp, lý tưởng để ngắm cảnh và chụp ảnh vào buổi sáng trong lành.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Bảo tàng Quảng Ninh",
+            "reason": "Nếu trời mưa hoặc nắng gắt, bạn có thể ghé thăm Bảo tàng Quảng Ninh gần đó để khám phá lịch sử và văn hóa địa phương trong không gian mát mẻ và có mái che."
+          }
+        },
+        {
+          "time_start": "10:05",
+          "time_end": "12:35",
+          "place_id": "day1_item3",
+          "activity_name": "Hoạt động cá nhân / Tự chọn",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 15,
+            "distance_km": 0.0
+          },
+          "local_hint": "Tận hưởng thời gian tự do để khám phá các cửa hàng lưu niệm, dạo biển hoặc thư giãn theo sở thích cá nhân. Bạn có thể tìm mua các món quà đặc trưng của Hạ Long.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Trung tâm thương mại Vincom Plaza Hạ Long",
+            "reason": "Dự phòng nếu thời tiết xấu, bạn có thể mua sắm, xem phim hoặc vui chơi giải trí trong nhà tại trung tâm thương mại gần đó."
+          }
+        },
+        {
+          "time_start": "12:35",
+          "time_end": "13:37",
+          "place_id": "fallback_nhà_hàng_địa_phương_quang_ninh",
+          "activity_name": "Nhà hàng địa phương Quang Ninh",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 0,
+            "distance_km": 0.0
+          },
+          "local_hint": "Thưởng thức bữa trưa với các món ăn đặc sản Quảng Ninh như chả mực, bún bề bề, hoặc các món hải sản tươi sống vừa được đánh bắt.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Quán ăn hoặc nhà hàng khác trong khu vực",
+            "reason": "Dự phòng nếu nhà hàng chính quá đông hoặc không phù hợp khẩu vị, bạn có thể dễ dàng tìm một lựa chọn khác gần đó."
+          }
+        },
+        {
+          "time_start": "13:37",
+          "time_end": "14:07",
+          "place_id": "9521",
+          "activity_name": "Circle Social Club",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 2,
+            "distance_km": 0.0
+          },
+          "local_hint": "Ghé Circle Social Club vào buổi chiều để thư giãn trong không gian hiện đại, thưởng thức đồ uống và âm nhạc sôi động. Đây là điểm đến lý tưởng để trải nghiệm không khí giải trí về đêm của Hạ Long, nhưng buổi chiều cũng rất phù hợp để chill.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Quán cà phê yên tĩnh hoặc phòng trưng bày nghệ thuật gần đó",
+            "reason": "Neu Circle Social Club bi anh huong boi mua nang hoac dong khach, chuyen sang diem indoor gan Lô LK 2/Số 4 Cặp Bè, Khu Đô Thị Hòn, Hạ Long, Quảng Ninh de van giu duoc chu de tham quan quanh khu vuc."
+          }
+        },
+        {
+          "time_start": "14:07",
+          "time_end": "18:30",
+          "place_id": "day1_item6",
+          "activity_name": "Hoạt động cá nhân / Tự chọn",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 15,
+            "distance_km": 0.0
+          },
+          "local_hint": "Tận dụng buổi chiều để khám phá thêm các điểm tham quan gần đó, mua sắm quà lưu niệm hoặc đơn giản là thư giãn tại khách sạn. Bạn có thể tìm hiểu về các chợ địa phương để mua sắm.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Spa hoặc trung tâm giải trí trong nhà",
+            "reason": "Dự phòng nếu thời tiết không thuận lợi, bạn có thể thư giãn tại spa hoặc tham gia các hoạt động giải trí trong nhà như bowling, game center."
+          }
+        },
+        {
+          "time_start": "18:30",
+          "time_end": "20:00",
+          "place_id": "fallback_nhà_hàng_địa_phương_quang_ninh",
+          "activity_name": "Nhà hàng địa phương Quang Ninh",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 0,
+            "distance_km": 0.0
+          },
+          "local_hint": "Kết thúc ngày đầu tiên với bữa tối ấm cúng tại Nhà hàng địa phương Quảng Ninh. Đừng quên thử các món hải sản nướng hoặc lẩu hải sản tươi ngon đặc trưng của vùng biển.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Quán ăn hoặc nhà hàng khác trong khu vực",
+            "reason": "Dự phòng nếu nhà hàng chính quá đông hoặc không phù hợp khẩu vị, bạn có thể dễ dàng tìm một lựa chọn khác gần đó."
+          }
+        }
+      ]
+    },
+    {
+      "day": 2,
+      "date": "2026-06-16",
+      "theme": "Văn hóa & Ẩm thực Hạ Long: Khám phá và thưởng thức",
+      "route_flow": [
+        "fallback_nhà_hàng_địa_phương_quang_ninh",
+        "9521",
+        "day2_item3",
+        "fallback_nhà_hàng_địa_phương_quang_ninh",
+        "9484",
+        "day2_item6",
+        "fallback_nhà_hàng_địa_phương_quang_ninh"
+      ],
+      "timeline": [
+        {
+          "time_start": "08:30",
+          "time_end": "09:35",
+          "place_id": "fallback_nhà_hàng_địa_phương_quang_ninh",
+          "activity_name": "Nhà hàng địa phương Quang Ninh",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 0,
+            "distance_km": 0.0
+          },
+          "local_hint": "Bắt đầu ngày mới với bữa sáng đặc trưng tại Nhà hàng địa phương Quảng Ninh. Hãy thử các món bún, phở hoặc hải sản tươi ngon của vùng để có năng lượng cho một ngày khám phá.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Quán cà phê hoặc nhà hàng có mái che gần đó",
+            "reason": "Dự phòng nếu thời tiết không thuận lợi (mưa lớn, nắng gắt) hoặc nhà hàng quá đông, bạn có thể tìm một địa điểm ăn sáng khác trong khu vực."
+          }
+        },
+        {
+          "time_start": "09:35",
+          "time_end": "10:05",
+          "place_id": "9521",
+          "activity_name": "Circle Social Club",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 5,
+            "distance_km": 0.0
+          },
+          "local_hint": "Buổi sáng tại Circle Social Club có thể là một trải nghiệm khác biệt, yên tĩnh hơn để thưởng thức đồ uống và không gian kiến trúc độc đáo trước khi nơi này trở nên sôi động vào buổi tối. Đây là cơ hội để bạn cảm nhận sự tĩnh lặng của quán.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Bảo tàng Quảng Ninh",
+            "reason": "Neu Circle Social Club bi anh huong boi mua nang hoac dong khach, chuyen sang diem indoor gan Lô LK 2/Số 4 Cặp Bè, Khu Đô Thị Hòn, Hạ Long, Quảng Ninh de van giu duoc chu de tham quan quanh khu vuc."
+          }
+        },
+        {
+          "time_start": "10:05",
+          "time_end": "12:35",
+          "place_id": "day2_item3",
+          "activity_name": "Hoạt động cá nhân / Tự chọn",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 15,
+            "distance_km": 0.0
+          },
+          "local_hint": "Tận hưởng thời gian tự do để khám phá các cửa hàng lưu niệm, dạo biển hoặc thư giãn theo sở thích cá nhân. Bạn có thể tìm mua các món quà đặc trưng của Hạ Long.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Trung tâm thương mại Vincom Plaza Hạ Long",
+            "reason": "Dự phòng nếu thời tiết xấu, bạn có thể mua sắm, xem phim hoặc vui chơi giải trí trong nhà tại trung tâm thương mại gần đó."
+          }
+        },
+        {
+          "time_start": "12:35",
+          "time_end": "13:37",
+          "place_id": "fallback_nhà_hàng_địa_phương_quang_ninh",
+          "activity_name": "Nhà hàng địa phương Quang Ninh",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 0,
+            "distance_km": 0.0
+          },
+          "local_hint": "Thưởng thức bữa trưa với các món ăn đặc sản Quảng Ninh như chả mực, bún bề bề, hoặc các món hải sản tươi sống vừa được đánh bắt.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Quán ăn hoặc nhà hàng khác trong khu vực",
+            "reason": "Dự phòng nếu nhà hàng chính quá đông hoặc không phù hợp khẩu vị, bạn có thể dễ dàng tìm một lựa chọn khác gần đó."
+          }
+        },
+        {
+          "time_start": "13:37",
+          "time_end": "14:07",
+          "place_id": "9484",
+          "activity_name": "Gabo Coffee ( Gabo Hạ Long )",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 2,
+            "distance_km": 0.0
+          },
+          "local_hint": "Ghé Gabo Coffee (Gabo Hạ Long) vào buổi chiều để thưởng thức đồ uống ngon, đặc biệt là trà sữa lúa mạch trứng được nhiều người yêu thích. Quán có không gian thoải mái, thích hợp để nghỉ ngơi và trò chuyện sau bữa trưa.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Thư viện tỉnh Quảng Ninh",
+            "reason": "Neu Gabo Coffee ( Gabo Hạ Long ) bi anh huong boi mua nang hoac dong khach, chuyen sang diem indoor gan 333 Lê Thánh Tông, P, Hạ Long, Quảng Ninh de van giu duoc chu de tham quan quanh khu vuc."
+          }
+        },
+        {
+          "time_start": "14:07",
+          "time_end": "18:30",
+          "place_id": "day2_item6",
+          "activity_name": "Hoạt động cá nhân / Tự chọn",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 15,
+            "distance_km": 0.0
+          },
+          "local_hint": "Tận dụng buổi chiều để khám phá thêm các điểm tham quan gần đó, mua sắm quà lưu niệm hoặc đơn giản là thư giãn tại khách sạn. Bạn có thể tìm hiểu về các chợ địa phương để mua sắm.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Spa hoặc trung tâm giải trí trong nhà",
+            "reason": "Dự phòng nếu thời tiết không thuận lợi, bạn có thể thư giãn tại spa hoặc tham gia các hoạt động giải trí trong nhà như bowling, game center."
+          }
+        },
+        {
+          "time_start": "18:30",
+          "time_end": "20:00",
+          "place_id": "fallback_nhà_hàng_địa_phương_quang_ninh",
+          "activity_name": "Nhà hàng địa phương Quang Ninh",
+          "cost": 0,
+          "transport_to_next": {
+            "mode": "Taxi",
+            "duration_mins": 0,
+            "distance_km": 0.0
+          },
+          "local_hint": "Kết thúc chuyến đi với bữa tối cuối cùng tại Nhà hàng địa phương Quảng Ninh. Đừng quên mua một ít đặc sản về làm quà cho người thân và bạn bè.",
+          "plan_b_fallback": {
+            "place_id": null,
+            "name": "Quán ăn hoặc nhà hàng khác trong khu vực",
+            "reason": "Dự phòng nếu nhà hàng chính quá đông hoặc không phù hợp khẩu vị, bạn có thể dễ dàng tìm một lựa chọn khác gần đó."
+          }
+        }
+      ]
+    }
+  ],
+  "budget_analytics": {
+    "accommodation_total": 0,
+    "transportation_total": 1202200,
+    "food_total": 3420000,
+    "activities_total": 200000,
+    "emergency_buffer": 241110
+  },
+  "packing_checklist": {
+    "documents": [
+      "CCCD hoặc hộ chiếu còn hiệu lực",
+      "Thông tin đặt phòng và mã đặt dịch vụ",
+      "Thẻ thanh toán và một ít tiền mặt mệnh giá nhỏ",
+      "Giấy phép lái xe (nếu có ý định thuê xe máy)"
+    ],
+    "clothing": [
+      "Quần áo thoáng nhẹ, thấm hút mồ hôi phù hợp với khí hậu biển Hạ Long",
+      "Giày đi bộ êm chân hoặc dép lê thoải mái",
+      "Áo khoác mỏng hoặc khăn choàng để che nắng, giữ ấm khi trời se lạnh hoặc trên xe",
+      "Đồ bơi (nếu có ý định tắm biển/bể bơi)"
+    ],
+    "medical": [
+      "Thuốc đau bụng, hạ sốt, dị ứng cơ bản",
+      "Kem chống nắng, mũ/nón rộng vành, kính râm để bảo vệ da và mắt khỏi nắng gắt",
+      "Xịt chống côn trùng (đặc biệt khi đi vào buổi tối hoặc khu vực cây cối)",
+      "Băng cá nhân và dung dịch sát khuẩn mini cho các vết thương nhỏ"
+    ]
+  }
+}
