@@ -1,0 +1,1091 @@
+{
+  "version": "1.0",
+  "description": "Curated Vietnamese travel retrieval evaluation dataset grounded against vivudb.sqlite3",
+  "total_queries": 80,
+  "queries": [
+    {
+      "id": "Q001",
+      "category": "exact_lookup",
+      "query": "Relax Bar Sapa",
+      "filters": {},
+      "relevant_place_ids": [
+        12150
+      ],
+      "notes": "Exact lookup in Tỉnh Khánh Hòa"
+    },
+    {
+      "id": "Q002",
+      "category": "exact_lookup",
+      "query": "Ắc Quy Thế Nở",
+      "filters": {},
+      "relevant_place_ids": [
+        13970
+      ],
+      "notes": "Exact lookup in Tỉnh Điện Biên"
+    },
+    {
+      "id": "Q003",
+      "category": "exact_lookup",
+      "query": "cửa Hàng Điện Máy Điện Gia Dụng KHÁNH VÂN",
+      "filters": {},
+      "relevant_place_ids": [
+        6286
+      ],
+      "notes": "Exact lookup in Tỉnh Kiên Giang"
+    },
+    {
+      "id": "Q004",
+      "category": "exact_lookup",
+      "query": "Nhà Vườn Nhất Chi Mai Thành Anh",
+      "filters": {},
+      "relevant_place_ids": [
+        12652
+      ],
+      "notes": "Exact lookup in Tỉnh Khánh Hòa"
+    },
+    {
+      "id": "Q005",
+      "category": "exact_lookup",
+      "query": "Công viên số 7 2015",
+      "filters": {},
+      "relevant_place_ids": [
+        6324
+      ],
+      "notes": "Exact lookup in Tỉnh An Giang"
+    },
+    {
+      "id": "Q006",
+      "category": "exact_lookup",
+      "query": "Ba Sơn Homestay",
+      "filters": {},
+      "relevant_place_ids": [
+        7038
+      ],
+      "notes": "Exact lookup in Tỉnh Hậu Giang"
+    },
+    {
+      "id": "Q007",
+      "category": "exact_lookup",
+      "query": "Vòng xuyến S-Premium",
+      "filters": {},
+      "relevant_place_ids": [
+        9232
+      ],
+      "notes": "Exact lookup in Tỉnh Hưng Yên"
+    },
+    {
+      "id": "Q008",
+      "category": "exact_lookup",
+      "query": "Trương Văn Nhiên - Lê Văn Soan",
+      "filters": {},
+      "relevant_place_ids": [
+        12094
+      ],
+      "notes": "Exact lookup in Tỉnh Kiên Giang"
+    },
+    {
+      "id": "Q009",
+      "category": "exact_lookup",
+      "query": "Của hàng Nội Thất Vinh Oanh",
+      "filters": {},
+      "relevant_place_ids": [
+        13398
+      ],
+      "notes": "Exact lookup in Tỉnh Hà Tĩnh"
+    },
+    {
+      "id": "Q010",
+      "category": "exact_lookup",
+      "query": "MẸT Vietnamese restaurant & Vegetarian Food 1",
+      "filters": {},
+      "relevant_place_ids": [
+        8086
+      ],
+      "notes": "Exact lookup in Thành phố Hà Nội"
+    },
+    {
+      "id": "Q011",
+      "category": "exact_lookup",
+      "query": "Chùa Bái Đính",
+      "filters": {},
+      "relevant_place_ids": [
+        15000
+      ],
+      "notes": "Exact lookup in Tỉnh Hà Nam"
+    },
+    {
+      "id": "Q012",
+      "category": "exact_lookup",
+      "query": "Chef Hien Restaurant",
+      "filters": {},
+      "relevant_place_ids": [
+        15007
+      ],
+      "notes": "Exact lookup in Tỉnh Hà Nam"
+    },
+    {
+      "id": "Q013",
+      "category": "exact_lookup",
+      "query": "Chill Beach Bar",
+      "filters": {},
+      "relevant_place_ids": [
+        9341
+      ],
+      "notes": "Exact lookup in Thành phố Hải Phòng"
+    },
+    {
+      "id": "Q014",
+      "category": "exact_lookup",
+      "query": "Dookki Go! Ninh Bình",
+      "filters": {},
+      "relevant_place_ids": [
+        15061
+      ],
+      "notes": "Exact lookup in Tỉnh Hà Nam"
+    },
+    {
+      "id": "Q015",
+      "category": "exact_lookup",
+      "query": "CocoSea Restaurant by Hoang Ngoc Beach Resort",
+      "filters": {},
+      "relevant_place_ids": [
+        13500
+      ],
+      "notes": "Exact lookup in Tỉnh Bắc Giang"
+    },
+    {
+      "id": "Q016",
+      "category": "exact_lookup",
+      "query": "Sky21 Bar & Lounge",
+      "filters": {},
+      "relevant_place_ids": [
+        9497
+      ],
+      "notes": "Exact lookup in Thành phố Hải Phòng"
+    },
+    {
+      "id": "Q017",
+      "category": "exact_lookup",
+      "query": "Quán nướng 1999",
+      "filters": {},
+      "relevant_place_ids": [
+        16620
+      ],
+      "notes": "Exact lookup in Tỉnh Bình Định"
+    },
+    {
+      "id": "Q018",
+      "category": "exact_lookup",
+      "query": "Nhà hàng Kiểu Ý Ricordo",
+      "filters": {},
+      "relevant_place_ids": [
+        15878
+      ],
+      "notes": "Exact lookup in Tỉnh Kiên Giang"
+    },
+    {
+      "id": "Q019",
+      "category": "exact_lookup",
+      "query": "Le Petit Gecko Restaurant- 07 Xuân Viên, Sapa",
+      "filters": {},
+      "relevant_place_ids": [
+        12101
+      ],
+      "notes": "Exact lookup in Tỉnh Khánh Hòa"
+    },
+    {
+      "id": "Q020",
+      "category": "exact_lookup",
+      "query": "Essence Restaurant Original (since 2011)",
+      "filters": {},
+      "relevant_place_ids": [
+        8180
+      ],
+      "notes": "Exact lookup in Tỉnh Điện Biên"
+    },
+    {
+      "id": "Q021",
+      "category": "semantic_intent",
+      "query": "quán cà phê yên tĩnh có không gian đẹp ở Đà Nẵng",
+      "filters": {},
+      "relevant_place_ids": [
+        11178,
+        11183,
+        11259,
+        11297,
+        11327,
+        20041,
+        11394,
+        11400
+      ],
+      "notes": "Semantic intent in Thành phố Đà Nẵng (nha_hang)"
+    },
+    {
+      "id": "Q022",
+      "category": "semantic_intent",
+      "query": "phở bò hoặc phở gà ngon tại Hà Nội",
+      "filters": {},
+      "relevant_place_ids": [
+        9184,
+        9096,
+        18154,
+        9000,
+        8188,
+        8197,
+        8326
+      ],
+      "notes": "Semantic intent in Thành phố Hà Nội (nha_hang)"
+    },
+    {
+      "id": "Q023",
+      "category": "semantic_intent",
+      "query": "bãi biển đẹp để tắm biển ở Hải Phòng",
+      "filters": {},
+      "relevant_place_ids": [
+        10173,
+        10620,
+        10676,
+        10678,
+        10708,
+        10749,
+        10753,
+        10755
+      ],
+      "notes": "Semantic intent in Thành phố Hải Phòng (dia_danh)"
+    },
+    {
+      "id": "Q024",
+      "category": "semantic_intent",
+      "query": "chùa cổ thanh tịnh tham quan tại Hà Nội",
+      "filters": {},
+      "relevant_place_ids": [
+        8407,
+        8172,
+        8224,
+        8250,
+        8522,
+        8668,
+        8817,
+        8175
+      ],
+      "notes": "Semantic intent in Thành phố Hà Nội (dia_danh)"
+    },
+    {
+      "id": "Q025",
+      "category": "semantic_intent",
+      "query": "bảo tàng lịch sử văn hóa tại Hồ Chí Minh",
+      "filters": {},
+      "relevant_place_ids": [
+        17021,
+        57,
+        16941,
+        17027,
+        17078,
+        17251,
+        17507,
+        17135
+      ],
+      "notes": "Semantic intent in Thành phố Hồ Chí Minh (dia_danh)"
+    },
+    {
+      "id": "Q026",
+      "category": "semantic_intent",
+      "query": "khách sạn nghỉ dưỡng gần biển ở Khánh Hòa",
+      "filters": {},
+      "relevant_place_ids": [
+        14195,
+        12175,
+        12373,
+        14743,
+        12134,
+        20703,
+        14353,
+        14276
+      ],
+      "notes": "Semantic intent in Tỉnh Khánh Hòa (khach_san)"
+    },
+    {
+      "id": "Q027",
+      "category": "semantic_intent",
+      "query": "chợ địa phương mua sắm đặc sản ở Cần Thơ",
+      "filters": {},
+      "relevant_place_ids": [
+        7012,
+        7016,
+        7056,
+        6588,
+        6863,
+        6923,
+        6482,
+        6683
+      ],
+      "notes": "Semantic intent in Thành phố Cần Thơ (mua_sam)"
+    },
+    {
+      "id": "Q028",
+      "category": "semantic_intent",
+      "query": "nhà hàng hải sản tươi ngon tại Đà Nẵng",
+      "filters": {},
+      "relevant_place_ids": [
+        7245,
+        11363,
+        11438,
+        11507,
+        20413,
+        7728,
+        11701,
+        7754
+      ],
+      "notes": "Semantic intent in Thành phố Đà Nẵng (nha_hang)"
+    },
+    {
+      "id": "Q029",
+      "category": "semantic_intent",
+      "query": "cảnh đẹp thiên nhiên núi rừng ở Hà Giang",
+      "filters": {},
+      "relevant_place_ids": [
+        12527,
+        12612,
+        12710,
+        12336,
+        12393,
+        12529,
+        12486,
+        12548
+      ],
+      "notes": "Semantic intent in Tỉnh Hà Giang (dia_danh)"
+    },
+    {
+      "id": "Q030",
+      "category": "semantic_intent",
+      "query": "quán cà phê view đẹp để thư giãn ở Hồ Chí Minh",
+      "filters": {},
+      "relevant_place_ids": [
+        17959,
+        16997,
+        17250,
+        17283,
+        17544,
+        17662,
+        16987,
+        17198
+      ],
+      "notes": "Semantic intent in Thành phố Hồ Chí Minh (nha_hang)"
+    },
+    {
+      "id": "Q031",
+      "category": "semantic_intent",
+      "query": "khu vui chơi giải trí cho gia đình ở Đà Nẵng",
+      "filters": {},
+      "relevant_place_ids": [
+        20193,
+        11632,
+        17841,
+        7755,
+        11734,
+        7784,
+        11762,
+        7832
+      ],
+      "notes": "Semantic intent in Thành phố Đà Nẵng (giai_tri)"
+    },
+    {
+      "id": "Q032",
+      "category": "semantic_intent",
+      "query": "địa điểm tham quan nổi tiếng tại Bình Thuận",
+      "filters": {},
+      "relevant_place_ids": [
+        19484,
+        13678,
+        13702,
+        13709,
+        19606,
+        19628,
+        19176,
+        19368
+      ],
+      "notes": "Semantic intent in Tỉnh Bình Thuận (dia_danh)"
+    },
+    {
+      "id": "Q033",
+      "category": "semantic_intent",
+      "query": "quán ăn đặc sản địa phương ở An Giang",
+      "filters": {},
+      "relevant_place_ids": [
+        6145,
+        6218,
+        6235,
+        6247,
+        6253,
+        6255,
+        6264,
+        6265
+      ],
+      "notes": "Semantic intent in Tỉnh An Giang (nha_hang)"
+    },
+    {
+      "id": "Q034",
+      "category": "semantic_intent",
+      "query": "di tích lịch sử nổi bật tại Điện Biên",
+      "filters": {},
+      "relevant_place_ids": [
+        13997,
+        13928,
+        13829,
+        13843,
+        12370,
+        13919,
+        13962,
+        14049
+      ],
+      "notes": "Semantic intent in Tỉnh Điện Biên (dia_danh)"
+    },
+    {
+      "id": "Q035",
+      "category": "semantic_intent",
+      "query": "chùa hoặc đền linh thiêng ở Hà Nam",
+      "filters": {},
+      "relevant_place_ids": [
+        15414,
+        15594,
+        15000,
+        15400,
+        15479,
+        15179,
+        15107,
+        15117
+      ],
+      "notes": "Semantic intent in Tỉnh Hà Nam (dia_danh)"
+    },
+    {
+      "id": "Q036",
+      "category": "semantic_intent",
+      "query": "homestay hoặc khách sạn view đẹp ở Hà Giang",
+      "filters": {},
+      "relevant_place_ids": [
+        12291,
+        12658,
+        12734,
+        12182,
+        12197,
+        12352,
+        12131,
+        12198
+      ],
+      "notes": "Semantic intent in Tỉnh Hà Giang (khach_san)"
+    },
+    {
+      "id": "Q037",
+      "category": "semantic_intent",
+      "query": "nhà hàng ăn trưa ngon ở Đồng Nai",
+      "filters": {},
+      "relevant_place_ids": [
+        195,
+        196,
+        197,
+        198,
+        199,
+        20764
+      ],
+      "notes": "Semantic intent in Tỉnh Đồng Nai (nha_hang)"
+    },
+    {
+      "id": "Q038",
+      "category": "semantic_intent",
+      "query": "bãi biển và khu nghỉ dưỡng tại Bà Rịa Vũng Tàu",
+      "filters": {},
+      "relevant_place_ids": [
+        18653,
+        18713,
+        18739,
+        18793,
+        18455,
+        18570,
+        18592,
+        18750
+      ],
+      "notes": "Semantic intent in Tỉnh Bà Rịa - Vũng Tàu (dia_danh)"
+    },
+    {
+      "id": "Q039",
+      "category": "semantic_intent",
+      "query": "bảo tàng hoặc phòng trưng bày nghệ thuật ở Đà Nẵng",
+      "filters": {},
+      "relevant_place_ids": [
+        11239,
+        7598,
+        11147,
+        11457,
+        17590,
+        20384,
+        7374,
+        7661
+      ],
+      "notes": "Semantic intent in Thành phố Đà Nẵng (dia_danh)"
+    },
+    {
+      "id": "Q040",
+      "category": "semantic_intent",
+      "query": "điểm tham quan thiên nhiên ở Kiên Giang",
+      "filters": {},
+      "relevant_place_ids": [
+        16034,
+        16094,
+        16110,
+        16116,
+        16117,
+        16119,
+        16138,
+        16181
+      ],
+      "notes": "Semantic intent in Tỉnh Kiên Giang (dia_danh)"
+    },
+    {
+      "id": "Q041",
+      "category": "multi_constraint",
+      "query": "cà phê ở Đà Nẵng đánh giá cao",
+      "filters": {
+        "province": "Thành phố Đà Nẵng",
+        "category": "nha_hang",
+        "min_rating": 4.0
+      },
+      "relevant_place_ids": [
+        11183,
+        20131,
+        11650,
+        11756,
+        7210,
+        11267,
+        7252,
+        11310
+      ],
+      "notes": "Multi-constraint in Thành phố Đà Nẵng"
+    },
+    {
+      "id": "Q042",
+      "category": "multi_constraint",
+      "query": "khách sạn ở Hà Nội đánh giá trên 4 sao",
+      "filters": {
+        "province": "Thành phố Hà Nội",
+        "category": "khach_san",
+        "min_rating": 4.0
+      },
+      "relevant_place_ids": [
+        9229,
+        18102,
+        8954,
+        8429,
+        18098
+      ],
+      "notes": "Multi-constraint in Thành phố Hà Nội"
+    },
+    {
+      "id": "Q043",
+      "category": "multi_constraint",
+      "query": "nhà hàng ở Hồ Chí Minh ngân sách dưới 200k",
+      "filters": {
+        "province": "Thành phố Hồ Chí Minh",
+        "category": "nha_hang",
+        "min_rating": 3.5,
+        "max_price_vnd": 200000
+      },
+      "relevant_place_ids": [
+        17829,
+        17959,
+        18003,
+        17403,
+        17662,
+        16902,
+        17043,
+        17187
+      ],
+      "notes": "Multi-constraint in Thành phố Hồ Chí Minh"
+    },
+    {
+      "id": "Q044",
+      "category": "multi_constraint",
+      "query": "bảo tàng tại Hà Nội đánh giá tốt",
+      "filters": {
+        "province": "Thành phố Hà Nội",
+        "category": "dia_danh",
+        "min_rating": 4.0
+      },
+      "relevant_place_ids": [
+        9055,
+        8838,
+        8955,
+        8897,
+        21,
+        9027,
+        8092,
+        39
+      ],
+      "notes": "Multi-constraint in Thành phố Hà Nội"
+    },
+    {
+      "id": "Q045",
+      "category": "multi_constraint",
+      "query": "quán ăn hải sản ở Hải Phòng giá hợp lý",
+      "filters": {
+        "province": "Thành phố Hải Phòng",
+        "category": "nha_hang",
+        "min_rating": 4.0,
+        "max_price_vnd": 300000
+      },
+      "relevant_place_ids": [
+        10418,
+        9350,
+        10176,
+        10514,
+        9358,
+        10056,
+        10588,
+        9975
+      ],
+      "notes": "Multi-constraint in Thành phố Hải Phòng"
+    },
+    {
+      "id": "Q046",
+      "category": "multi_constraint",
+      "query": "chùa ở Đà Nẵng yên tĩnh đánh giá cao",
+      "filters": {
+        "province": "Thành phố Đà Nẵng",
+        "category": "dia_danh",
+        "min_rating": 4.0
+      },
+      "relevant_place_ids": [
+        7190,
+        7230,
+        19968,
+        11404,
+        11458,
+        20222,
+        16992,
+        11171
+      ],
+      "notes": "Multi-constraint in Thành phố Đà Nẵng"
+    },
+    {
+      "id": "Q047",
+      "category": "multi_constraint",
+      "query": "khách sạn gần biển ở Khánh Hòa chất lượng cao",
+      "filters": {
+        "province": "Tỉnh Khánh Hòa",
+        "category": "khach_san",
+        "min_rating": 4.0
+      },
+      "relevant_place_ids": [
+        12175,
+        12134,
+        20703,
+        14276
+      ],
+      "notes": "Multi-constraint in Tỉnh Khánh Hòa"
+    },
+    {
+      "id": "Q048",
+      "category": "multi_constraint",
+      "query": "chợ đặc sản ở Cần Thơ mua sắm",
+      "filters": {
+        "province": "Thành phố Cần Thơ",
+        "category": "mua_sam",
+        "min_rating": 3.5
+      },
+      "relevant_place_ids": [
+        7012,
+        7016,
+        7056,
+        6588,
+        6863,
+        6923,
+        6482,
+        6683
+      ],
+      "notes": "Multi-constraint in Thành phố Cần Thơ"
+    },
+    {
+      "id": "Q049",
+      "category": "multi_constraint",
+      "query": "công viên giải trí ở Hồ Chí Minh",
+      "filters": {
+        "province": "Thành phố Hồ Chí Minh",
+        "category": "giai_tri",
+        "min_rating": 3.5
+      },
+      "relevant_place_ids": [
+        17931,
+        17870,
+        17746,
+        17911,
+        17235,
+        17415,
+        17443,
+        17450
+      ],
+      "notes": "Multi-constraint in Thành phố Hồ Chí Minh"
+    },
+    {
+      "id": "Q050",
+      "category": "multi_constraint",
+      "query": "quán phở ngon ở Hà Nội",
+      "filters": {
+        "province": "Thành phố Hà Nội",
+        "category": "nha_hang",
+        "min_rating": 4.0,
+        "max_price_vnd": 200000
+      },
+      "relevant_place_ids": [
+        9184,
+        9096,
+        18154,
+        9000,
+        8188,
+        8197,
+        8326
+      ],
+      "notes": "Multi-constraint in Thành phố Hà Nội"
+    },
+    {
+      "id": "Q051",
+      "category": "multi_constraint",
+      "query": "địa điểm tham quan gần trung tâm Đà Nẵng trong bán kính 15km",
+      "filters": {
+        "province": "Thành phố Đà Nẵng",
+        "category": "dia_danh",
+        "min_rating": 4.0,
+        "lat": 16.0544,
+        "lng": 108.2022,
+        "radius_km": 15.0
+      },
+      "relevant_place_ids": [
+        20353,
+        20501,
+        19853,
+        20300,
+        20321,
+        20364,
+        19871,
+        19936
+      ],
+      "notes": "Multi-constraint in Thành phố Đà Nẵng"
+    },
+    {
+      "id": "Q052",
+      "category": "multi_constraint",
+      "query": "nhà hàng gần trung tâm Hà Nội trong bán kính 10km",
+      "filters": {
+        "province": "Thành phố Hà Nội",
+        "category": "nha_hang",
+        "min_rating": 4.0,
+        "lat": 21.0285,
+        "lng": 105.8542,
+        "radius_km": 10.0
+      },
+      "relevant_place_ids": [
+        8233,
+        8131,
+        8576,
+        8361,
+        8137,
+        8162,
+        8409,
+        8531
+      ],
+      "notes": "Multi-constraint in Thành phố Hà Nội"
+    },
+    {
+      "id": "Q053",
+      "category": "multi_constraint",
+      "query": "địa điểm gần trung tâm Hồ Chí Minh bán kính 12km",
+      "filters": {
+        "province": "Thành phố Hồ Chí Minh",
+        "category": "dia_danh",
+        "min_rating": 4.0,
+        "lat": 10.7769,
+        "lng": 106.7009,
+        "radius_km": 12.0
+      },
+      "relevant_place_ids": [
+        17021,
+        57,
+        16941,
+        17027,
+        17078,
+        17251,
+        17507,
+        17135
+      ],
+      "notes": "Multi-constraint in Thành phố Hồ Chí Minh"
+    },
+    {
+      "id": "Q054",
+      "category": "multi_constraint",
+      "query": "khách sạn gần trung tâm Hải Phòng bán kính 20km",
+      "filters": {
+        "province": "Thành phố Hải Phòng",
+        "category": "khach_san",
+        "min_rating": 4.0,
+        "lat": 20.8449,
+        "lng": 106.6881,
+        "radius_km": 20.0
+      },
+      "relevant_place_ids": [
+        10084,
+        10397,
+        10554
+      ],
+      "notes": "Multi-constraint in Thành phố Hải Phòng"
+    },
+    {
+      "id": "Q055",
+      "category": "multi_constraint",
+      "query": "quán ăn ở Bình Thuận đánh giá tốt",
+      "filters": {
+        "province": "Tỉnh Bình Thuận",
+        "category": "nha_hang",
+        "min_rating": 4.0
+      },
+      "relevant_place_ids": [
+        19285,
+        19401,
+        13600,
+        19436,
+        19441,
+        13637,
+        19468,
+        13670
+      ],
+      "notes": "Multi-constraint in Tỉnh Bình Thuận"
+    },
+    {
+      "id": "Q056",
+      "category": "unaccented_typo",
+      "query": "vinpaerl resort & spa nha trang bay",
+      "filters": {},
+      "relevant_place_ids": [
+        14195
+      ],
+      "notes": "Unaccented/typo variant of 'Vinpearl Resort & Spa Nha Trang Bay'"
+    },
+    {
+      "id": "Q057",
+      "category": "unaccented_typo",
+      "query": "dinh doc lap",
+      "filters": {},
+      "relevant_place_ids": [
+        16851
+      ],
+      "notes": "Unaccented/typo variant of 'Dinh Độc Lập'"
+    },
+    {
+      "id": "Q058",
+      "category": "unaccented_typo",
+      "query": "bao tang chung tich chien tranh",
+      "filters": {},
+      "relevant_place_ids": [
+        16852
+      ],
+      "notes": "Unaccented/typo variant of 'Bảo tàng Chứng tích Chiến tranh'"
+    },
+    {
+      "id": "Q059",
+      "category": "unaccented_typo",
+      "query": "kinh thnah hue",
+      "filters": {},
+      "relevant_place_ids": [
+        7161
+      ],
+      "notes": "Unaccented/typo variant of 'Kinh thành Huế'"
+    },
+    {
+      "id": "Q060",
+      "category": "unaccented_typo",
+      "query": "ngu hanh son",
+      "filters": {},
+      "relevant_place_ids": [
+        19713
+      ],
+      "notes": "Unaccented/typo variant of 'Ngũ Hành Sơn'"
+    },
+    {
+      "id": "Q061",
+      "category": "unaccented_typo",
+      "query": "aeon mall binh tan",
+      "filters": {},
+      "relevant_place_ids": [
+        16853
+      ],
+      "notes": "Unaccented/typo variant of 'AEON MALL Bình Tân'"
+    },
+    {
+      "id": "Q062",
+      "category": "unaccented_typo",
+      "query": "thao cam vien sai gon",
+      "filters": {},
+      "relevant_place_ids": [
+        16854
+      ],
+      "notes": "Unaccented/typo variant of 'Thảo Cầm Viên Sài Gòn'"
+    },
+    {
+      "id": "Q063",
+      "category": "unaccented_typo",
+      "query": "cho dem hoi an",
+      "filters": {},
+      "relevant_place_ids": [
+        11130
+      ],
+      "notes": "Unaccented/typo variant of 'Chợ đêm Hội An'"
+    },
+    {
+      "id": "Q064",
+      "category": "unaccented_typo",
+      "query": "cong vien nuoc dam sen",
+      "filters": {},
+      "relevant_place_ids": [
+        16855
+      ],
+      "notes": "Unaccented/typo variant of 'Công viên nước Đầm Sen'"
+    },
+    {
+      "id": "Q065",
+      "category": "unaccented_typo",
+      "query": "thap ba pongaar",
+      "filters": {},
+      "relevant_place_ids": [
+        14196
+      ],
+      "notes": "Unaccented/typo variant of 'Tháp Bà Ponagar'"
+    },
+    {
+      "id": "Q066",
+      "category": "unaccented_typo",
+      "query": "nha tho duc ba sai gon",
+      "filters": {},
+      "relevant_place_ids": [
+        16856
+      ],
+      "notes": "Unaccented/typo variant of 'Nhà thờ Đức Bà Sài Gòn'"
+    },
+    {
+      "id": "Q067",
+      "category": "unaccented_typo",
+      "query": "pizza 4p's ben thanh",
+      "filters": {},
+      "relevant_place_ids": [
+        16857
+      ],
+      "notes": "Unaccented/typo variant of 'Pizza 4P's Bến Thành'"
+    },
+    {
+      "id": "Q068",
+      "category": "unaccented_typo",
+      "query": "pizza 4p’s bao khanh",
+      "filters": {},
+      "relevant_place_ids": [
+        8087
+      ],
+      "notes": "Unaccented/typo variant of 'Pizza 4P’s Bảo Khánh'"
+    },
+    {
+      "id": "Q069",
+      "category": "unaccented_typo",
+      "query": "khu du lich thac datanla",
+      "filters": {},
+      "relevant_place_ids": [
+        18959
+      ],
+      "notes": "Unaccented/typo variant of 'Khu du lịch Thác Datanla'"
+    },
+    {
+      "id": "Q070",
+      "category": "unaccented_typo",
+      "query": "pho di bo bui vien",
+      "filters": {},
+      "relevant_place_ids": [
+        16858
+      ],
+      "notes": "Unaccented/typo variant of 'Phố đi bộ Bùi Viện'"
+    },
+    {
+      "id": "Q071",
+      "category": "edge_out_of_scope",
+      "query": "Lâu đài băng tuyết ở Nam Cực",
+      "filters": {},
+      "relevant_place_ids": [],
+      "notes": "Out-of-scope query; expected empty / low-confidence rejection"
+    },
+    {
+      "id": "Q072",
+      "category": "edge_out_of_scope",
+      "query": "Quán phở trên mặt trăng",
+      "filters": {},
+      "relevant_place_ids": [],
+      "notes": "Out-of-scope query; expected empty / low-confidence rejection"
+    },
+    {
+      "id": "Q073",
+      "category": "edge_out_of_scope",
+      "query": "Tháp Eiffel trung tâm Paris Pháp",
+      "filters": {},
+      "relevant_place_ids": [],
+      "notes": "Out-of-scope query; expected empty / low-confidence rejection"
+    },
+    {
+      "id": "Q074",
+      "category": "edge_out_of_scope",
+      "query": "Hồ Loch Ness ở Scotland",
+      "filters": {},
+      "relevant_place_ids": [],
+      "notes": "Out-of-scope query; expected empty / low-confidence rejection"
+    },
+    {
+      "id": "Q075",
+      "category": "edge_out_of_scope",
+      "query": "Bảo tàng khủng long Sao Hỏa",
+      "filters": {},
+      "relevant_place_ids": [],
+      "notes": "Out-of-scope query; expected empty / low-confidence rejection"
+    },
+    {
+      "id": "Q076",
+      "category": "edge_out_of_scope",
+      "query": "Khách sạn dưới đáy đại dương Atlantis",
+      "filters": {},
+      "relevant_place_ids": [],
+      "notes": "Out-of-scope query; expected empty / low-confidence rejection"
+    },
+    {
+      "id": "Q077",
+      "category": "edge_out_of_scope",
+      "query": "Cầu Cổng Vàng San Francisco California",
+      "filters": {},
+      "relevant_place_ids": [],
+      "notes": "Out-of-scope query; expected empty / low-confidence rejection"
+    },
+    {
+      "id": "Q078",
+      "category": "edge_out_of_scope",
+      "query": "Đấu trường La Mã Colosseum Rome",
+      "filters": {},
+      "relevant_place_ids": [],
+      "notes": "Out-of-scope query; expected empty / low-confidence rejection"
+    },
+    {
+      "id": "Q079",
+      "category": "edge_out_of_scope",
+      "query": "Núi Phú Sĩ Nhật Bản trượt tuyết",
+      "filters": {},
+      "relevant_place_ids": [],
+      "notes": "Out-of-scope query; expected empty / low-confidence rejection"
+    },
+    {
+      "id": "Q080",
+      "category": "edge_out_of_scope",
+      "query": "Sòng bạc Las Vegas Nevada",
+      "filters": {},
+      "relevant_place_ids": [],
+      "notes": "Out-of-scope query; expected empty / low-confidence rejection"
+    }
+  ]
+}

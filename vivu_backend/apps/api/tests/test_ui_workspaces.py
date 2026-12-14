@@ -68,6 +68,135 @@ class WorkspaceTests(TestCase):
         self.assertTrue(self.client.post(reverse('place-action', args=[self.place.pk, 'favorite'])).json()['saved'])
         self.assertContains(self.client.get(reverse('hub', args=['favorites'])), 'Sample landmark')
 
+    def test_place_detail_handles_zero_images_and_links_to_explore(self):
+        response = self.client.get(reverse('place_detail', args=[self.place.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f"{reverse('explore')}?place={self.place.pk}")
+
+    def test_explore_data_is_favorited_and_deeplink(self):
+        self.client.force_login(self.owner)
+        browse_before = self.client.get(reverse('explore-data'), {'category': 'dia_danh'}).json()['places']
+        place_before = next(item for item in browse_before if item['id'] == self.place.pk)
+        self.assertFalse(place_before['is_favorited'])
+
+        self.assertTrue(self.client.post(reverse('place-action', args=[self.place.pk, 'favorite'])).json()['saved'])
+
+        browse_after = self.client.get(reverse('explore-data'), {'category': 'dia_danh'}).json()['places']
+        place_after = next(item for item in browse_after if item['id'] == self.place.pk)
+        self.assertTrue(place_after['is_favorited'])
+
+        direct_after = self.client.get(reverse('explore-data'), {'place': self.place.pk}).json()
+        self.assertEqual(direct_after['retrieval_mode'], 'direct_place')
+        self.assertEqual([item['id'] for item in direct_after['places']], [self.place.pk])
+        self.assertTrue(direct_after['places'][0]['is_favorited'])
+        self.assertTrue(direct_after['places'][0]['image_url'].startswith('/static/img/'))
+
+        from apps.places.models import HinhAnhDiaDiem
+        HinhAnhDiaDiem.objects.create(
+            maDiaDiem=self.place,
+            urlHinhAnh='https://upload.wikimedia.org/wikipedia/commons/sample.jpg',
+            laChinh=True,
+        )
+        direct_with_img = self.client.get(reverse('explore-data'), {'place': self.place.pk}).json()
+        self.assertEqual(
+            direct_with_img['places'][0]['image_url'],
+            'https://upload.wikimedia.org/wikipedia/commons/sample.jpg',
+        )
+
+        search_after = self.client.get(reverse('explore-data'), {'q': 'Sample landmark'}).json()['places']
+        self.assertTrue(next(item for item in search_after if item['id'] == self.place.pk)['is_favorited'])
+
+        api_detail = self.client.get(f'/api/v1/places/{self.place.pk}/').json()
+        self.assertTrue(api_detail['is_favorited'])
+
+        hub_resp = self.client.get(reverse('hub', args=['favorites']))
+        self.assertContains(hub_resp, f"{reverse('explore')}?place={self.place.pk}")
+        self.assertContains(hub_resp, 'data-hub-favorite-btn')
+        self.assertContains(hub_resp, 'https://upload.wikimedia.org/wikipedia/commons/sample.jpg')
+
+    def test_enrich_place_images_helpers_and_dry_run(self):
+        from unittest.mock import patch
+        from django.core.management import call_command
+        from apps.places.management.commands.enrich_place_images import _is_good_image_url, _title_match_score
+        from apps.places.models import HinhAnhDiaDiem
+
+        self.assertTrue(_is_good_image_url('https://upload.wikimedia.org/wikipedia/commons/a/ab/Photo.jpg'))
+        self.assertFalse(_is_good_image_url('https://upload.wikimedia.org/wikipedia/commons/Flag_of_Vietnam.svg'))
+        self.assertGreater(_title_match_score('Chùa Cầu', 'Chùa Cầu', 'Quảng Nam'), 0.8)
+        self.assertEqual(_title_match_score('Chùa Cầu', 'Quảng Nam', 'Quảng Nam'), 0.0)
+
+        with patch(
+            'apps.places.management.commands.enrich_place_images.resolve_wikimedia_image_for_poi',
+            return_value=('https://upload.wikimedia.org/wikipedia/commons/mocked.jpg', 'Sample landmark'),
+        ):
+            call_command('enrich_place_images', '--limit', '2', '--sleep', '0')
+        self.assertTrue(HinhAnhDiaDiem.objects.filter(maDiaDiem=self.place, laChinh=True).exists())
+
+    def test_coordinate_verified_province_overrides_stale_hcmc_label(self):
+        from apps.places.models import DiaDiemYeuThich, TinhThanh
+        from services.admin_normalization import extract_provinces_from_address, resolve_display_province
+
+        matches = extract_provinces_from_address('Nguyễn Huệ, Bến Nghé, Quận 1, Thành phố Hồ Chí Minh 700000')
+        self.assertTrue(matches and matches[0][1] == '79')
+        self.assertEqual(
+            resolve_display_province(
+                'Thành phố Đà Nẵng',
+                '9/8 Đường số 10, Bình Khánh, Thủ Đức, Thành phố Hồ Chí Minh 713530',
+                10.795925,
+                106.7322793,
+            ),
+            'Thành phố Hồ Chí Minh',
+        )
+
+        da_nang = TinhThanh.objects.create(tenTinhThanh='Thành phố Đà Nẵng')
+        stale_hcmc = DiaDiem.objects.create(
+            tenDiaDiem='Bamos Coffee Thủ Đức',
+            maTinhThanh=da_nang,
+            trangThai='active',
+            loaiDiaDiem='nha_hang',
+            diaChi='9/8 Đường số 10, Bình Khánh, Thủ Đức, Thành phố Hồ Chí Minh 713530',
+            viDo=10.795925,
+            kinhDo=106.7322793,
+        )
+        DiaDiemYeuThich.objects.create(maNguoiDung=self.owner, maDiaDiem=stale_hcmc)
+
+        self.client.force_login(self.owner)
+        direct = self.client.get(reverse('explore-data'), {'place': stale_hcmc.pk}).json()
+        self.assertEqual(direct['places'][0]['province'], 'Thành phố Hồ Chí Minh')
+        hub_resp = self.client.get(reverse('hub', args=['favorites']))
+        self.assertContains(hub_resp, 'Thành phố Hồ Chí Minh')
+        self.assertContains(hub_resp, 'max-w-[1380px]')
+
+    def test_landing_intent_serializer_and_templates_contract(self):
+        from apps.api.travel_plan_serializers import TravelPlanRequestSerializer
+        from apps.api.travel_plan_views import _build_travel_plan_state
+
+        ser = TravelPlanRequestSerializer(data={
+            'origin': 'Đồng Nai',
+            'destination': 'Vũng Tàu',
+            'start_date': timezone.localdate().isoformat(),
+            'days': 3,
+            'travelers': 3,
+            'travel_style': 'wellness',
+            'budget': 5000000,
+            'interests': ['Nghỉ dưỡng', 'Biển', 'Nhiếp ảnh'],
+            'special_notes': '2 người lớn và 1 trẻ em dưới 6 tuổi, thú cưng: mèo, có xe ô tô',
+            'prompt_context': 'Tạo lịch trình du lịch từ Đồng Nai đi TPHCM khu vực Vũng Tàu',
+            'transport_preference': 'car',
+        })
+        self.assertTrue(ser.is_valid(), ser.errors)
+        state = _build_travel_plan_state(ser.validated_data)
+        self.assertEqual(state['special_notes'], '2 người lớn và 1 trẻ em dưới 6 tuổi, thú cưng: mèo, có xe ô tô')
+        self.assertEqual(state['transport_preference'], 'car')
+        self.assertIn('Vũng Tàu', state['prompt_context'])
+
+        self.assertContains(self.client.get(reverse('home')), 'vivu-intent-parser.js')
+        planner_resp = self.client.get(reverse('planner'))
+        self.assertContains(planner_resp, 'id="landing-intent-banner"')
+        self.assertContains(planner_resp, 'vivu-intent-parser.js')
+        assistant_resp = self.client.get(reverse('assistant'))
+        self.assertContains(assistant_resp, 'auto_send')
+
     def test_manual_itinerary_saves_cost_and_grounded_stop(self):
         self.client.force_login(self.owner)
         today = timezone.localdate().isoformat()

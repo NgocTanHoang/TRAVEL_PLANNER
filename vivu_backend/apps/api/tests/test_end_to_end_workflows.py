@@ -99,7 +99,8 @@ class StubTravelChatbot:
 
     def chat(self, user_message, use_rag=False, destination=None):
         return {
-            "response": f"Da ghi nho hoi thoai cho {destination or 'khach'}: {user_message[:40]}",
+            "reply_text": f"Da ghi nho hoi thoai cho {destination or 'khach'}: {user_message[:40]}",
+            "selected_place_ids": [],
             "destination": destination,
         }
 
@@ -408,7 +409,7 @@ class EndToEndWorkflowTests(TestCase):
             ), patch.object(
                 PlanningAgent,
                 "_post_process_structured_output",
-                side_effect=lambda result, state: result,
+                side_effect=lambda result, state, draft: result,
             ):
                 return await agent._build_structured_output(
                     state=planning_state,

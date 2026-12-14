@@ -1,0 +1,542 @@
+{
+  "generated_at": "2026-12-08T07:52:41.799842+00:00",
+  "dataset": {
+    "path": "D:\\01_Projects_And_Code\\Web_And_App_Projects\\TRAVEL_PLANNER\\vivu_backend\\evaluation\\eval_dataset.json",
+    "total_queries": 80,
+    "in_scope_queries": 70,
+    "edge_queries": 10
+  },
+  "environment_snapshot": {
+    "total_pois": 52866,
+    "active_pois": 52825,
+    "provinces": 34,
+    "chroma_embeddings": 18293,
+    "index_warmup_ms": 28210.63
+  },
+  "experiments": [
+    {
+      "key": "baseline_bm25",
+      "label": "Baseline 1: BM25 Keyword Only",
+      "overall": {
+        "total_queries": 80,
+        "in_scope_queries": 70,
+        "edge_queries": 10,
+        "recall_at_5": 0.4082,
+        "recall_at_10": 0.4798,
+        "precision_at_5": 0.1114,
+        "mrr": 0.4298,
+        "ndcg_at_10": 0.4084,
+        "id_validity_rate_pct": 100.0,
+        "edge_rejection_rate_pct": 20.0,
+        "p50_latency_ms": 125.17,
+        "p95_latency_ms": 270.64,
+        "avg_latency_ms": 130.99
+      },
+      "by_category": {
+        "exact_lookup": {
+          "total_queries": 20,
+          "in_scope_queries": 20,
+          "edge_queries": 0,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "precision_at_5": 0.2,
+          "mrr": 0.9625,
+          "ndcg_at_10": 0.9715,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 111.2,
+          "p95_latency_ms": 254.39,
+          "avg_latency_ms": 133.71
+        },
+        "semantic_intent": {
+          "total_queries": 20,
+          "in_scope_queries": 20,
+          "edge_queries": 0,
+          "recall_at_5": 0.0518,
+          "recall_at_10": 0.0768,
+          "precision_at_5": 0.08,
+          "mrr": 0.1863,
+          "ndcg_at_10": 0.0813,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 190.57,
+          "p95_latency_ms": 348.81,
+          "avg_latency_ms": 202.58
+        },
+        "multi_constraint": {
+          "total_queries": 15,
+          "in_scope_queries": 15,
+          "edge_queries": 0,
+          "recall_at_5": 0.0357,
+          "recall_at_10": 0.0702,
+          "precision_at_5": 0.0533,
+          "mrr": 0.1296,
+          "ndcg_at_10": 0.0676,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 134.01,
+          "p95_latency_ms": 178.88,
+          "avg_latency_ms": 140.38
+        },
+        "unaccented_typo": {
+          "total_queries": 15,
+          "in_scope_queries": 15,
+          "edge_queries": 0,
+          "recall_at_5": 0.4667,
+          "recall_at_10": 0.7333,
+          "precision_at_5": 0.0933,
+          "mrr": 0.3442,
+          "ndcg_at_10": 0.4346,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 59.12,
+          "p95_latency_ms": 101.33,
+          "avg_latency_ms": 58.27
+        },
+        "edge_out_of_scope": {
+          "total_queries": 10,
+          "in_scope_queries": 0,
+          "edge_queries": 10,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "precision_at_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_at_10": 0.0,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 20.0,
+          "p50_latency_ms": 72.43,
+          "p95_latency_ms": 137.8,
+          "avg_latency_ms": 77.37
+        }
+      }
+    },
+    {
+      "key": "baseline_vector",
+      "label": "Baseline 2: Dense Vector Only (ChromaDB)",
+      "overall": {
+        "total_queries": 80,
+        "in_scope_queries": 70,
+        "edge_queries": 10,
+        "recall_at_5": 0.0482,
+        "recall_at_10": 0.0482,
+        "precision_at_5": 0.0171,
+        "mrr": 0.0405,
+        "ndcg_at_10": 0.0412,
+        "id_validity_rate_pct": 100.0,
+        "edge_rejection_rate_pct": 30.0,
+        "p50_latency_ms": 324.62,
+        "p95_latency_ms": 401.98,
+        "avg_latency_ms": 329.22
+      },
+      "by_category": {
+        "exact_lookup": {
+          "total_queries": 20,
+          "in_scope_queries": 20,
+          "edge_queries": 0,
+          "recall_at_5": 0.05,
+          "recall_at_10": 0.05,
+          "precision_at_5": 0.01,
+          "mrr": 0.05,
+          "ndcg_at_10": 0.05,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 344.64,
+          "p95_latency_ms": 395.09,
+          "avg_latency_ms": 338.59
+        },
+        "semantic_intent": {
+          "total_queries": 20,
+          "in_scope_queries": 20,
+          "edge_queries": 0,
+          "recall_at_5": 0.0187,
+          "recall_at_10": 0.0187,
+          "precision_at_5": 0.03,
+          "mrr": 0.025,
+          "ndcg_at_10": 0.0192,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 324.02,
+          "p95_latency_ms": 408.31,
+          "avg_latency_ms": 332.99
+        },
+        "multi_constraint": {
+          "total_queries": 15,
+          "in_scope_queries": 15,
+          "edge_queries": 0,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "precision_at_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_at_10": 0.0,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 293.29,
+          "p95_latency_ms": 356.56,
+          "avg_latency_ms": 306.82
+        },
+        "unaccented_typo": {
+          "total_queries": 15,
+          "in_scope_queries": 15,
+          "edge_queries": 0,
+          "recall_at_5": 0.1333,
+          "recall_at_10": 0.1333,
+          "precision_at_5": 0.0267,
+          "mrr": 0.0889,
+          "ndcg_at_10": 0.1,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 316.86,
+          "p95_latency_ms": 383.07,
+          "avg_latency_ms": 318.45
+        },
+        "edge_out_of_scope": {
+          "total_queries": 10,
+          "in_scope_queries": 0,
+          "edge_queries": 10,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "precision_at_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_at_10": 0.0,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 30.0,
+          "p50_latency_ms": 334.72,
+          "p95_latency_ms": 456.96,
+          "avg_latency_ms": 352.71
+        }
+      }
+    },
+    {
+      "key": "exp1_hybrid_rrf",
+      "label": "Experiment 1: Hybrid Search (BM25 + Dense + RRF)",
+      "overall": {
+        "total_queries": 80,
+        "in_scope_queries": 70,
+        "edge_queries": 10,
+        "recall_at_5": 0.3559,
+        "recall_at_10": 0.4117,
+        "precision_at_5": 0.0886,
+        "mrr": 0.2755,
+        "ndcg_at_10": 0.2869,
+        "id_validity_rate_pct": 100.0,
+        "edge_rejection_rate_pct": 10.0,
+        "p50_latency_ms": 403.35,
+        "p95_latency_ms": 548.62,
+        "avg_latency_ms": 414.83
+      },
+      "by_category": {
+        "exact_lookup": {
+          "total_queries": 20,
+          "in_scope_queries": 20,
+          "edge_queries": 0,
+          "recall_at_5": 0.9,
+          "recall_at_10": 1.0,
+          "precision_at_5": 0.18,
+          "mrr": 0.5355,
+          "ndcg_at_10": 0.649,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 359.39,
+          "p95_latency_ms": 472.52,
+          "avg_latency_ms": 378.46
+        },
+        "semantic_intent": {
+          "total_queries": 20,
+          "in_scope_queries": 20,
+          "edge_queries": 0,
+          "recall_at_5": 0.0384,
+          "recall_at_10": 0.058,
+          "precision_at_5": 0.06,
+          "mrr": 0.1546,
+          "ndcg_at_10": 0.063,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 470.81,
+          "p95_latency_ms": 583.73,
+          "avg_latency_ms": 469.02
+        },
+        "multi_constraint": {
+          "total_queries": 15,
+          "in_scope_queries": 15,
+          "edge_queries": 0,
+          "recall_at_5": 0.0095,
+          "recall_at_10": 0.044,
+          "precision_at_5": 0.0133,
+          "mrr": 0.0407,
+          "ndcg_at_10": 0.0312,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 441.98,
+          "p95_latency_ms": 537.08,
+          "avg_latency_ms": 457.19
+        },
+        "unaccented_typo": {
+          "total_queries": 15,
+          "in_scope_queries": 15,
+          "edge_queries": 0,
+          "recall_at_5": 0.4,
+          "recall_at_10": 0.4667,
+          "precision_at_5": 0.08,
+          "mrr": 0.325,
+          "ndcg_at_10": 0.3585,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 375.47,
+          "p95_latency_ms": 453.76,
+          "avg_latency_ms": 378.79
+        },
+        "edge_out_of_scope": {
+          "total_queries": 10,
+          "in_scope_queries": 0,
+          "edge_queries": 10,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "precision_at_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_at_10": 0.0,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 10.0,
+          "p50_latency_ms": 377.54,
+          "p95_latency_ms": 408.89,
+          "avg_latency_ms": 369.73
+        }
+      }
+    },
+    {
+      "key": "exp2_hybrid_rerank",
+      "label": "Experiment 2: Hybrid + Metadata/Geo Filter + Reranking",
+      "overall": {
+        "total_queries": 80,
+        "in_scope_queries": 70,
+        "edge_queries": 10,
+        "recall_at_5": 0.4921,
+        "recall_at_10": 0.5592,
+        "precision_at_5": 0.1629,
+        "mrr": 0.4452,
+        "ndcg_at_10": 0.4441,
+        "id_validity_rate_pct": 100.0,
+        "edge_rejection_rate_pct": 10.0,
+        "p50_latency_ms": 381.86,
+        "p95_latency_ms": 8712.59,
+        "avg_latency_ms": 1983.67
+      },
+      "by_category": {
+        "exact_lookup": {
+          "total_queries": 20,
+          "in_scope_queries": 20,
+          "edge_queries": 0,
+          "recall_at_5": 0.95,
+          "recall_at_10": 1.0,
+          "precision_at_5": 0.19,
+          "mrr": 0.7363,
+          "ndcg_at_10": 0.8025,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 354.62,
+          "p95_latency_ms": 442.53,
+          "avg_latency_ms": 355.33
+        },
+        "semantic_intent": {
+          "total_queries": 20,
+          "in_scope_queries": 20,
+          "edge_queries": 0,
+          "recall_at_5": 0.0518,
+          "recall_at_10": 0.0643,
+          "precision_at_5": 0.08,
+          "mrr": 0.1243,
+          "ndcg_at_10": 0.0611,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 447.73,
+          "p95_latency_ms": 609.04,
+          "avg_latency_ms": 459.55
+        },
+        "multi_constraint": {
+          "total_queries": 15,
+          "in_scope_queries": 15,
+          "edge_queries": 0,
+          "recall_at_5": 0.2274,
+          "recall_at_10": 0.3238,
+          "precision_at_5": 0.2533,
+          "mrr": 0.3913,
+          "ndcg_at_10": 0.3028,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 8376.78,
+          "p95_latency_ms": 11400.06,
+          "avg_latency_ms": 8941.49
+        },
+        "unaccented_typo": {
+          "total_queries": 15,
+          "in_scope_queries": 15,
+          "edge_queries": 0,
+          "recall_at_5": 0.7333,
+          "recall_at_10": 0.8667,
+          "precision_at_5": 0.1467,
+          "mrr": 0.5389,
+          "ndcg_at_10": 0.6183,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 100.0,
+          "p50_latency_ms": 329.97,
+          "p95_latency_ms": 450.3,
+          "avg_latency_ms": 344.14
+        },
+        "edge_out_of_scope": {
+          "total_queries": 10,
+          "in_scope_queries": 0,
+          "edge_queries": 10,
+          "recall_at_5": 0.0,
+          "recall_at_10": 0.0,
+          "precision_at_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_at_10": 0.0,
+          "id_validity_rate_pct": 100.0,
+          "edge_rejection_rate_pct": 10.0,
+          "p50_latency_ms": 310.1,
+          "p95_latency_ms": 371.52,
+          "avg_latency_ms": 311.13
+        }
+      }
+    }
+  ],
+  "hardest_cases": [
+    {
+      "id": "Q071",
+      "category": "edge_out_of_scope",
+      "query": "Lâu đài băng tuyết ở Nam Cực",
+      "bm25_rr": null,
+      "vector_rr": null,
+      "hybrid_rrf_rr": null,
+      "hybrid_rerank_rr": null,
+      "hybrid_rerank_recall_at_5": null,
+      "top_hits": [
+        "Đài Vọng Cảnh cực Bắc",
+        "Lâu Đài Phố",
+        "Lâu đài Hoàng A Tưởng"
+      ],
+      "analysis": "Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả."
+    },
+    {
+      "id": "Q072",
+      "category": "edge_out_of_scope",
+      "query": "Quán phở trên mặt trăng",
+      "bm25_rr": null,
+      "vector_rr": null,
+      "hybrid_rrf_rr": null,
+      "hybrid_rerank_rr": null,
+      "hybrid_rerank_recall_at_5": null,
+      "top_hits": [
+        "Quán ăn vặt MADAM TRANG",
+        "Quán ăn Hải Trường",
+        "Khách Sạn Trăng Mật"
+      ],
+      "analysis": "Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả."
+    },
+    {
+      "id": "Q073",
+      "category": "edge_out_of_scope",
+      "query": "Tháp Eiffel trung tâm Paris Pháp",
+      "bm25_rr": null,
+      "vector_rr": null,
+      "hybrid_rrf_rr": null,
+      "hybrid_rerank_rr": null,
+      "hybrid_rerank_recall_at_5": null,
+      "top_hits": [
+        "Trung Tâm Nghiên Cứu Văn Hóa Chăm",
+        "Paris Deli Danang Beach Hotel",
+        "Trung Tâm Thương Mại Mỹ Tho"
+      ],
+      "analysis": "Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả."
+    },
+    {
+      "id": "Q075",
+      "category": "edge_out_of_scope",
+      "query": "Bảo tàng khủng long Sao Hỏa",
+      "bm25_rr": null,
+      "vector_rr": null,
+      "hybrid_rrf_rr": null,
+      "hybrid_rerank_rr": null,
+      "hybrid_rerank_recall_at_5": null,
+      "top_hits": [
+        "Bảo tàng Lịch sử Quân sự Việt Nam",
+        "Bảo Tàng FITO",
+        "Bảo tàng Vũ Khí"
+      ],
+      "analysis": "Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả."
+    },
+    {
+      "id": "Q076",
+      "category": "edge_out_of_scope",
+      "query": "Khách sạn dưới đáy đại dương Atlantis",
+      "bm25_rr": null,
+      "vector_rr": null,
+      "hybrid_rrf_rr": null,
+      "hybrid_rerank_rr": null,
+      "hybrid_rerank_recall_at_5": null,
+      "top_hits": [
+        "Khách Sạn Đại Lượng",
+        "Khách sạn Đại Dương",
+        "Khách Sạn GK Central"
+      ],
+      "analysis": "Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả."
+    }
+  ],
+  "route_optimization": {
+    "sample_itineraries": 20,
+    "total_days_evaluated": 59,
+    "unoptimized_avg_daily_distance_km": 243.64,
+    "optimized_avg_daily_distance_km": 36.95,
+    "total_distance_before_km": 14375.04,
+    "total_distance_after_km": 2179.89,
+    "distance_reduction_pct": 84.84,
+    "avg_optimization_ms": 5.56,
+    "p95_optimization_ms": 16.05,
+    "samples": [
+      {
+        "province": "Thành phố Đà Nẵng",
+        "days": 2,
+        "poi_count": 8,
+        "distance_before_km": 846.119,
+        "distance_after_km": 123.895,
+        "distance_saved_pct": 85.36,
+        "optimization_ms": 1.179
+      },
+      {
+        "province": "Thành phố Hồ Chí Minh",
+        "days": 3,
+        "poi_count": 15,
+        "distance_before_km": 1048.162,
+        "distance_after_km": 121.108,
+        "distance_saved_pct": 88.45,
+        "optimization_ms": 10.341
+      },
+      {
+        "province": "Thành phố Hải Phòng",
+        "days": 4,
+        "poi_count": 24,
+        "distance_before_km": 1566.532,
+        "distance_after_km": 265.04,
+        "distance_saved_pct": 83.08,
+        "optimization_ms": 6.027
+      },
+      {
+        "province": "Tỉnh Khánh Hòa",
+        "days": 2,
+        "poi_count": 8,
+        "distance_before_km": 425.528,
+        "distance_after_km": 72.158,
+        "distance_saved_pct": 83.04,
+        "optimization_ms": 0.509
+      },
+      {
+        "province": "Tỉnh An Giang",
+        "days": 3,
+        "poi_count": 15,
+        "distance_before_km": 1211.999,
+        "distance_after_km": 169.265,
+        "distance_saved_pct": 86.03,
+        "optimization_ms": 3.417
+      }
+    ]
+  }
+}
