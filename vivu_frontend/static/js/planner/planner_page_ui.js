@@ -75,6 +75,7 @@
         }
 
         function setWeatherVisual({
+            expanded = false,
             location = "Điểm đến chưa được xác nhận",
             status = "Chờ dữ liệu",
             temp = "--°C",
@@ -90,6 +91,15 @@
             safeText("weather-humidity", humidity);
             safeText("weather-status-badge", status);
 
+            const card = document.getElementById("weather-preview-card");
+            if (card) {
+                card.hidden = !expanded;
+            }
+            const previewBar = document.getElementById("step1-preview-bar");
+            if (previewBar) {
+                previewBar.classList.toggle("is-expanded", Boolean(expanded));
+            }
+
             const shell = document.getElementById("weather-icon-shell");
             if (!shell) return;
 
@@ -103,23 +113,40 @@
         }
 
         function getDestinationGeo() {
-            if (typeof workflowState === "undefined" || !workflowState?.step1Data?.destination) return null;
-            const destination = workflowState.step1Data.destination;
-            const lat = destination.latitude ?? destination.lat ?? destination.viDo;
-            const lon = destination.longitude ?? destination.lon ?? destination.lng ?? destination.kinhDo;
-            if (lat === undefined || lon === undefined || lat === null || lon === null) return null;
-            return {
-                name: destination.name || destination.display_name || document.getElementById("destination-input")?.value || "Điểm đến",
-                lat: Number(lat),
-                lon: Number(lon)
-            };
+            if (typeof workflowState !== "undefined" && workflowState?.step1Data?.destination) {
+                const destination = workflowState.step1Data.destination;
+                const lat = destination.latitude ?? destination.lat ?? destination.viDo;
+                const lon = destination.longitude ?? destination.lon ?? destination.lng ?? destination.kinhDo;
+                if (lat !== undefined && lon !== undefined && lat !== null && lon !== null) {
+                    return {
+                        name: destination.name || destination.display_name || document.getElementById("destination-input")?.value || "Điểm đến",
+                        lat: Number(lat),
+                        lon: Number(lon)
+                    };
+                }
+            }
+            const destInput = document.getElementById("destination-input");
+            const rawLat = destInput?.dataset?.lat;
+            const rawLon = destInput?.dataset?.lon;
+            if (rawLat !== undefined && rawLat !== "" && rawLon !== undefined && rawLon !== "") {
+                const lat = Number(rawLat);
+                const lon = Number(rawLon);
+                if (Number.isFinite(lat) && Number.isFinite(lon)) {
+                    return {
+                        name: destInput.value.trim() || "Điểm đến",
+                        lat,
+                        lon
+                    };
+                }
+            }
+            return null;
         }
 
         async function syncWeatherCard() {
             const destinationGeo = getDestinationGeo();
             if (!destinationGeo || Number.isNaN(destinationGeo.lat) || Number.isNaN(destinationGeo.lon)) {
                 lastWeatherLookupKey = "";
-                setWeatherVisual();
+                setWeatherVisual({ expanded: false });
                 return;
             }
 
@@ -128,9 +155,10 @@
             lastWeatherLookupKey = lookupKey;
 
             setWeatherVisual({
+                expanded: true,
                 location: destinationGeo.name,
                 status: "Đang tải",
-                summary: "Vi Vu đang lấy thời tiết hiện tại từ OpenWeather cho điểm đến này."
+                summary: "Vi Vu đang lấy thời tiết hiện tại cho điểm đến này."
             });
 
             try {
@@ -145,6 +173,7 @@
                     : "Không có mô tả thời tiết.";
 
                 setWeatherVisual({
+                    expanded: true,
                     location: destinationGeo.name,
                     status: "Đã cập nhật",
                     temp: Number.isFinite(main.temp) ? `${Math.round(main.temp)}°C` : "--°C",
@@ -156,6 +185,7 @@
             } catch (error) {
                 console.error("OpenWeather error:", error);
                 setWeatherVisual({
+                    expanded: true,
                     location: destinationGeo.name,
                     status: "Không khả dụng",
                     summary: "Chưa thể tải thời tiết lúc này. Bạn vẫn có thể tiếp tục lập lịch trình."
@@ -282,6 +312,7 @@
             });
 
             installStepObserver();
+            window.addEventListener("vivu:destination-hydrated", scheduleRefresh);
 
             const styleSelect = document.getElementById("travel-style");
             if (styleSelect) {

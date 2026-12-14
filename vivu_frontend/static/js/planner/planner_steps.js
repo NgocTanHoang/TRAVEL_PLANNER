@@ -6,83 +6,364 @@ window.ViVuPlanner = window.ViVuPlanner || {};
 // =============================================================================
 // 1. Autocomplete & Location Suggestions
 // =============================================================================
-function setupAutocomplete(inputId, dropdownId) {
+function getAutocompleteIconSvg(locationType) {
+    if (locationType === 'municipality') {
+        return '<svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg>';
+    }
+    if (locationType === 'province' || locationType === 'historical_province') {
+        return '<svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>';
+    }
+    return '<svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
+}
+
+function getPrecisionHintElement(input) {
+    if (!input) return null;
+    if (input.id === 'origin-input') return document.getElementById('origin-precision-hint');
+    if (input.id === 'destination-input') return document.getElementById('destination-precision-hint');
+    return null;
+}
+
+function updatePrecisionHint(input, meta = null) {
+    const hint = getPrecisionHintElement(input);
+    if (!hint) return;
+    if (!meta || !meta.hasCoords) {
+        hint.hidden = true;
+        hint.innerHTML = '';
+        hint.classList.remove('is-exact', 'is-approx');
+        return;
+    }
+
+    const isOrigin = input.id === 'origin-input';
+    const targetKey = isOrigin ? 'origin' : 'destination';
+    const isExact = Boolean(meta.isExact);
+    hint.classList.remove('is-exact', 'is-approx');
+    hint.classList.add(isExact ? 'is-exact' : 'is-approx');
+
+    const labelText = meta.source === 'manual_pin'
+        ? 'Đã ghim tọa độ thủ công trên bản đồ'
+        : (isExact
+            ? (meta.precisionLabel || 'Tọa độ chính xác')
+            : `${meta.precisionLabel || 'Tọa độ gần đúng'} — kéo ghim để chỉnh`);
+
+    hint.innerHTML = '';
+    const span = document.createElement('span');
+    span.textContent = isExact ? `✓ ${labelText}` : `! ${labelText}`;
+    hint.appendChild(span);
+
+    const adjustBtn = document.createElement('button');
+    adjustBtn.type = 'button';
+    adjustBtn.className = 'location-precision-action';
+    adjustBtn.textContent = 'Chỉnh trên bản đồ';
+    adjustBtn.addEventListener('click', () => openStep1MapForTarget(targetKey));
+    hint.appendChild(adjustBtn);
+    hint.hidden = false;
+}
+
+function clearLocationHydration(input, { keepStep1Data = false } = {}) {
+    if (!input) return;
+    const hadConfirmedCoords = Boolean(input.dataset.lat && input.dataset.lon);
+    delete input.dataset.lat;
+    delete input.dataset.lon;
+    delete input.dataset.adminCode;
+    delete input.dataset.locationType;
+    delete input.dataset.locationId;
+    delete input.dataset.precision;
+    delete input.dataset.precisionLabel;
+    delete input.dataset.isExact;
+    delete input.dataset.confidence;
+    delete input.dataset.source;
+    delete input.dataset.coordsConfirmed;
+    updatePrecisionHint(input, null);
+
+    if (!keepStep1Data && typeof workflowState !== 'undefined' && workflowState?.step1Data) {
+        if (input.id === 'origin-input') workflowState.step1Data.origin = null;
+        if (input.id === 'destination-input') workflowState.step1Data.destination = null;
+    }
+    if (hadConfirmedCoords && input.id === 'destination-input') {
+        window.dispatchEvent(new CustomEvent('vivu:destination-hydrated', { detail: null }));
+    }
+    if (hadConfirmedCoords && typeof syncStep1MapMarkersFromInputs === 'function') {
+        syncStep1MapMarkersFromInputs({ openIfEmpty: false });
+    }
+}
+
+function applyAutocompleteSelection(input, dropdown, item) {
+    if (!input || !item) return;
+    const displayName = item.display_name || item.name || '';
+    input.value = displayName;
+
+    const hasCoords = item.lat !== undefined && item.lat !== null && item.lng !== undefined && item.lng !== null &&
+        Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng));
+
+    if (hasCoords) {
+        input.dataset.lat = String(item.lat);
+        input.dataset.lon = String(item.lng);
+        input.dataset.coordsConfirmed = 'true';
+    } else {
+        delete input.dataset.lat;
+        delete input.dataset.lon;
+        delete input.dataset.coordsConfirmed;
+    }
+    if (item.admin_code) input.dataset.adminCode = String(item.admin_code);
+    if (item.location_type) input.dataset.locationType = String(item.location_type);
+    if (item.id) input.dataset.locationId = String(item.id);
+    if (item.precision) input.dataset.precision = String(item.precision);
+    if (item.precision_label) input.dataset.precisionLabel = String(item.precision_label);
+    input.dataset.isExact = item.is_exact ? 'true' : 'false';
+    if (item.confidence !== undefined && item.confidence !== null) input.dataset.confidence = String(item.confidence);
+    if (item.source) input.dataset.source = String(item.source);
+
+    updatePrecisionHint(input, {
+        hasCoords,
+        isExact: Boolean(item.is_exact),
+        precisionLabel: item.precision_label || '',
+        source: item.source || ''
+    });
+
+    dropdown.classList.remove('show');
+    input.setAttribute('aria-expanded', 'false');
+
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+
+    if (typeof syncStep1MapMarkersFromInputs === 'function' && hasCoords) {
+        syncStep1MapMarkersFromInputs({
+            openIfEmpty: Boolean(item.group_key === 'address' || !item.is_exact),
+            focusTarget: input.id === 'destination-input' ? 'destination' : 'origin'
+        });
+    }
+
+    if (input.id === 'destination-input' && hasCoords) {
+        window.dispatchEvent(new CustomEvent('vivu:destination-hydrated', {
+            detail: { name: displayName, lat: Number(item.lat), lon: Number(item.lng) }
+        }));
+    }
+}
+
+function renderSuggestionItems(input, dropdown, data) {
+    dropdown.innerHTML = '';
+    dropdown.setAttribute('role', 'listbox');
+
+    const rawItems = Array.isArray(data?.items) && data.items.length
+        ? data.items
+        : (Array.isArray(data?.suggestions) ? data.suggestions.map((s, idx) => ({
+            id: `legacy:${idx}`,
+            name: s,
+            display_name: s,
+            subtitle: '',
+            location_type: 'province',
+            group_key: 'admin',
+            group_label: 'Gợi ý địa điểm',
+            lat: null,
+            lng: null
+        })) : []);
+
+    if (!rawItems.length) {
+        dropdown.classList.remove('show');
+        input.setAttribute('aria-expanded', 'false');
+        return;
+    }
+
+    let lastGroupKey = null;
+    rawItems.forEach((item, index) => {
+        const groupKey = item.group_key || 'other';
+        if (item.group_label && groupKey !== lastGroupKey) {
+            const header = document.createElement('div');
+            header.className = 'autocomplete-group-header';
+            header.textContent = item.group_label;
+            header.setAttribute('role', 'presentation');
+            dropdown.appendChild(header);
+            lastGroupKey = groupKey;
+        }
+
+        const option = document.createElement('div');
+        option.className = 'autocomplete-item';
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', 'false');
+        option.dataset.index = String(index);
+
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'autocomplete-item-icon';
+        iconWrap.innerHTML = getAutocompleteIconSvg(item.location_type);
+
+        const textWrap = document.createElement('span');
+        textWrap.className = 'autocomplete-item-text';
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'autocomplete-item-title';
+        titleEl.textContent = item.display_name || item.name || '';
+        textWrap.appendChild(titleEl);
+
+        if (item.subtitle || groupKey === 'address') {
+            const subEl = document.createElement('span');
+            subEl.className = 'autocomplete-item-subtitle';
+            if (groupKey === 'address') {
+                const pill = document.createElement('span');
+                pill.className = `autocomplete-precision-pill ${item.is_exact ? 'is-exact' : 'is-approx'}`;
+                pill.textContent = item.is_exact ? 'Chính xác' : 'Gần đúng';
+                subEl.appendChild(pill);
+            }
+            if (item.subtitle) {
+                const subTxt = document.createElement('span');
+                subTxt.textContent = item.subtitle;
+                subEl.appendChild(subTxt);
+            }
+            textWrap.appendChild(subEl);
+        }
+
+        option.appendChild(iconWrap);
+        option.appendChild(textWrap);
+
+        option.addEventListener('mousedown', function(e) {
+            e.preventDefault();
+            applyAutocompleteSelection(input, dropdown, item);
+        });
+
+        dropdown.appendChild(option);
+    });
+
+    if (data?.attribution) {
+        const attr = document.createElement('div');
+        attr.className = 'autocomplete-attribution';
+        attr.textContent = data.attribution;
+        dropdown.appendChild(attr);
+    }
+
+    dropdown.classList.add('show');
+    input.setAttribute('aria-expanded', 'true');
+}
+
+function setupAutocomplete(inputId, dropdownId, options = {}) {
     const input = document.getElementById(inputId);
     const dropdown = document.getElementById(dropdownId);
 
     if (!input || !dropdown) return;
 
-    let debounceTimer;
+    const context = options.context || (inputId.includes('origin') ? 'departure' : (inputId.includes('destination') ? 'destination' : 'both'));
+    const state = {
+        debounceTimer: null,
+        requestSeq: 0,
+        abortController: null,
+        activeIndex: -1
+    };
 
-    input.addEventListener('input', function() {
-        clearTimeout(debounceTimer);
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('aria-controls', dropdownId);
+
+    function setActiveOption(nextIndex) {
+        const optionNodes = Array.from(dropdown.querySelectorAll('.autocomplete-item'));
+        if (!optionNodes.length) {
+            state.activeIndex = -1;
+            return;
+        }
+        const wrapped = ((nextIndex % optionNodes.length) + optionNodes.length) % optionNodes.length;
+        state.activeIndex = wrapped;
+        optionNodes.forEach((node, idx) => {
+            const isActive = idx === wrapped;
+            node.classList.toggle('is-active', isActive);
+            node.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            if (isActive) node.scrollIntoView({ block: 'nearest' });
+        });
+    }
+
+    input.addEventListener('input', function(e) {
+        if (e && e.isTrusted) {
+            clearLocationHydration(this);
+        }
+        window.clearTimeout(state.debounceTimer);
+        state.activeIndex = -1;
         const query = this.value.trim();
 
         if (query.length < 2) {
+            state.requestSeq += 1;
+            if (state.abortController) {
+                state.abortController.abort();
+                state.abortController = null;
+            }
             dropdown.classList.remove('show');
+            dropdown.innerHTML = '';
+            input.setAttribute('aria-expanded', 'false');
             return;
         }
 
-        debounceTimer = setTimeout(() => {
-            fetchSuggestions(query, dropdown);
-        }, 300);
+        state.debounceTimer = window.setTimeout(() => {
+            fetchSuggestions(query, input, dropdown, context, state);
+        }, 200);
+    });
+
+    input.addEventListener('keydown', function(e) {
+        if (!dropdown.classList.contains('show')) return;
+        const optionNodes = Array.from(dropdown.querySelectorAll('.autocomplete-item'));
+        if (!optionNodes.length) return;
+
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setActiveOption(state.activeIndex + 1);
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setActiveOption(state.activeIndex <= 0 ? optionNodes.length - 1 : state.activeIndex - 1);
+        } else if (e.key === 'Enter' && state.activeIndex >= 0 && optionNodes[state.activeIndex]) {
+            e.preventDefault();
+            optionNodes[state.activeIndex].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        } else if (e.key === 'Escape') {
+            dropdown.classList.remove('show');
+            input.setAttribute('aria-expanded', 'false');
+        }
     });
 
     input.addEventListener('focus', function() {
-        if (dropdown.children.length > 0) {
+        if (dropdown.querySelectorAll('.autocomplete-item').length > 0 && this.value.trim().length >= 2) {
             dropdown.classList.add('show');
+            input.setAttribute('aria-expanded', 'true');
         }
     });
 
-    // Close dropdown when clicking outside
     document.addEventListener('click', function(e) {
         if (!input.contains(e.target) && !dropdown.contains(e.target)) {
             dropdown.classList.remove('show');
+            input.setAttribute('aria-expanded', 'false');
         }
     });
 
-    // Close dropdown when clicking on map or map controls
-    setTimeout(() => {
+    window.setTimeout(() => {
         const miniMap = document.getElementById('origin-mini-map');
         if (miniMap && !miniMap.classList.contains('hidden')) {
             miniMap.addEventListener('mousedown', function(e) {
                 if (e.target.classList.contains('leaflet-container') ||
                     e.target.closest('.leaflet-pane')) {
                     dropdown.classList.remove('show');
+                    input.setAttribute('aria-expanded', 'false');
                 }
             }, { once: false });
         }
     }, 500);
 }
 
-async function fetchSuggestions(query, dropdown) {
+async function fetchSuggestions(query, input, dropdown, context, state) {
+    state.requestSeq += 1;
+    const mySeq = state.requestSeq;
+
+    if (state.abortController) {
+        state.abortController.abort();
+    }
+    const controller = new AbortController();
+    state.abortController = controller;
+
     try {
-        const response = await fetch(`/api/v1/locations/suggestions/?q=${encodeURIComponent(query)}&type=both&limit=10`);
+        const url = `/api/v1/locations/suggestions/?q=${encodeURIComponent(query)}&type=${encodeURIComponent(context)}&limit=10`;
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) return;
         const data = await response.json();
 
-        dropdown.innerHTML = '';
-
-        if (data.suggestions && data.suggestions.length > 0) {
-            data.suggestions.forEach(suggestion => {
-                const item = document.createElement('div');
-                item.className = 'autocomplete-item';
-                item.textContent = suggestion;
-                item.addEventListener('click', function() {
-                    const input = dropdown.previousElementSibling;
-                    if (input && input.tagName === 'INPUT') {
-                        input.value = suggestion;
-                    } else {
-                        const container = dropdown.parentElement;
-                        const innerInput = container ? container.querySelector('input') : null;
-                        if (innerInput) innerInput.value = suggestion;
-                    }
-                    dropdown.classList.remove('show');
-                });
-                dropdown.appendChild(item);
-            });
-            dropdown.classList.add('show');
+        // Stale-response guard: ignore out-of-order responses or mismatched input values
+        if (mySeq !== state.requestSeq || input.value.trim() !== query) {
+            return;
         }
+        renderSuggestionItems(input, dropdown, data);
     } catch (error) {
+        if (error && error.name === 'AbortError') return;
         console.error('Error fetching suggestions:', error);
     }
 }
@@ -179,7 +460,240 @@ function createRouteMarkerIcon(type, label = '') {
     });
 }
 
+let activePinTarget = 'origin';
+let mapPinReverseAbort = null;
+
+function setActivePinTarget(targetKey) {
+    activePinTarget = targetKey === 'destination' ? 'destination' : 'origin';
+    document.querySelectorAll('.step1-pin-mode-btn').forEach((btn) => {
+        const match = btn.dataset.pinTarget === activePinTarget;
+        btn.classList.toggle('is-active', match);
+        btn.setAttribute('aria-pressed', match ? 'true' : 'false');
+    });
+}
+
+function openStep1MapForTarget(targetKey = 'origin') {
+    setActivePinTarget(targetKey);
+    const drawer = document.getElementById('step1-map-drawer');
+    if (drawer) drawer.hidden = false;
+    const targetInput = document.getElementById(targetKey === 'destination' ? 'destination-input' : 'origin-input');
+    const tLat = Number(targetInput?.dataset?.lat);
+    const tLon = Number(targetInput?.dataset?.lon);
+    const center = Number.isFinite(tLat) && Number.isFinite(tLon) ? [tLat, tLon] : VIETNAM_DEFAULT_CENTER;
+    const zoom = Number.isFinite(tLat) && Number.isFinite(tLon) ? 14 : VIETNAM_DEFAULT_ZOOM;
+    const map = ensureOriginMap(center, zoom);
+    syncStep1MapMarkersFromInputs({ openIfEmpty: true, focusTarget: targetKey });
+    if (map && Number.isFinite(tLat) && Number.isFinite(tLon)) {
+        setMapViewportSafely(map, () => map.setView([tLat, tLon], 14, { animate: false }));
+    }
+}
+
+async function handleManualPinMove(targetKey, lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    if (lat < 6.5 || lat > 24.0 || lon < 101.8 || lon > 118.0) return;
+
+    const isDest = targetKey === 'destination';
+    const input = document.getElementById(isDest ? 'destination-input' : 'origin-input');
+    const feedback = document.getElementById('map-pin-feedback');
+    if (!input) return;
+
+    input.dataset.lat = lat.toFixed(6);
+    input.dataset.lon = lon.toFixed(6);
+    input.dataset.source = 'manual_pin';
+    input.dataset.precision = 'manual_pin';
+    input.dataset.precisionLabel = 'Đã ghim tọa độ thủ công';
+    input.dataset.isExact = 'true';
+    input.dataset.confidence = '1.0';
+    input.dataset.coordsConfirmed = 'true';
+
+    updatePrecisionHint(input, {
+        hasCoords: true,
+        isExact: true,
+        source: 'manual_pin'
+    });
+
+    if (feedback) {
+        feedback.hidden = false;
+        feedback.textContent = `Đang tra địa chỉ cho ghim (${lat.toFixed(4)}, ${lon.toFixed(4)})...`;
+    }
+
+    if (mapPinReverseAbort) mapPinReverseAbort.abort();
+    mapPinReverseAbort = new AbortController();
+
+    try {
+        const resp = await fetch(`/api/v1/locations/reverse-geocode/?lat=${lat}&lon=${lon}`, {
+            signal: mapPinReverseAbort.signal
+        });
+        const data = resp.ok ? await resp.json() : {};
+        const resolvedAddr = data.address || data.location || `Vị trí (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+
+        if (!input.value.trim()) {
+            input.value = resolvedAddr;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+
+        if (isDest) {
+            window.dispatchEvent(new CustomEvent('vivu:destination-hydrated', {
+                detail: { name: input.value.trim() || resolvedAddr, lat, lon }
+            }));
+        }
+
+        if (feedback) {
+            feedback.innerHTML = '';
+            const txt = document.createElement('span');
+            txt.textContent = `${isDest ? 'Điểm đến' : 'Điểm đi'}: ${resolvedAddr} (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+            feedback.appendChild(txt);
+
+            const applyBtn = document.createElement('button');
+            applyBtn.type = 'button';
+            applyBtn.className = 'location-precision-action';
+            applyBtn.textContent = 'Áp dụng địa chỉ này';
+            applyBtn.addEventListener('click', () => {
+                input.value = resolvedAddr;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            feedback.appendChild(applyBtn);
+        }
+    } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        if (feedback) {
+            feedback.textContent = `Đã ghim tọa độ (${lat.toFixed(4)}, ${lon.toFixed(4)}).`;
+        }
+    }
+
+    syncStep1MapMarkersFromInputs({ openIfEmpty: true, focusTarget: targetKey, preserveViewport: true });
+}
+
+function syncStep1MapMarkersFromInputs({ openIfEmpty = false, focusTarget = null, preserveViewport = false } = {}) {
+    const originInput = document.getElementById('origin-input');
+    const destinationInput = document.getElementById('destination-input');
+    const oLat = Number(originInput?.dataset?.lat);
+    const oLon = Number(originInput?.dataset?.lon);
+    const dLat = Number(destinationInput?.dataset?.lat);
+    const dLon = Number(destinationInput?.dataset?.lon);
+    const hasOrigin = Boolean(originInput?.dataset?.lat && originInput?.dataset?.lon && Number.isFinite(oLat) && Number.isFinite(oLon));
+    const hasDest = Boolean(destinationInput?.dataset?.lat && destinationInput?.dataset?.lon && Number.isFinite(dLat) && Number.isFinite(dLon));
+
+    if (!hasOrigin && !hasDest && !openIfEmpty) {
+        if (originMap) {
+            if (originMarker) {
+                originMap.removeLayer(originMarker);
+                originMarker = null;
+            }
+            resetRoutePreviewLayers();
+        }
+        return;
+    }
+
+    const drawer = document.getElementById('step1-map-drawer');
+    if (drawer && openIfEmpty) drawer.hidden = false;
+    if (drawer && drawer.hidden) return;
+
+    const initCenter = hasOrigin ? [oLat, oLon] : (hasDest ? [dLat, dLon] : VIETNAM_DEFAULT_CENTER);
+    const map = ensureOriginMap(initCenter, (hasOrigin || hasDest) ? 13 : VIETNAM_DEFAULT_ZOOM);
+    if (!map) return;
+
+    if (hasOrigin) {
+        const oLabel = originInput.value.trim() || 'Điểm xuất phát';
+        if (!originMarker) {
+            originMarker = L.marker([oLat, oLon], {
+                draggable: true,
+                icon: createRouteMarkerIcon('origin', oLabel)
+            }).addTo(map);
+            originMarker.on('dragend', () => {
+                const pos = originMarker.getLatLng();
+                handleManualPinMove('origin', pos.lat, pos.lng);
+            });
+        } else {
+            originMarker.setLatLng([oLat, oLon]);
+            originMarker.setIcon(createRouteMarkerIcon('origin', oLabel));
+        }
+        originMarker.bindPopup(oLabel);
+    } else if (originMarker) {
+        map.removeLayer(originMarker);
+        originMarker = null;
+    }
+
+    resetRoutePreviewLayers();
+
+    if (hasDest) {
+        const dLabel = destinationInput.value.trim() || 'Điểm đến';
+        destinationMarker = L.marker([dLat, dLon], {
+            draggable: true,
+            icon: createRouteMarkerIcon('destination', dLabel)
+        }).addTo(map);
+        destinationMarker.bindPopup(dLabel);
+        destinationMarker.on('dragend', () => {
+            const pos = destinationMarker.getLatLng();
+            handleManualPinMove('destination', pos.lat, pos.lng);
+        });
+    }
+
+    if (hasOrigin && hasDest) {
+        routePreviewLine = L.polyline([[oLat, oLon], [dLat, dLon]], {
+            color: '#34d399',
+            weight: 4,
+            opacity: 0.8,
+            lineCap: 'round',
+            dashArray: '10, 10',
+            className: 'animated-route-line'
+        }).addTo(map);
+    }
+
+    if (!preserveViewport) {
+        if (hasOrigin && hasDest) {
+            const routeBounds = L.latLngBounds([[oLat, oLon], [dLat, dLon]]);
+            setMapViewportSafely(map, () => {
+                map.fitBounds(routeBounds.pad(0.2), { padding: [28, 28], maxZoom: 13, animate: false });
+            });
+        } else if (focusTarget === 'destination' && hasDest) {
+            setMapViewportSafely(map, () => map.setView([dLat, dLon], 14, { animate: false }));
+        } else if (hasOrigin) {
+            setMapViewportSafely(map, () => map.setView([oLat, oLon], 14, { animate: false }));
+        } else if (hasDest) {
+            setMapViewportSafely(map, () => map.setView([dLat, dLon], 14, { animate: false }));
+        }
+    }
+}
+
+function setupStep1InteractiveMap() {
+    const toggleBtn = document.getElementById('toggle-step1-map-btn');
+    const closeBtn = document.getElementById('close-step1-map-btn');
+    const drawer = document.getElementById('step1-map-drawer');
+
+    if (toggleBtn && drawer && !toggleBtn.dataset.bound) {
+        toggleBtn.dataset.bound = '1';
+        toggleBtn.addEventListener('click', () => {
+            if (drawer.hidden) {
+                openStep1MapForTarget(activePinTarget);
+            } else {
+                drawer.hidden = true;
+            }
+        });
+    }
+
+    if (closeBtn && drawer && !closeBtn.dataset.bound) {
+        closeBtn.dataset.bound = '1';
+        closeBtn.addEventListener('click', () => {
+            drawer.hidden = true;
+        });
+    }
+
+    document.querySelectorAll('.step1-pin-mode-btn').forEach((btn) => {
+        if (btn.dataset.bound) return;
+        btn.dataset.bound = '1';
+        btn.addEventListener('click', () => {
+            setActivePinTarget(btn.dataset.pinTarget || 'origin');
+        });
+    });
+}
+
 function ensureOriginMap(center = VIETNAM_DEFAULT_CENTER, zoom = VIETNAM_DEFAULT_ZOOM) {
+    const drawer = document.getElementById('step1-map-drawer');
+    if (drawer) drawer.hidden = false;
+
     const miniMap = document.getElementById('origin-mini-map');
     if (!miniMap || typeof L === 'undefined') return null;
 
@@ -205,6 +719,11 @@ function ensureOriginMap(center = VIETNAM_DEFAULT_CENTER, zoom = VIETNAM_DEFAULT
         window.vivuTiles(originMap, { minZoom: VIETNAM_MIN_ZOOM, maxZoom: 16, noWrap: true });
 
         addSovereigntyMarkers(originMap);
+
+        originMap.on('click', (e) => {
+            if (!e || !e.latlng) return;
+            handleManualPinMove(activePinTarget, e.latlng.lat, e.latlng.lng);
+        });
     }
 
     setTimeout(() => {
@@ -256,8 +775,13 @@ function updateOriginMap(lat, lon, options = {}) {
 
     if (!originMarker) {
         originMarker = L.marker([lat, lon], {
+            draggable: true,
             icon: createRouteMarkerIcon('origin', originLabel)
         }).addTo(map);
+        originMarker.on('dragend', () => {
+            const pos = originMarker.getLatLng();
+            handleManualPinMove('origin', pos.lat, pos.lng);
+        });
     } else {
         originMarker.setLatLng([lat, lon]);
         originMarker.setIcon(createRouteMarkerIcon('origin', originLabel));
@@ -283,9 +807,14 @@ function updateOriginMap(lat, lon, options = {}) {
 
     if (destination && Number.isFinite(destination.lat) && Number.isFinite(destination.lon)) {
         destinationMarker = L.marker([destination.lat, destination.lon], {
+            draggable: true,
             icon: createRouteMarkerIcon('destination', destination.label || 'Điểm đến')
         }).addTo(map);
         destinationMarker.bindPopup(destination.label || 'Điểm đến');
+        destinationMarker.on('dragend', () => {
+            const pos = destinationMarker.getLatLng();
+            handleManualPinMove('destination', pos.lat, pos.lng);
+        });
 
         routePreviewLine = L.polyline([
             [lat, lon],
@@ -503,13 +1032,37 @@ async function handleStep1Submit(e) {
     }
 
     try {
+        const payload = { origin, destination };
+        const oLat = Number(originInput?.dataset?.lat);
+        const oLon = Number(originInput?.dataset?.lon);
+        if (originInput?.dataset?.lat && originInput?.dataset?.lon && Number.isFinite(oLat) && Number.isFinite(oLon)) {
+            payload.origin_coords = { lat: oLat, lng: oLon };
+            payload.origin_meta = {
+                precision: originInput.dataset.precision || '',
+                is_exact: originInput.dataset.isExact === 'true',
+                confidence: Number(originInput.dataset.confidence || 0.9),
+                source: originInput.dataset.source || ''
+            };
+        }
+        const dLat = Number(destinationInput?.dataset?.lat);
+        const dLon = Number(destinationInput?.dataset?.lon);
+        if (destinationInput?.dataset?.lat && destinationInput?.dataset?.lon && Number.isFinite(dLat) && Number.isFinite(dLon)) {
+            payload.destination_coords = { lat: dLat, lng: dLon };
+            payload.destination_meta = {
+                precision: destinationInput.dataset.precision || '',
+                is_exact: destinationInput.dataset.isExact === 'true',
+                confidence: Number(destinationInput.dataset.confidence || 0.9),
+                source: destinationInput.dataset.source || ''
+            };
+        }
+
         const response = await fetch('/api/v1/travel-plans/step1/', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': getCookie('csrftoken')
             },
-            body: JSON.stringify({ origin, destination })
+            body: JSON.stringify(payload)
         });
 
         await guardProtectedResponse(response);

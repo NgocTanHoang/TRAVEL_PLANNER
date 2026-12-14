@@ -5,8 +5,11 @@
 window.ViVuPlanner = window.ViVuPlanner || {};
 
 function initializeWorkflow() {
-    setupAutocomplete('origin-input', 'origin-autocomplete');
-    setupAutocomplete('destination-input', 'destination-autocomplete');
+    setupAutocomplete('origin-input', 'origin-autocomplete', { context: 'departure' });
+    setupAutocomplete('destination-input', 'destination-autocomplete', { context: 'destination' });
+    if (typeof setupStep1InteractiveMap === 'function') {
+        setupStep1InteractiveMap();
+    }
     hydrateLandingIntent();
 
     const locationBtn = document.getElementById('use-current-location-btn');

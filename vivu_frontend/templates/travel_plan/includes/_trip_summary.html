@@ -1,31 +1,31 @@
-<div class="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+<div class="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
     <div class="flex items-center justify-between gap-2">
-        <h2 class="text-[16px] font-bold text-[var(--text-primary)]">Tóm tắt chuyến đi</h2>
+        <h2 class="text-[15px] font-bold text-[var(--text-primary)]">Tóm tắt chuyến đi</h2>
         <span class="rounded-[4px] bg-[var(--brand-teal-soft)] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--brand-teal)]">
             Trực tiếp
         </span>
     </div>
 
     <dl class="divide-y divide-[var(--border-subtle)] text-[13px]">
-        <div class="flex items-start justify-between gap-3 py-2.5 first:pt-0">
+        <div class="flex items-start justify-between gap-3 py-2 first:pt-0">
             <dt class="shrink-0 text-[var(--text-muted)]">Tuyến hành trình</dt>
             <dd id="summary-route" class="text-right font-medium text-[var(--text-primary)]">Chưa xác định điểm đi và điểm đến</dd>
         </div>
-        <div class="flex items-start justify-between gap-3 py-2.5">
+        <div class="flex items-start justify-between gap-3 py-2">
             <dt class="shrink-0 text-[var(--text-muted)]">Thời gian</dt>
             <dd id="summary-schedule" class="text-right font-mono tabular-nums font-medium text-[var(--text-primary)]">Chưa chọn ngày đi</dd>
         </div>
-        <div class="flex items-start justify-between gap-3 py-2.5">
+        <div class="flex items-start justify-between gap-3 py-2">
             <dt class="shrink-0 text-[var(--text-muted)]">Số lượng</dt>
             <dd id="summary-travelers" class="text-right font-mono tabular-nums font-medium text-[var(--text-primary)]">2 người • 3 ngày</dd>
         </div>
-        <div class="flex items-start justify-between gap-3 py-2.5 last:pb-0">
+        <div class="flex items-start justify-between gap-3 py-2 last:pb-0">
             <dt class="shrink-0 text-[var(--text-muted)]">Phong cách</dt>
             <dd id="summary-style" class="text-right font-medium text-[var(--text-primary)]">Tiêu chuẩn</dd>
         </div>
     </dl>
 
-    <div class="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 space-y-1.5">
+    <div class="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 space-y-1">
         <div class="flex items-center gap-2">
             <span class="inline-flex h-2 w-2 rounded-full bg-[var(--brand-teal)]"></span>
             <h3 id="Vi Vu-title" class="text-[13px] font-semibold text-[var(--text-primary)]">Sẵn sàng dẫn đường</h3>
@@ -38,7 +38,7 @@
         </p>
     </div>
 
-    <div class="pt-2 border-t border-[var(--border-subtle)]">
+    <div class="pt-1.5 border-t border-[var(--border-subtle)]">
         <a href="{% url 'manual-trip' %}" class="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--brand-teal)] hover:underline">
             Hoặc tạo thủ công →
         </a>

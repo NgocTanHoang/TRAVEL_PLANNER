@@ -2273,18 +2273,28 @@
         }
     }
 
-    .travel-plan-page { padding: 1.25rem 1rem 2.5rem; overflow-x: clip; }
-    .travel-plan-page .workflow-shell { max-width: 1380px; margin: 0 auto; }
+    .travel-plan-page { padding: 0.75rem 0 1.75rem; overflow-x: clip; }
+    .travel-plan-page .workflow-shell {
+        width: 100%;
+        max-width: min(1560px, 94vw);
+        margin: 0 auto;
+        padding-inline: clamp(1rem, 2.2vw, 2.25rem);
+    }
+    @media (min-width: 1920px) {
+        .travel-plan-page .workflow-shell {
+            max-width: min(1760px, 92vw);
+        }
+    }
     .travel-plan-page .workflow-stepper-card {
         background: var(--bg-surface);
         border: 1px solid var(--border-subtle);
         border-radius: 8px;
-        padding: 1rem;
+        padding: 0.45rem 0.6rem;
     }
     .travel-plan-page .steps-indicator {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        gap: 0.75rem;
+        gap: 0.5rem;
         margin: 0;
         padding: 0;
     }
@@ -2301,8 +2311,8 @@
     .travel-plan-page .step-item {
         display: flex;
         align-items: center;
-        gap: 0.75rem;
-        padding: 0.625rem 0.75rem;
+        gap: 0.625rem;
+        padding: 0.4rem 0.6rem;
         border-radius: 6px;
         border: 1px solid transparent;
         background: transparent;
@@ -2376,12 +2386,18 @@
     .travel-plan-page .workflow-main {
         display: grid;
         grid-template-columns: minmax(0, 1fr) !important;
-        gap: 1.5rem;
+        gap: 1.25rem;
         align-items: start;
     }
     @media (min-width: 1024px) {
         .travel-plan-page .workflow-main {
-            grid-template-columns: minmax(0, 65fr) minmax(0, 35fr) !important;
+            grid-template-columns: minmax(0, 68fr) minmax(0, 32fr) !important;
+        }
+    }
+    @media (min-width: 1440px) {
+        .travel-plan-page .workflow-main {
+            grid-template-columns: minmax(0, 70fr) minmax(0, 30fr) !important;
+            gap: 1.5rem;
         }
     }
     .travel-plan-page .workflow-workspace,
@@ -2401,8 +2417,12 @@
         background: var(--bg-surface);
         border: 1px solid var(--border-subtle);
         border-radius: 8px;
-        overflow: hidden;
+        overflow: visible;
         box-shadow: none;
+    }
+    .travel-plan-page .workflow-stage-progress {
+        border-radius: 8px 8px 0 0;
+        overflow: hidden;
     }
     .travel-plan-page .workflow-main.is-step4-workspace {
         grid-template-columns: minmax(0, 1fr) !important;
@@ -2685,11 +2705,11 @@
         }
     }
     .travel-plan-page .workflow-content {
-        padding: 1.25rem;
+        padding: 1rem 1.25rem;
     }
     @media (min-width: 640px) {
         .travel-plan-page .workflow-content {
-            padding: 1.5rem;
+            padding: 1.15rem 1.35rem;
         }
     }
     .travel-plan-page .step-content.active {
@@ -2706,28 +2726,39 @@
         }
     }
     .travel-plan-page .stitch-step-screen .step-header {
-        margin-bottom: 1.25rem;
-        padding-bottom: 0.875rem;
+        margin-bottom: 0.75rem;
+        padding-bottom: 0.55rem;
         border-bottom: 1px solid var(--border-subtle);
     }
     .travel-plan-page .stitch-step-screen .step-header h2 {
-        font-size: clamp(1.25rem, 1.8vw, 1.5rem);
+        font-size: clamp(1.125rem, 1.5vw, 1.35rem);
         font-weight: 700;
         color: var(--text-primary);
         margin: 0;
     }
     .travel-plan-page .stitch-step-screen .step-header p {
-        margin-top: 0.375rem;
-        font-size: 0.875rem;
+        margin-top: 0.25rem;
+        font-size: 0.8125rem;
         color: var(--text-secondary);
-        line-height: 1.5;
+        line-height: 1.45;
     }
     .travel-plan-page .location-field-card {
         min-width: 0;
-        padding: 1rem;
+        padding: 0.75rem 0.875rem;
         border-radius: 8px;
         background: var(--bg-elevated);
         border: 1px solid var(--border-subtle);
+        position: relative;
+    }
+    .travel-plan-page .location-field-card:focus-within {
+        z-index: 45;
+    }
+    .travel-plan-page .location-actions {
+        margin-top: 0.35rem;
+    }
+    .travel-plan-page .workflow-actions {
+        margin-top: 0.875rem;
+        padding-top: 0.75rem;
     }
     .travel-plan-page .field-input-shell {
         border-radius: 6px;
@@ -2756,9 +2787,30 @@
         min-width: 0;
         color: var(--text-primary);
     }
-    .travel-plan-page .btn-workflow,
+    .travel-plan-page .btn-workflow {
+        border-radius: 6px;
+    }
     .travel-plan-page .btn-location {
         border-radius: 6px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-surface);
+        color: var(--text-secondary);
+        padding: 0.35rem 0.65rem;
+        font-size: 0.75rem;
+        box-shadow: none;
+    }
+    html[data-theme="light"] .travel-plan-page .btn-location {
+        color: var(--text-secondary);
+        background: var(--bg-surface);
+    }
+    .travel-plan-page .btn-location .btn-text {
+        color: inherit;
+    }
+    .travel-plan-page .btn-location:hover:not(:disabled) {
+        border-color: var(--brand-teal);
+        color: var(--text-primary);
+        transform: none;
+        box-shadow: none;
     }
     .travel-plan-page .travel-style-cards {
         display: grid;
@@ -2777,9 +2829,177 @@
     .travel-plan-page .autocomplete-dropdown {
         background: var(--bg-surface);
         border: 1px solid var(--border-subtle);
-        border-radius: 6px;
+        border-radius: 8px;
         color: var(--text-primary);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+        max-height: 340px;
+        overflow-y: auto;
+        z-index: 60;
+        padding: 0.25rem 0;
+    }
+    .travel-plan-page .autocomplete-group-header {
+        padding: 0.5rem 0.875rem 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        border-top: 1px solid var(--border-subtle);
+        margin-top: 0.25rem;
+    }
+    .travel-plan-page .autocomplete-group-header:first-child {
+        border-top: 0;
+        margin-top: 0;
+    }
+    .travel-plan-page .autocomplete-item {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        padding: 0.55rem 0.875rem;
+        font-size: 0.875rem;
+        color: var(--text-primary);
+        border-bottom: 0;
+        cursor: pointer;
+        transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .travel-plan-page .autocomplete-item:hover,
+    .travel-plan-page .autocomplete-item.is-active,
+    .travel-plan-page .autocomplete-item.selected {
+        background: var(--brand-teal-soft);
+        color: var(--text-primary);
+    }
+    .travel-plan-page .autocomplete-item-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        flex: 0 0 24px;
+        border-radius: 6px;
+        color: var(--brand-teal);
+    }
+    .travel-plan-page .autocomplete-item-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 0.05rem;
+    }
+    .travel-plan-page .autocomplete-item-title {
+        font-size: 0.875rem;
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--text-primary);
+    }
+    .travel-plan-page .autocomplete-item-subtitle {
+        font-size: 0.75rem;
+        line-height: 1.35;
+        color: var(--text-secondary);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .travel-plan-page .autocomplete-precision-pill {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 4px;
+        padding: 0.05rem 0.35rem;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+    }
+    .travel-plan-page .autocomplete-precision-pill.is-exact {
+        background: var(--brand-teal-soft);
+        color: var(--brand-teal);
+        border: 1px solid var(--brand-teal);
+    }
+    .travel-plan-page .autocomplete-precision-pill.is-approx {
+        background: rgba(217, 119, 6, 0.14);
+        color: #B45309;
+        border: 1px solid rgba(217, 119, 6, 0.38);
+    }
+    html[data-theme="dark"] .travel-plan-page .autocomplete-precision-pill.is-approx {
+        color: #FCD34D;
+    }
+    .travel-plan-page .autocomplete-attribution {
+        padding: 0.4rem 0.875rem;
+        font-size: 0.6875rem;
+        color: var(--text-muted);
+        border-top: 1px solid var(--border-subtle);
+        background: var(--bg-elevated);
+    }
+    .travel-plan-page .location-precision-hint {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.35rem;
+        padding: 0.35rem 0.55rem;
+        border-radius: 6px;
+        font-size: 0.72rem;
+        line-height: 1.4;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-surface);
+        color: var(--text-secondary);
+    }
+    .travel-plan-page .location-precision-hint.is-exact {
+        border-color: var(--brand-teal);
+        background: var(--brand-teal-soft);
+        color: var(--brand-teal);
+    }
+    .travel-plan-page .location-precision-hint.is-approx {
+        border-color: rgba(217, 119, 6, 0.45);
+        background: rgba(217, 119, 6, 0.10);
+        color: #92400E;
+    }
+    html[data-theme="dark"] .travel-plan-page .location-precision-hint.is-approx {
+        color: #FCD34D;
+    }
+    .travel-plan-page .location-precision-action {
+        font-weight: 700;
+        text-decoration: underline;
+        cursor: pointer;
+        color: inherit;
+        background: transparent;
+        border: 0;
+        padding: 0;
+        font-size: inherit;
+    }
+    .travel-plan-page .step1-pin-mode-btn {
+        border-radius: 4px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-surface);
+        color: var(--text-secondary);
+        padding: 0.25rem 0.55rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .travel-plan-page .step1-pin-mode-btn.is-active {
+        border-color: var(--brand-teal);
+        background: var(--brand-teal-soft);
+        color: var(--brand-teal);
+    }
+    .travel-plan-page .mini-map {
+        height: 220px;
+        margin-top: 0.25rem;
+        border-radius: 6px;
+        border: 1px solid var(--border-subtle);
+        box-shadow: none;
+    }
+    .travel-plan-page .map-pin-feedback {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.4rem 0.65rem;
+        border-radius: 6px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-surface);
+        font-size: 0.75rem;
+        color: var(--text-secondary);
     }
     .travel-plan-page .step-panel,
     .travel-plan-page .empty-state-card,
