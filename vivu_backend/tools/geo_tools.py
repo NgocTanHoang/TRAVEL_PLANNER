@@ -219,6 +219,27 @@ class GeoTools:
                 logger.debug(f"Cache hit for geocode: {location}")
                 return cached_result
 
+        if country.upper() == "VN":
+            try:
+                from services.location_search import resolve_known_location
+                known = resolve_known_location(location)
+                if known:
+                    if CACHE_AVAILABLE:
+                        cache_set(generate_cache_key("geocode", location, country, use_vietmap), known, ttl=86400)
+                    return known
+            except Exception as exc:
+                logger.debug("Deterministic known-location lookup failed for '%s': %s", location, exc)
+
+            try:
+                from services.address_geocoder import geocode_address
+                addr_hit = geocode_address(location)
+                if addr_hit:
+                    if CACHE_AVAILABLE:
+                        cache_set(generate_cache_key("geocode", location, country, use_vietmap), addr_hit, ttl=21600)
+                    return addr_hit
+            except Exception as exc:
+                logger.debug("Address geocoder lookup failed for '%s': %s", location, exc)
+
         for variant in normalize_location_name(location):
             try:
                 response = requests.get(

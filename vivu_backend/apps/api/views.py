@@ -586,487 +586,86 @@ class GeneratePlanView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+def _check_location_rate_limit(request, bucket: str, limit: int = 90, window: int = 60) -> bool:
+    """Lightweight per-client sliding counter for location autocomplete & reverse-geocode endpoints."""
+    from django.core.cache import cache
+
+    if request.user and getattr(request.user, "is_authenticated", False):
+        ident = f"u:{request.user.pk}"
+    else:
+        xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
+        ident = f"ip:{xff.split(',')[0].strip() or request.META.get('REMOTE_ADDR', 'anon')}"
+    cache_key = f"loc_rl:{bucket}:{ident}"
+    count = cache.get(cache_key, 0)
+    if count >= limit:
+        return False
+    cache.set(cache_key, int(count) + 1, window)
+    return True
+
+
 class LocationSuggestionsView(APIView):
-    """Get location suggestions for autocomplete."""
+    """Get deterministic, ranked location & address suggestions for autocomplete."""
     permission_classes = [AllowAny]
-    
-    # 34 tỉnh/thành phố Việt Nam sau sáp nhập 2025 (theo Nghị quyết Quốc hội)
-    # Bao gồm: 11 tỉnh/thành không sắp xếp + 23 đơn vị mới sau sáp nhập
-    
-    # 11 tỉnh/thành phố không thực hiện sắp xếp
-    NO_REORGANIZATION = [
-        'Tỉnh Cao Bằng',
-        'Tỉnh Điện Biên',
-        'Tỉnh Hà Tĩnh',
-        'Tỉnh Lai Châu',
-        'Tỉnh Lạng Sơn',
-        'Tỉnh Nghệ An',
-        'Tỉnh Quảng Ninh',
-        'Tỉnh Thanh Hoá',
-        'Tỉnh Sơn La',
-        'Thành phố Hà Nội',
-        'Thành phố Huế'
-    ]
-    
-    # 23 đơn vị hành chính cấp tỉnh mới sau sáp nhập
-    REORGANIZED_PROVINCES = [
-        'Tỉnh Tuyên Quang',
-        'Tỉnh Lào Cai',
-        'Tỉnh Thái Nguyên',
-        'Tỉnh Phú Thọ',
-        'Tỉnh Bắc Ninh',
-        'Tỉnh Hưng Yên',
-        'Thành phố Hải Phòng',
-        'Tỉnh Ninh Bình',
-        'Tỉnh Quảng Trị',
-        'Thành phố Đà Nẵng',
-        'Tỉnh Quảng Ngãi',
-        'Tỉnh Gia Lai',
-        'Tỉnh Khánh Hòa',
-        'Tỉnh Lâm Đồng',
-        'Tỉnh Đắk Lắk',
-        'Thành phố Hồ Chí Minh',
-        'Tỉnh Đồng Nai',
-        'Tỉnh Tây Ninh',
-        'Thành phố Cần Thơ',
-        'Tỉnh Vĩnh Long',
-        'Tỉnh Đồng Tháp',
-        'Tỉnh Cà Mau',
-        'Tỉnh An Giang'
-    ]
-    
-    # Tổng hợp 34 tỉnh/thành phố
-    ALL_PROVINCES = NO_REORGANIZATION + REORGANIZED_PROVINCES
-    
-    # Mapping các tỉnh cũ đã sáp nhập -> hiển thị "Tỉnh cũ (thuộc Tỉnh mới)"
-    # Format: 'Tên tỉnh cũ': 'Tên tỉnh cũ (thuộc Tỉnh mới)'
-    MERGED_PROVINCES_MAPPING = {
-        # Sáp nhập vào Tuyên Quang
-        'Tỉnh Hà Giang': 'Hà Giang (thuộc Tỉnh Tuyên Quang)',
-        'Hà Giang': 'Hà Giang (thuộc Tỉnh Tuyên Quang)',
-        
-        # Sáp nhập vào Lào Cai
-        'Tỉnh Yên Bái': 'Yên Bái (thuộc Tỉnh Lào Cai)',
-        'Yên Bái': 'Yên Bái (thuộc Tỉnh Lào Cai)',
-        
-        # Sáp nhập vào Thái Nguyên
-        'Tỉnh Bắc Kạn': 'Bắc Kạn (thuộc Tỉnh Thái Nguyên)',
-        'Bắc Kạn': 'Bắc Kạn (thuộc Tỉnh Thái Nguyên)',
-        
-        # Sáp nhập vào Phú Thọ
-        'Tỉnh Vĩnh Phúc': 'Vĩnh Phúc (thuộc Tỉnh Phú Thọ)',
-        'Vĩnh Phúc': 'Vĩnh Phúc (thuộc Tỉnh Phú Thọ)',
-        'Tỉnh Hòa Bình': 'Hòa Bình (thuộc Tỉnh Phú Thọ)',
-        'Hòa Bình': 'Hòa Bình (thuộc Tỉnh Phú Thọ)',
-        
-        # Sáp nhập vào Bắc Ninh
-        'Tỉnh Bắc Giang': 'Bắc Giang (thuộc Tỉnh Bắc Ninh)',
-        'Bắc Giang': 'Bắc Giang (thuộc Tỉnh Bắc Ninh)',
-        
-        # Sáp nhập vào Hưng Yên
-        'Tỉnh Thái Bình': 'Thái Bình (thuộc Tỉnh Hưng Yên)',
-        'Thái Bình': 'Thái Bình (thuộc Tỉnh Hưng Yên)',
-        
-        # Sáp nhập vào Hải Phòng
-        'Tỉnh Hải Dương': 'Hải Dương (thuộc Thành phố Hải Phòng)',
-        'Hải Dương': 'Hải Dương (thuộc Thành phố Hải Phòng)',
-        
-        # Sáp nhập vào Ninh Bình
-        'Tỉnh Nam Định': 'Nam Định (thuộc Tỉnh Ninh Bình)',
-        'Nam Định': 'Nam Định (thuộc Tỉnh Ninh Bình)',
-        'Tỉnh Hà Nam': 'Hà Nam (thuộc Tỉnh Ninh Bình)',
-        'Hà Nam': 'Hà Nam (thuộc Tỉnh Ninh Bình)',
-        
-        # Sáp nhập vào Quảng Trị
-        'Tỉnh Quảng Bình': 'Quảng Bình (thuộc Tỉnh Quảng Trị)',
-        'Quảng Bình': 'Quảng Bình (thuộc Tỉnh Quảng Trị)',
-        
-        # Sáp nhập vào Đà Nẵng
-        'Tỉnh Quảng Nam': 'Quảng Nam (thuộc Thành phố Đà Nẵng)',
-        'Quảng Nam': 'Quảng Nam (thuộc Thành phố Đà Nẵng)',
-        
-        # Sáp nhập vào Quảng Ngãi
-        'Tỉnh Kon Tum': 'Kon Tum (thuộc Tỉnh Quảng Ngãi)',
-        'Kon Tum': 'Kon Tum (thuộc Tỉnh Quảng Ngãi)',
-        
-        # Sáp nhập vào Gia Lai
-        'Tỉnh Bình Định': 'Bình Định (thuộc Tỉnh Gia Lai)',
-        'Bình Định': 'Bình Định (thuộc Tỉnh Gia Lai)',
-        
-        # Sáp nhập vào Khánh Hòa
-        'Tỉnh Ninh Thuận': 'Ninh Thuận (thuộc Tỉnh Khánh Hòa)',
-        'Ninh Thuận': 'Ninh Thuận (thuộc Tỉnh Khánh Hòa)',
-        
-        # Sáp nhập vào Lâm Đồng
-        'Tỉnh Bình Thuận': 'Bình Thuận (thuộc Tỉnh Lâm Đồng)',
-        'Bình Thuận': 'Bình Thuận (thuộc Tỉnh Lâm Đồng)',
-        'Tỉnh Đắk Nông': 'Đắk Nông (thuộc Tỉnh Lâm Đồng)',
-        'Đắk Nông': 'Đắk Nông (thuộc Tỉnh Lâm Đồng)',
-        
-        # Sáp nhập vào Đắk Lắk
-        'Tỉnh Phú Yên': 'Phú Yên (thuộc Tỉnh Đắk Lắk)',
-        'Phú Yên': 'Phú Yên (thuộc Tỉnh Đắk Lắk)',
-        
-        # Sáp nhập vào Thành phố Hồ Chí Minh
-        'Tỉnh Bà Rịa - Vũng Tàu': 'Bà Rịa - Vũng Tàu (thuộc Thành phố Hồ Chí Minh)',
-        'Bà Rịa Vũng Tàu': 'Bà Rịa - Vũng Tàu (thuộc Thành phố Hồ Chí Minh)',
-        'Bà Rịa - Vũng Tàu': 'Bà Rịa - Vũng Tàu (thuộc Thành phố Hồ Chí Minh)',
-        'Tỉnh Bình Dương': 'Bình Dương (thuộc Thành phố Hồ Chí Minh)',
-        'Bình Dương': 'Bình Dương (thuộc Thành phố Hồ Chí Minh)',
-        
-        # Sáp nhập vào Đồng Nai
-        'Tỉnh Bình Phước': 'Bình Phước (thuộc Tỉnh Đồng Nai)',
-        'Bình Phước': 'Bình Phước (thuộc Tỉnh Đồng Nai)',
-        
-        # Sáp nhập vào Tây Ninh
-        'Tỉnh Long An': 'Long An (thuộc Tỉnh Tây Ninh)',
-        'Long An': 'Long An (thuộc Tỉnh Tây Ninh)',
-        
-        # Sáp nhập vào Cần Thơ
-        'Tỉnh Sóc Trăng': 'Sóc Trăng (thuộc Thành phố Cần Thơ)',
-        'Sóc Trăng': 'Sóc Trăng (thuộc Thành phố Cần Thơ)',
-        'Tỉnh Hậu Giang': 'Hậu Giang (thuộc Thành phố Cần Thơ)',
-        'Hậu Giang': 'Hậu Giang (thuộc Thành phố Cần Thơ)',
-        
-        # Sáp nhập vào Vĩnh Long
-        'Tỉnh Bến Tre': 'Bến Tre (thuộc Tỉnh Vĩnh Long)',
-        'Bến Tre': 'Bến Tre (thuộc Tỉnh Vĩnh Long)',
-        'Tỉnh Trà Vinh': 'Trà Vinh (thuộc Tỉnh Vĩnh Long)',
-        'Trà Vinh': 'Trà Vinh (thuộc Tỉnh Vĩnh Long)',
-        
-        # Sáp nhập vào Đồng Tháp
-        'Tỉnh Tiền Giang': 'Tiền Giang (thuộc Tỉnh Đồng Tháp)',
-        'Tiền Giang': 'Tiền Giang (thuộc Tỉnh Đồng Tháp)',
-        
-        # Sáp nhập vào Cà Mau
-        'Tỉnh Bạc Liêu': 'Bạc Liêu (thuộc Tỉnh Cà Mau)',
-        'Bạc Liêu': 'Bạc Liêu (thuộc Tỉnh Cà Mau)',
-        
-        # Sáp nhập vào An Giang
-        'Tỉnh Kiên Giang': 'Kiên Giang (thuộc Tỉnh An Giang)',
-        'Kiên Giang': 'Kiên Giang (thuộc Tỉnh An Giang)',
-    }
-    
+
     def get(self, request):
+        from services.location_search import search_locations
+
         query = request.query_params.get('q', '').strip()
-        location_type = request.query_params.get('type', 'both')
-        limit = int(request.query_params.get('limit', 10))
-        
-        suggestions = []
-        query_lower = query.lower() if query else ''
-        
-        # For departure: return all 34 cities/provinces or filtered by query
-        if location_type in ['departure', 'both']:
-            if query:
-                # Filter from full list (use original query for filtering, not lowercased)
-                filtered_provinces = [
-                    p for p in self.ALL_PROVINCES 
-                    if query_lower in p.lower() or self._remove_tones(query_lower) in self._remove_tones(p.lower())
-                ]
-                
-                # Check merged provinces mapping (tỉnh cũ đã sáp nhập)
-                for old_name, new_name in self.MERGED_PROVINCES_MAPPING.items():
-                    if query_lower in old_name.lower() or self._remove_tones(query_lower) in self._remove_tones(old_name.lower()):
-                        if new_name not in filtered_provinces:
-                            filtered_provinces.append(new_name)
-                
-                # Also try to match from database
-                db_cities = TinhThanh.objects.filter(
-                    Q(tenTinhThanh__icontains=query)
-                ).values_list('tenTinhThanh', flat=True)
-                
-                # Normalize all database names
-                db_cities_normalized = [self._normalize_province_name(city) for city in db_cities]
-                
-                # Normalize filtered provinces too
-                filtered_provinces_normalized = [self._normalize_province_name(p) for p in filtered_provinces]
-                
-                # Combine and deduplicate intelligently
-                all_matches = filtered_provinces_normalized + db_cities_normalized
-                cities_list = self._deduplicate_suggestions(all_matches)
-                cities_list = sorted(cities_list)[:limit]
-            else:
-                # If no query, return all 34 provinces
-                cities_list = sorted(self.ALL_PROVINCES)
-            
-            # Add cities as simple strings (for autocomplete)
-            suggestions.extend(cities_list[:limit])
-        
-        # For destination: return both cities and popular places
-        if location_type in ['destination', 'both']:
-            if query:
-                # Add popular places
-                places = DiaDiem.objects.filter(
-                    trangThai='active'
-                ).filter(
-                    Q(tenDiaDiem__icontains=query) |
-                    Q(maTinhThanh__tenTinhThanh__icontains=query)
-                ).select_related('maTinhThanh').order_by(
-                    '-danhGiaTrungBinh', '-soLuotDanhGia'
-                )[:limit]
-                
-                for place in places:
-                    city_name = place.maTinhThanh.tenTinhThanh if place.maTinhThanh else ''
-                    suggestions.append(f'{place.tenDiaDiem} ({city_name})')
-                
-                # Also check merged provinces for destination search
-                for old_name, new_name in self.MERGED_PROVINCES_MAPPING.items():
-                    if query_lower in old_name.lower() or self._remove_tones(query_lower) in self._remove_tones(old_name.lower()):
-                        if new_name not in suggestions:
-                            suggestions.append(new_name)
-        
-        # Normalize all suggestions first
-        normalized_suggestions = []
-        for suggestion in suggestions:
-            # If it's a place with city name format "Place (City)", normalize city part
-            if ' (' in suggestion and suggestion.endswith(')'):
-                # Keep place format, but could normalize city name if needed
-                normalized_suggestions.append(suggestion)
-            else:
-                # It's a province/city name, normalize it
-                normalized_suggestions.append(self._normalize_province_name(suggestion))
-        
-        # Remove duplicates intelligently - return simple array of strings
-        unique_suggestions = self._deduplicate_suggestions(normalized_suggestions)[:limit]
-        
-        return Response({
-            'suggestions': unique_suggestions
-        })
-    
-    def _normalize_province_name(self, name: str) -> str:
-        """
-        Normalize province name to have full Vietnamese diacritics and consistent format.
-        Maps common misspellings/no-diacritics to correct format.
-        """
-        # Mapping các tên không dấu hoặc sai -> tên có dấu đầy đủ
-        NORMALIZATION_MAP = {
-            # Common misspellings
-            'Ninh Thuan': 'Ninh Thuận',
-            'Quang Ninh': 'Quảng Ninh',
-            'Tay Ninh': 'Tây Ninh',
-            'Binh Duong': 'Bình Dương',
-            'Dong Nai': 'Đồng Nai',
-            'Thanh Hoa': 'Thanh Hóa',
-            'Nghe An': 'Nghệ An',
-            'Ha Noi': 'Hà Nội',
-            'Hai Phong': 'Hải Phòng',
-            'Ho Chi Minh': 'Hồ Chí Minh',
-            'Da Nang': 'Đà Nẵng',
-            'Khanh Hoa': 'Khánh Hòa',
-            'Lam Dong': 'Lâm Đồng',
-            'Dak Lak': 'Đắk Lắk',
-            'Dak Nong': 'Đắk Nông',
-            'Bac Ninh': 'Bắc Ninh',
-            'Hung Yen': 'Hưng Yên',
-            'Hai Duong': 'Hải Dương',
-            'Nam Dinh': 'Nam Định',
-            'Ha Nam': 'Hà Nam',
-            'Quang Binh': 'Quảng Bình',
-            'Quang Nam': 'Quảng Nam',
-            'Quang Ngai': 'Quảng Ngãi',
-            'Binh Dinh': 'Bình Định',
-            'Binh Thuan': 'Bình Thuận',
-            'Phu Yen': 'Phú Yên',
-            'Ba Ria - Vung Tau': 'Bà Rịa - Vũng Tàu',
-            'Ba Ria Vung Tau': 'Bà Rịa - Vũng Tàu',
-            'Binh Phuoc': 'Bình Phước',
-            'Long An': 'Long An',
-            'Soc Trang': 'Sóc Trăng',
-            'Hau Giang': 'Hậu Giang',
-            'Ben Tre': 'Bến Tre',
-            'Tra Vinh': 'Trà Vinh',
-            'Tien Giang': 'Tiền Giang',
-            'Bac Lieu': 'Bạc Liêu',
-            'Kien Giang': 'Kiên Giang',
-            'Ha Giang': 'Hà Giang',
-            'Yen Bai': 'Yên Bái',
-            'Bac Kan': 'Bắc Kạn',
-            'Vinh Phuc': 'Vĩnh Phúc',
-            'Hoa Binh': 'Hòa Bình',
-            'Bac Giang': 'Bắc Giang',
-            'Thai Binh': 'Thái Bình',
-            'Thai Nguyen': 'Thái Nguyên',
-            'Tuyen Quang': 'Tuyên Quang',
-            'Lao Cai': 'Lào Cai',
-            'Phu Tho': 'Phú Thọ',
-            'Quang Tri': 'Quảng Trị',
-            'Kon Tum': 'Kon Tum',
-            'Gia Lai': 'Gia Lai',
-            'Vinh Long': 'Vĩnh Long',
-            'Dong Thap': 'Đồng Tháp',
-            'Ca Mau': 'Cà Mau',
-            'An Giang': 'An Giang',
-            'Cao Bang': 'Cao Bằng',
-            'Dien Bien': 'Điện Biên',
-            'Ha Tinh': 'Hà Tĩnh',
-            'Lai Chau': 'Lai Châu',
-            'Lang Son': 'Lạng Sơn',
-            'Son La': 'Sơn La',
-        }
-        
-        # Remove prefix để so sánh
-        name_clean = name.replace('Tỉnh ', '').replace('Thành phố ', '').strip()
-        
-        # Check normalization map
-        if name_clean in NORMALIZATION_MAP:
-            normalized = NORMALIZATION_MAP[name_clean]
-            # Restore prefix if original had it
-            if name.startswith('Tỉnh '):
-                return f'Tỉnh {normalized}'
-            elif name.startswith('Thành phố '):
-                return f'Thành phố {normalized}'
-            return normalized
-        
-        return name
-    
-    def _deduplicate_suggestions(self, suggestions: list) -> list:
-        """
-        Remove duplicates intelligently:
-        - If both "Quang Ninh" and "Tỉnh Quảng Ninh" exist, keep only "Tỉnh Quảng Ninh"
-        - If both "Ninh Thuan" and "Tỉnh Ninh Thuận" exist, keep only "Tỉnh Ninh Thuận"
-        - Prefer format with "Tỉnh"/"Thành phố" prefix
-        """
-        seen_names = {}
-        result = []
-        
-        for suggestion in suggestions:
-            # Normalize first
-            normalized = self._normalize_province_name(suggestion)
-            
-            # Extract base name (without prefix)
-            base_name = normalized.replace('Tỉnh ', '').replace('Thành phố ', '').strip()
-            
-            # Remove any "(thuộc...)" for deduplication check
-            base_name_clean = base_name.split(' (thuộc')[0].strip()
-            
-            # Check if we already have this province
-            if base_name_clean in seen_names:
-                # Prefer format with prefix "Tỉnh"/"Thành phố"
-                existing = seen_names[base_name_clean]
-                existing_has_prefix = existing.startswith('Tỉnh ') or existing.startswith('Thành phố ')
-                current_has_prefix = normalized.startswith('Tỉnh ') or normalized.startswith('Thành phố ')
-                
-                # If current has prefix and existing doesn't, replace
-                if current_has_prefix and not existing_has_prefix:
-                    # Find and replace existing
-                    idx = result.index(existing)
-                    result[idx] = normalized
-                    seen_names[base_name_clean] = normalized
-                # If both have prefix or both don't, prefer the one with "(thuộc...)" if exists
-                elif normalized != existing:
-                    # Keep both if formats are different (one might have "thuộc")
-                    if '(thuộc' in normalized and '(thuộc' not in existing:
-                        idx = result.index(existing)
-                        result[idx] = normalized
-                        seen_names[base_name_clean] = normalized
-                    elif '(thuộc' not in normalized and '(thuộc' in existing:
-                        # Keep existing one with "thuộc"
-                        pass
-                    else:
-                        # Same format, skip duplicate
-                        continue
-                else:
-                    # Exact duplicate, skip
-                    continue
-            else:
-                # New province, add it
-                result.append(normalized)
-                seen_names[base_name_clean] = normalized
-        
-        return result
-    
-    def _get_type_label(self, loai_dia_diem):
-        """Convert loaiDiaDiem to readable label."""
-        labels = {
-            'dia_danh': 'Địa danh',
-            'nha_hang': 'Nhà hàng',
-            'khach_san': 'Khách sạn',
-            'giai_tri': 'Giải trí',
-            'mua_sam': 'Mua sắm',
-            'khac': 'Khác'
-        }
-        return labels.get(loai_dia_diem, 'Địa điểm')
-    
-    def _remove_tones(self, text):
-        """Remove Vietnamese tones for better matching."""
-        import unicodedata
-        return ''.join(c for c in unicodedata.normalize('NFD', text) if unicodedata.category(c) != 'Mn').lower().replace('đ', 'd').replace('Đ', 'D')
+        location_type = request.query_params.get('type') or request.query_params.get('context') or 'both'
+        raw_limit = request.query_params.get('limit', 10)
+        try:
+            limit = int(raw_limit)
+        except (TypeError, ValueError):
+            limit = 10
+
+        if not _check_location_rate_limit(request, 'suggest', limit=90, window=60):
+            return Response(
+                {'error': 'Bạn thao tác quá nhanh. Vui lòng thử lại sau giây lát.', 'suggestions': [], 'items': []},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        payload = search_locations(query, context=location_type, limit=limit)
+        return Response(payload)
 
 
 class ReverseGeocodeView(APIView):
     """
-    Reverse geocode coordinates to location name.
-    Uses OpenStreetMap Nominatim API (free, no API key required).
+    Reverse geocode coordinates to a normalized Vietnamese address using Geoapify (primary)
+    and Photon / local canonical unit fallback (no public Nominatim autocomplete).
     """
     permission_classes = [AllowAny]
-    
+
     def get(self, request):
-        lat = request.query_params.get('lat')
-        lon = request.query_params.get('lon')
-        
-        if not lat or not lon:
-            return Response({
-                'error': 'Missing lat or lon parameters'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
+        from services.address_geocoder import reverse_geocode
+
+        lat_raw = request.query_params.get('lat')
+        lon_raw = request.query_params.get('lon') or request.query_params.get('lng')
+
+        if not lat_raw or not lon_raw:
+            return Response({'error': 'Missing lat or lon parameters'}, status=status.HTTP_400_BAD_REQUEST)
+
         try:
-            lat = float(lat)
-            lon = float(lon)
+            lat = float(lat_raw)
+            lon = float(lon_raw)
         except ValueError:
-            return Response({
-                'error': 'Invalid lat or lon format'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Try to reverse geocode
+            return Response({'error': 'Invalid lat or lon format'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not _check_location_rate_limit(request, 'reverse', limit=60, window=60):
+            return Response(
+                {'error': 'Quá nhiều yêu cầu tra cứu vị trí. Vui lòng chờ giây lát.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
         try:
-            import requests
-            from django.conf import settings
-            
-            location = None
-            
-            # Try OpenRouteService
-            if hasattr(settings, 'OPENROUTE_API_KEY') and settings.OPENROUTE_API_KEY:
-                try:
-                    url = "https://api.openrouteservice.org/geocode/reverse"
-                    params = {
-                        'api_key': settings.OPENROUTE_API_KEY,
-                        'point.lon': lon,
-                        'point.lat': lat,
-                        'size': 1
-                    }
-                    response = requests.get(url, params=params, timeout=5)
-                    if response.status_code == 200:
-                        data = response.json()
-                        if data.get('features') and len(data['features']) > 0:
-                            location = data['features'][0].get('properties', {}).get('label', '')
-                except Exception as e:
-                    logger.debug(f"OpenRouteService reverse geocode failed: {e}")
-            
-            if location:
-                # Try to match with our database
-                for province in TinhThanh.objects.all():
-                    if province.tenTinhThanh in location:
-                        location = province.tenTinhThanh
-                        break
-                
-                return Response({
-                    'location': location,
-                    'lat': lat,
-                    'lon': lon
-                })
-            else:
-                return Response({
-                    'location': 'Vị trí không xác định',
-                    'lat': lat,
-                    'lon': lon
-                })
-                
-        except Exception as e:
-            logger.error(f"Reverse geocode error: {e}")
-            return Response({
-                'error': str(e),
-                'location': 'Vị trí không xác định'
-            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            payload = reverse_geocode(lat, lon)
+            status_code = status.HTTP_400_BAD_REQUEST if payload.get('source') == 'invalid_bounds' else status.HTTP_200_OK
+            return Response(payload, status=status_code)
+        except Exception as exc:
+            logger.error("Reverse geocode error: %s", exc)
+            return Response(
+                {'error': str(exc), 'location': 'Vị trí không xác định'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
 
 

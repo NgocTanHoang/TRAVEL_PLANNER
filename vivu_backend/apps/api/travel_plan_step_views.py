@@ -6,6 +6,7 @@ Chỉ sử dụng VietMap API cho geocoding và routing
 import sys
 import os
 from pathlib import Path
+from typing import Any, Dict, Optional
 from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -97,13 +98,46 @@ class Step1LocationSelectionView(APIView):
                     'error': 'Vui lòng nhập đầy đủ điểm đi và điểm đến'
                 }, status=status.HTTP_400_BAD_REQUEST)
             
-            # Import geo tools
+            # Import geo tools & deterministic location resolver
             from tools.geo_tools import get_geo_tools
+            from services.location_search import resolve_known_location
+            from services.admin_normalization import validate_coordinates
+
             geo_tools = get_geo_tools()
-            
-            # Geocode both locations
-            origin_result = geo_tools.geocode(origin)
-            destination_result = geo_tools.geocode(destination)
+
+            def _resolve_endpoint(label: str, raw_coords: Any, raw_meta: Any = None) -> Optional[Dict[str, Any]]:
+                meta = raw_meta if isinstance(raw_meta, dict) else {}
+                if isinstance(raw_coords, dict):
+                    c_lat = raw_coords.get('lat', raw_coords.get('latitude'))
+                    c_lon = raw_coords.get('lng', raw_coords.get('lon', raw_coords.get('longitude')))
+                    ok, _ = validate_coordinates(c_lat, c_lon)
+                    if ok:
+                        src = str(meta.get('source') or raw_coords.get('source') or 'confirmed_pin')
+                        prec = str(meta.get('precision') or raw_coords.get('precision') or ('manual_pin' if src == 'manual_pin' else 'unknown'))
+                        is_ex = bool(meta.get('is_exact') if 'is_exact' in meta else (src == 'manual_pin' or prec in ('exact_address', 'poi', 'manual_pin')))
+                        conf = float(meta.get('confidence') if meta.get('confidence') is not None else (1.0 if src == 'manual_pin' else 0.9))
+                        return {
+                            'lat': float(c_lat),
+                            'lon': float(c_lon),
+                            'formatted_address': label,
+                            'precision': prec,
+                            'is_exact': is_ex,
+                            'confidence': conf,
+                            'source': src,
+                        }
+                known = resolve_known_location(label)
+                if known:
+                    return {
+                        **known,
+                        'precision': known.get('precision', 'city'),
+                        'is_exact': bool(known.get('is_exact', False)),
+                        'confidence': float(known.get('confidence', 0.95)),
+                        'source': known.get('source', 'internal_admin'),
+                    }
+                return geo_tools.geocode(label)
+
+            origin_result = _resolve_endpoint(origin, request.data.get('origin_coords'), request.data.get('origin_meta'))
+            destination_result = _resolve_endpoint(destination, request.data.get('destination_coords'), request.data.get('destination_meta'))
             
             if not origin_result:
                 return Response({
@@ -116,11 +150,27 @@ class Step1LocationSelectionView(APIView):
                     'error': f'Không tìm thấy địa điểm: {destination}',
                     'destination': None
                 }, status=status.HTTP_400_BAD_REQUEST)
-            
+
+            origin_lat = origin_result.get('latitude') if origin_result.get('latitude') is not None else origin_result.get('lat')
+            origin_lon = origin_result.get('longitude') if origin_result.get('longitude') is not None else origin_result.get('lon')
+            dest_lat = destination_result.get('latitude') if destination_result.get('latitude') is not None else destination_result.get('lat')
+            dest_lon = destination_result.get('longitude') if destination_result.get('longitude') is not None else destination_result.get('lon')
+
+            origin_route_arg = (
+                f"{origin_lat},{origin_lon}"
+                if origin_lat is not None and origin_lon is not None
+                else origin_result.get('formatted_address', origin)
+            )
+            dest_route_arg = (
+                f"{dest_lat},{dest_lon}"
+                if dest_lat is not None and dest_lon is not None
+                else destination_result.get('formatted_address', destination)
+            )
+
             # Calculate distance and time
             route_info = geo_tools.calculate_distance_time(
-                origin_result['formatted_address'],
-                destination_result['formatted_address']
+                origin_route_arg,
+                dest_route_arg,
             )
             
             if not route_info:
@@ -155,13 +205,21 @@ class Step1LocationSelectionView(APIView):
                 'status': 'success',
                 'origin': {
                     'name': origin_result.get('formatted_address', origin),
-                    'latitude': origin_result.get('latitude'),
-                    'longitude': origin_result.get('longitude')
+                    'latitude': origin_lat,
+                    'longitude': origin_lon,
+                    'precision': origin_result.get('precision', 'unknown'),
+                    'is_exact': bool(origin_result.get('is_exact', False)),
+                    'confidence': float(origin_result.get('confidence', 0.8)),
+                    'source': origin_result.get('source', 'geocoder'),
                 },
                 'destination': {
                     'name': destination_result.get('formatted_address', destination),
-                    'latitude': destination_result.get('latitude'),
-                    'longitude': destination_result.get('longitude')
+                    'latitude': dest_lat,
+                    'longitude': dest_lon,
+                    'precision': destination_result.get('precision', 'unknown'),
+                    'is_exact': bool(destination_result.get('is_exact', False)),
+                    'confidence': float(destination_result.get('confidence', 0.8)),
+                    'source': destination_result.get('source', 'geocoder'),
                 },
                 'distance_km': round(distance_km, 2),
                 'estimated_duration': estimated_duration,
