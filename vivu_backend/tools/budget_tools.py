@@ -204,115 +204,120 @@ class BudgetTools:
         days: int = 1,
         travelers: int = 1,
         travel_style: Union[str, List[str]] = 'standard',
-        is_actual_accommodation_price: bool = False
+        is_actual_accommodation_price: bool = False,
+        budget_limit: Optional[float] = None,
+        verified_cost: Optional[int] = None,
+        estimated_cost: Optional[int] = None,
+        unknown_cost_items: Optional[List[Any]] = None,
+        price_source: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """
-        Tính tổng ngân sách với style-aware cost calculation
-        
-        Args:
-            transport_cost: Chi phí vận chuyển (VNĐ)
-            accommodation_cost: Chi phí lưu trú (VNĐ)
-            dining_cost: Chi phí ăn uống (VNĐ, None để tự tính)
-            activities_cost: Chi phí hoạt động (VNĐ, None để tự tính)
-            days: Số ngày
-            travelers: Số người
-            travel_style: String hoặc list các phong cách ('budget', 'gastronomy', ['romantic', 'luxury'], ...)
-            is_actual_accommodation_price: True nếu accommodation_cost là giá thực tế từ khách sạn, False nếu là ước tính
-            
-        Returns:
-            Dict với breakdown chi tiết
-        """
+        """Tính tổng ngân sách 4 hạng mục không tính trùng (transport, accommodation, food, entrance_fees)."""
+        from services.pricing_config import (
+            DEFAULT_ENTRANCE_FEE_ESTIMATE_VND,
+            normalize_price_source,
+            to_vnd_int,
+        )
+
         multiplier = self._get_style_multiplier(travel_style)
-        
-        # Đảm bảo tất cả chi phí không phải None
-        transport_cost = transport_cost or 0
-        accommodation_cost = accommodation_cost or 0
-        
-        # Tính chi phí ăn uống nếu chưa có
+        days = max(1, int(days or 1))
+        travelers = max(1, int(travelers or 1))
+
+        transport_val = to_vnd_int(transport_cost, default=0)
+        accommodation_raw = float(accommodation_cost or 0)
+        if not is_actual_accommodation_price and accommodation_raw > 0:
+            accommodation_val = to_vnd_int(accommodation_raw * multiplier, default=0)
+        else:
+            accommodation_val = to_vnd_int(accommodation_raw, default=0)
+
+        # Dining cost already encodes travel style via DINING_COST_PER_DAY
         if dining_cost is None:
             base_dining = self._get_dining_cost(travel_style)
-            dining_cost = base_dining * days * travelers
-        
-        # Tính chi phí hoạt động nếu chưa có
-        # Style-specific activity cost estimation
-        if activities_cost is None:
-            # Get style profile for activity cost estimation
-            if TRAVEL_STYLES_AVAILABLE:
-                if isinstance(travel_style, list):
-                    if len(travel_style) == 1:
-                        style_profile = get_style_profile(travel_style[0])
-                    else:
-                        style_profile = get_combined_profile(travel_style)
-                else:
-                    style_profile = get_style_profile(travel_style)
-                
-                if style_profile:
-                    # Estimate based on preferred activity types
-                    activity_types = [t.lower() for t in style_profile.preferred_activity_types]
-                    if any('extreme' in t or 'expedition' in t for t in activity_types):
-                        activities_cost = (transport_cost + accommodation_cost) * 0.25  # Higher for extreme
-                    elif any('adventure' in t for t in activity_types):
-                        activities_cost = (transport_cost + accommodation_cost) * 0.20  # Higher for adventure
-                    elif any('wellness' in t or 'spa' in t for t in activity_types):
-                        activities_cost = (transport_cost + accommodation_cost) * 0.15  # Higher for wellness
-                    else:
-                        activities_cost = (transport_cost + accommodation_cost) * 0.10  # Standard
-                else:
-                    activities_cost = (transport_cost + accommodation_cost) * 0.10
-            else:
-                activities_cost = (transport_cost + accommodation_cost) * 0.10
-        
-        # Áp dụng multiplier cho accommodation và dining
-        # Lưu ý: Chỉ áp dụng multiplier cho accommodation_cost nếu nó là giá ước tính
-        # Nếu accommodation_cost đã được tính từ giá thực tế của khách sạn, KHÔNG nhân multiplier
-        # Vì giá thực tế đã phản ánh đúng mức giá của khách sạn rồi
-        
-        # Phân biệt giá thực tế vs ước tính:
-        # - Giá thực tế: từ selected_hotel hoặc hotels[0] với price_per_night > 0
-        # - Giá ước tính: từ _estimate_accommodation_cost hoặc suggest_budget
-        # 
-        # Hiện tại không có flag để phân biệt, nên ta sẽ:
-        # - KHÔNG nhân multiplier cho accommodation_cost nếu nó > 0 (giả định là giá thực tế)
-        # - Chỉ nhân multiplier khi accommodation_cost = 0 (sẽ được tính từ suggest_budget sau)
-        # 
-        # Tuy nhiên, vì accommodation_cost đã được tính từ AccommodationAgent trước khi vào BudgetAgent,
-        # nên nếu > 0 thì đó là giá thực tế, không nên nhân multiplier.
-        
-        # Dining cost luôn được nhân multiplier vì thường là ước tính
-        dining_cost *= multiplier
-        
-        # Accommodation cost: 
-        # - Nếu là giá thực tế từ khách sạn (is_actual_accommodation_price=True): KHÔNG nhân multiplier
-        #   Vì giá thực tế đã phản ánh đúng mức giá của khách sạn rồi
-        # - Nếu là giá ước tính (is_actual_accommodation_price=False): nhân multiplier
-        #   Để điều chỉnh theo travel_style
-        if not is_actual_accommodation_price:
-            accommodation_cost *= multiplier
-            logger.debug(f"Applied multiplier {multiplier} to estimated accommodation cost")
+            food_val = to_vnd_int(base_dining * days * travelers, default=0)
         else:
-            logger.debug(f"Skipped multiplier for actual hotel price: {accommodation_cost:,.0f} VNĐ")
-        
-        # Chi phí khác (5% tổng)
-        misc_cost = (transport_cost + accommodation_cost + dining_cost + activities_cost) * 0.05
-        
-        total_cost = transport_cost + accommodation_cost + dining_cost + activities_cost + misc_cost
-        
+            food_val = to_vnd_int(dining_cost, default=0)
+
+        # Entrance fees / activities: never double-count restaurant POIs
+        if activities_cost is None:
+            entrance_val = to_vnd_int(DEFAULT_ENTRANCE_FEE_ESTIMATE_VND * days * travelers, default=0)
+        else:
+            entrance_val = to_vnd_int(activities_cost, default=0)
+
+        total_cost = transport_val + accommodation_val + food_val + entrance_val
+        cost_per_person = to_vnd_int(total_cost / travelers, default=0)
+
+        limit_val = to_vnd_int(budget_limit, default=0) if budget_limit is not None and float(budget_limit) > 0 else 0
+        is_within_budget = True if limit_val <= 0 else total_cost <= limit_val
+        over_budget_vnd = max(0, total_cost - limit_val) if limit_val > 0 else 0
+        remaining_budget = (limit_val - total_cost) if limit_val > 0 else None
+
+        unknown_items = list(unknown_cost_items or [])
+        if verified_cost is None and estimated_cost is None:
+            verified_val = accommodation_val if is_actual_accommodation_price else 0
+            estimated_val = max(0, total_cost - verified_val)
+        else:
+            verified_val = to_vnd_int(verified_cost, default=0)
+            estimated_val = to_vnd_int(estimated_cost, default=max(0, total_cost - verified_val))
+
+        if total_cost <= 0 or unknown_items:
+            budget_confidence = "low" if len(unknown_items) >= 2 or verified_val == 0 else "medium"
+        elif verified_val >= total_cost * 0.6:
+            budget_confidence = "high"
+        elif verified_val > 0:
+            budget_confidence = "medium"
+        else:
+            budget_confidence = "low"
+
+        canonical_source = normalize_price_source(
+            price_source or ("verified" if is_actual_accommodation_price else "estimated")
+        )
+
+        suggestions: List[str] = []
+        if not is_within_budget:
+            suggestions.append(
+                f"Tổng chi phí ({total_cost:,} ₫) vượt ngân sách ({limit_val:,} ₫) khoảng {over_budget_vnd:,} ₫."
+            )
+            if accommodation_val > limit_val * 0.45:
+                suggestions.append("Cân nhắc chuyển sang khách sạn tiêu chuẩn/homestay hoặc giảm số phòng để tiết kiệm 25–40% chi phí lưu trú.")
+            if transport_val > limit_val * 0.35:
+                suggestions.append("Ưu tiên xe khách/tàu hỏa hoặc đi chung xe thay vì vé máy bay/taxi riêng để giảm chi phí di chuyển.")
+            if food_val > limit_val * 0.30:
+                suggestions.append("Kết hợp ẩm thực địa phương bình dân (~200.000 ₫/người/ngày) để cân đối ngân sách.")
+            if entrance_val > 0:
+                suggestions.append("Ưu tiên các điểm tham quan miễn phí (công viên, bãi biển, quảng trường) trong một số khung giờ.")
+        if unknown_items:
+            suggestions.append(
+                f"Có {len(unknown_items)} điểm tham quan chưa có giá vé xác thực (không tự mặc định miễn phí)."
+            )
+
         return {
-            'total_vnd': round(total_cost),
+            'total_vnd': total_cost,
+            'total_cost': total_cost,
+            'cost_per_person': cost_per_person,
+            'budget_limit': limit_val,
+            'remaining_budget': remaining_budget,
+            'is_within_budget': is_within_budget,
+            'over_budget_vnd': over_budget_vnd,
+            'verified_cost': verified_val,
+            'estimated_cost': estimated_val,
+            'unknown_cost_items': unknown_items,
+            'budget_confidence': budget_confidence,
+            'price_source': canonical_source,
+            'budget_suggestions': suggestions,
             'breakdown': {
-                'transport': round(transport_cost),
-                'accommodation': round(accommodation_cost),
-                'dining': round(dining_cost),
-                'activities': round(activities_cost),
-                'misc': round(misc_cost)
+                'transport': transport_val,
+                'accommodation': accommodation_val,
+                'food': food_val,
+                'dining': food_val,
+                'entrance_fees': entrance_val,
+                'activities': entrance_val,
             },
-            'per_person': round(total_cost / travelers),
-            'per_day': round(total_cost / days),
+            'per_person': cost_per_person,
+            'per_day': to_vnd_int(total_cost / days, default=0),
             'travel_style': travel_style,
             'days': days,
-            'travelers': travelers
+            'travelers': travelers,
         }
-    
+
     def suggest_budget(
         self,
         destination: str,

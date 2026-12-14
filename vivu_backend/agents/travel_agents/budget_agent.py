@@ -228,8 +228,33 @@ class BudgetAgent(BaseAgent):
                 state.get('accommodation_cost_from_actual_hotel', False)
             )
             
-            # Tính tổng ngân sách (synchronous call)
-            # Truyền thêm flag để budget_tools biết có nên áp dụng multiplier không
+            # Phân loại chi phí xác thực vs ước tính vs chưa rõ giá
+            from services.pricing_config import normalize_price_source, to_vnd_int
+
+            unknown_cost_items = []
+            verified_activities_cost = 0
+            for act in (state.get('activities') or []):
+                if not isinstance(act, dict):
+                    continue
+                act_name = act.get('name') or act.get('tenDiaDiem') or 'Địa điểm'
+                p_status = act.get('price_status')
+                raw_p = act.get('price_per_person')
+                if raw_p is None:
+                    raw_p = act.get('price')
+                if p_status == 'unknown' or (raw_p is None and act.get('source') == 'database'):
+                    unknown_cost_items.append(act_name)
+                elif p_status in {'verified', 'verified_free'} or act.get('price_source') == 'verified':
+                    verified_activities_cost += to_vnd_int(raw_p, default=0) * travelers
+
+            raw_acc_source = state.get('accommodation_price_source') or ('live' if state.get('selected_hotel') else 'estimated')
+            acc_source = normalize_price_source(raw_acc_source)
+            verified_acc = to_vnd_int(accommodation_cost, default=0) if (has_actual_hotel_price and acc_source in {'verified', 'live'}) else 0
+            verified_total = verified_activities_cost + verified_acc
+
+            budget_limit = state.get('budget_limit') or state.get('max_budget') or state.get('budget')
+            if isinstance(budget_limit, dict):
+                budget_limit = budget_limit.get('total_vnd') or budget_limit.get('total')
+
             budget_result = self.budget_tools.calculate_total_budget(
                 transport_cost=transport_cost,
                 accommodation_cost=accommodation_cost,
@@ -238,7 +263,11 @@ class BudgetAgent(BaseAgent):
                 days=days,
                 travelers=travelers,
                 travel_style=travel_style,
-                is_actual_accommodation_price=has_actual_hotel_price  # Flag mới
+                is_actual_accommodation_price=has_actual_hotel_price,
+                budget_limit=_to_float(budget_limit, 0.0) if budget_limit else None,
+                verified_cost=verified_total,
+                unknown_cost_items=unknown_cost_items,
+                price_source=acc_source,
             )
             
             # Validate response từ budget_tools
@@ -275,16 +304,33 @@ class BudgetAgent(BaseAgent):
             # Chuẩn hóa breakdown values (đảm bảo tất cả là float)
             normalized_breakdown = {}
             for key, value in breakdown.items():
-                normalized_breakdown[key] = _to_float(value, 0.0)
-            
+                normalized_breakdown[key] = int(round(_to_float(value, 0.0)))
+
+            state['dining_cost'] = normalized_breakdown.get('food', normalized_breakdown.get('dining', 0))
+            state['activities_cost'] = normalized_breakdown.get('entrance_fees', normalized_breakdown.get('activities', 0))
+            state['accommodation_cost'] = normalized_breakdown.get('accommodation', round(accommodation_cost))
+            state['transport_cost'] = normalized_breakdown.get('transport', round(transport_cost))
+
             # Cập nhật state với kết quả đầy đủ
             state['budget'] = {
                 'total_vnd': round(total_vnd),
                 'total': round(total_vnd),  # Alias for backward compatibility
-                'currency': 'VND',  # Budget tools sử dụng VND
+                'total_cost': round(total_vnd),
+                'currency': 'VND',
                 'breakdown': normalized_breakdown,
                 'per_person': round(per_person_total),
+                'cost_per_person': round(per_person_total),
                 'per_day': round(total_vnd / days) if days > 0 else round(total_vnd),
+                'budget_limit': budget_result.get('budget_limit', 0),
+                'remaining_budget': budget_result.get('remaining_budget'),
+                'is_within_budget': budget_result.get('is_within_budget', True),
+                'over_budget_vnd': budget_result.get('over_budget_vnd', 0),
+                'verified_cost': budget_result.get('verified_cost', 0),
+                'estimated_cost': budget_result.get('estimated_cost', 0),
+                'unknown_cost_items': budget_result.get('unknown_cost_items', []),
+                'budget_confidence': budget_result.get('budget_confidence', 'low'),
+                'budget_suggestions': budget_result.get('budget_suggestions', []),
+                'price_source': budget_result.get('price_source', 'estimated'),
                 'travel_style': travel_style,
                 'days': days,
                 'travelers': travelers

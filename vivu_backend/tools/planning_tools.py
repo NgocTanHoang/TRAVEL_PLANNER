@@ -42,7 +42,7 @@ except ImportError:
 # Không dùng để generate content hoặc cung cấp thông tin chính
 _llm = None
 _llm_candidates = None
-DEFAULT_PROVIDER_TIMEOUT_SECONDS = float(os.getenv("PLANNING_LLM_TIMEOUT_SECONDS", "10"))
+DEFAULT_PROVIDER_TIMEOUT_SECONDS = float(os.getenv("PLANNER_LLM_TIMEOUT_SECONDS", "25"))
 
 
 def _is_llm_enabled() -> bool:
@@ -101,13 +101,73 @@ def get_llm_candidates() -> List[Dict[str, Any]]:
 
     if _llm_candidates is None:
         candidates: List[Dict[str, Any]] = []
-        _register_groq_candidate(candidates)
-        _register_gemini_candidate(candidates)
-        _register_openrouter_candidate(candidates)
-        _register_openai_candidate(candidates)
+        chain = os.getenv("LLM_PROVIDER_CHAIN", "").strip()
+        if chain:
+            for provider in (item.strip().lower() for item in chain.split(",")):
+                if provider == "gemini":
+                    _register_gemini_candidate(candidates)
+                else:
+                    _register_compatible_candidates(candidates, provider)
+        else:
+            _register_groq_candidate(candidates)
+            _register_gemini_candidate(candidates)
+            _register_openrouter_candidate(candidates)
+            _register_openai_candidate(candidates)
         _llm_candidates = candidates
 
     return list(_llm_candidates)
+
+
+def _register_compatible_candidates(candidates: List[Dict[str, Any]], provider: str) -> None:
+    """Build configured OpenAI-compatible clients without logging credentials."""
+    configs = {
+        "openrouter": ("OPENROUTER_API_KEY", "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1", "OPENROUTER_MODEL_PRIMARY", "", ""),
+        "openrouter_secondary": ("OPENROUTER_API_KEY", "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1", "OPENROUTER_MODEL_SECONDARY", "", ""),
+        "cerebras": ("CEREBRAS_API_KEY", "CEREBRAS_BASE_URL", "https://api.cerebras.ai/v1", "CEREBRAS_MODEL", "CEREBRAS_FALLBACK_MODELS", ""),
+        "groq": ("GROQ_API_KEY", "GROQ_BASE_URL", "https://api.groq.com/openai/v1", "GROQ_MODEL", "GROQ_FALLBACK_MODELS", ""),
+        "nvidia": ("NVIDIA_API_KEY", "NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1", "NVIDIA_NIM_MODEL", "NVIDIA_NIM_FALLBACK_MODELS", ""),
+    }
+    config = configs.get(provider)
+    if not config:
+        logger.warning("Unknown LLM provider: %s", provider)
+        return
+    key_var, url_var, default_url, model_var, fallbacks_var, _ = config
+    key = os.getenv(key_var, "").strip()
+    if not key:
+        return
+    models = [os.getenv(model_var, "qwen/qwen3.8-27b" if provider == "groq" else "").strip()]
+    if fallbacks_var:
+        models.extend(item.strip() for item in os.getenv(fallbacks_var, "").split(","))
+    from langchain_openai import ChatOpenAI
+    for model in dict.fromkeys(filter(None, models)):
+        if provider.startswith("openrouter") and not model.endswith(":free"):
+            logger.warning("Skipping non-free OpenRouter model")
+            continue
+        try:
+            timeout = min(DEFAULT_PROVIDER_TIMEOUT_SECONDS, float(os.getenv("LLM_TTFT_TIMEOUT_SECONDS", "12")))
+            base_url = os.getenv(url_var, default_url)
+            if provider == "groq" and model == "qwen/qwen3.8-27b":
+                from langchain_groq import ChatGroq
+
+                client = ChatGroq(
+                    model=model, api_key=key, base_url=base_url, timeout=timeout,
+                    max_retries=0, streaming=True, temperature=0.6, max_tokens=2048,
+                    reasoning_effort="default", model_kwargs={"top_p": 0.95},
+                )
+            elif provider == "nvidia":
+                mini_max = model == "minimaxai/minimax-m3.1-flash"
+                client = ChatOpenAI(
+                    model=model, api_key=key, base_url=base_url, timeout=timeout,
+                    max_retries=0, streaming=True, temperature=1 if mini_max else 0.5,
+                    top_p=0.95 if mini_max else 1, seed=0,
+                    extra_body={"max_tokens": 16384 if mini_max else 1024},
+                )
+            else:
+                client = ChatOpenAI(model=model, temperature=0.3, max_retries=0,
+                                    timeout=timeout, api_key=key, base_url=base_url)
+            candidates.append({"name": provider, "type": "langchain", "client": client, "model": model})
+        except Exception as exc:
+            logger.warning("Could not initialize %s model %s: %s", provider, model, type(exc).__name__)
 
 
 def _register_groq_candidate(candidates: List[Dict[str, Any]]) -> None:
@@ -116,10 +176,15 @@ def _register_groq_candidate(candidates: List[Dict[str, Any]]) -> None:
         if not groq_api_key:
             return
         from langchain_groq import ChatGroq
-        groq_model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+        groq_model = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
+        if groq_model == "qwen/qwen3.8-27b":
+            _register_compatible_candidates(candidates, "groq")
+            return
         client = ChatGroq(
             model=groq_model,
             temperature=0.3,
+            max_retries=0,
+            timeout=DEFAULT_PROVIDER_TIMEOUT_SECONDS,
             groq_api_key=groq_api_key,
         )
         candidates.append(
@@ -141,16 +206,10 @@ def _register_gemini_candidate(candidates: List[Dict[str, Any]]) -> None:
     gemini_api_key = os.getenv("GEMINI_API_KEY")
     if not gemini_api_key:
         return
-    gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-    candidates.append(
-        {
-            "name": "gemini",
-            "type": "gemini",
-            "api_key": gemini_api_key,
-            "model": gemini_model,
-        }
-    )
-    logger.info(f"Gemini LLM candidate ready: {gemini_model}")
+    models = [os.getenv("GEMINI_MODEL") or "gemma-4-26b-a4b-it"]
+    models.extend(os.getenv("GEMINI_FALLBACK_MODELS", "gemma-4-31b-it").split(","))
+    for model in dict.fromkeys(filter(None, (value.strip() for value in models))):
+        candidates.append({"name": "gemini", "type": "gemini", "api_key": gemini_api_key, "model": model})
 
 
 def _register_openrouter_candidate(candidates: List[Dict[str, Any]]) -> None:
@@ -170,6 +229,8 @@ def _register_openrouter_candidate(candidates: List[Dict[str, Any]]) -> None:
         client = ChatOpenAI(
             model=openrouter_model,
             temperature=0.3,
+            max_retries=0,
+            timeout=DEFAULT_PROVIDER_TIMEOUT_SECONDS,
             api_key=openrouter_api_key,
             base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
         )
@@ -196,6 +257,8 @@ def _register_openai_candidate(candidates: List[Dict[str, Any]]) -> None:
         client = ChatOpenAI(
             model=openai_model,
             temperature=0.3,
+            max_retries=0,
+            timeout=DEFAULT_PROVIDER_TIMEOUT_SECONDS,
             api_key=openai_api_key,
         )
         candidates.append(
@@ -222,20 +285,7 @@ def invoke_candidate_text(candidate: Dict[str, Any], prompt: str, temperature: f
         return response.content if hasattr(response, "content") else str(response)
 
     if candidate_type == "gemini":
-        import google.generativeai as genai
-
-        genai.configure(api_key=candidate["api_key"])
-        model = genai.GenerativeModel(candidate["model"])
-        response = model.generate_content(
-            prompt,
-            generation_config={
-                "temperature": temperature,
-            },
-        )
-        text = getattr(response, "text", None)
-        if text:
-            return text
-        raise RuntimeError("Gemini returned empty text response")
+        return _invoke_google_text(candidate, prompt, {"temperature": temperature})
 
     raise RuntimeError(f"Unsupported LLM candidate type: {candidate_type}")
 
@@ -244,6 +294,10 @@ def invoke_candidate_structured(candidate: Dict[str, Any], prompt: str, schema_m
     """Invoke one LLM candidate and validate against a Pydantic schema."""
     candidate_type = candidate.get("type")
     if candidate_type == "langchain":
+        if candidate.get("name") == "nvidia":
+            schema = json.dumps(schema_model.model_json_schema(), ensure_ascii=False)
+            text = invoke_candidate_text(candidate, f"{prompt}\n\nReturn only valid JSON using this schema:\n{schema}")
+            return schema_model.model_validate(_extract_json_payload(text))
         client = candidate.get("client")
         if client is None:
             raise RuntimeError(f"LLM candidate '{candidate.get('name')}' has no client")
@@ -258,27 +312,35 @@ def invoke_candidate_structured(candidate: Dict[str, Any], prompt: str, schema_m
         return schema_model.model_validate(result)
 
     if candidate_type == "gemini":
-        import google.generativeai as genai
-
         schema_json = json.dumps(schema_model.model_json_schema(), ensure_ascii=False)
-        gemini_prompt = (
-            f"{prompt}\n\n"
-            "Tra ve DUY NHAT mot JSON hop le, khong them markdown fence.\n"
-            f"Schema Pydantic can tuan thu:\n{schema_json}"
-        )
-        genai.configure(api_key=candidate["api_key"])
-        model = genai.GenerativeModel(candidate["model"])
-        response = model.generate_content(
-            gemini_prompt,
-            generation_config={
-                "temperature": 0.2,
-                "response_mime_type": "application/json",
-            },
-        )
-        payload = _extract_json_payload(getattr(response, "text", "") or "")
-        return schema_model.model_validate(payload)
+        prompt = f"{prompt}\n\nReturn only valid JSON following this schema:\n{schema_json}"
+        config = {"temperature": 0.2}
+        if not candidate["model"].removeprefix("models/").startswith("gemma-"):
+            config["responseMimeType"] = "application/json"
+        return schema_model.model_validate(_extract_json_payload(_invoke_google_text(candidate, prompt, config)))
 
     raise RuntimeError(f"Unsupported LLM candidate type: {candidate_type}")
+
+
+def _invoke_google_text(candidate: Dict[str, Any], prompt: str, config: Dict[str, Any]) -> str:
+    from urllib.parse import quote
+
+    import httpx
+
+    model = quote(candidate["model"].removeprefix("models/"), safe="")
+    response = httpx.post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        headers={"x-goog-api-key": candidate["api_key"]},
+        json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": config},
+        timeout=DEFAULT_PROVIDER_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    candidates = response.json().get("candidates") or []
+    parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+    text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
+    if not text.strip():
+        raise RuntimeError("Google model returned no answer text")
+    return text
 
 
 def invoke_candidate_text_with_timeout(
@@ -289,9 +351,12 @@ def invoke_candidate_text_with_timeout(
 ) -> str:
     """Invoke one candidate with a hard timeout in sync contexts."""
     timeout = timeout_seconds or DEFAULT_PROVIDER_TIMEOUT_SECONDS
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(invoke_candidate_text, candidate, prompt, temperature)
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(invoke_candidate_text, candidate, prompt, temperature)
+    try:
         return future.result(timeout=timeout)
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
 
 def invoke_candidate_structured_with_timeout(
@@ -302,9 +367,12 @@ def invoke_candidate_structured_with_timeout(
 ) -> Any:
     """Invoke one structured candidate with a hard timeout in sync contexts."""
     timeout = timeout_seconds or DEFAULT_PROVIDER_TIMEOUT_SECONDS
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(invoke_candidate_structured, candidate, prompt, schema_model)
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(invoke_candidate_structured, candidate, prompt, schema_model)
+    try:
         return future.result(timeout=timeout)
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
 
 def _extract_json_payload(raw_text: str) -> Any:

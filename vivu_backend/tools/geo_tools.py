@@ -106,7 +106,9 @@ class GeoTools:
     """Cong cu dia ly cho cac agents - OSM Nominatim + OSRM."""
 
     def __init__(self):
-        self.osrm_base_url = "http://router.project-osrm.org"
+        import os
+        self.osrm_base_url = "https://router.project-osrm.org"
+        self.ors_api_key = os.getenv("ORS_API_KEY", "").strip()
         self.nominatim_url = "https://nominatim.openstreetmap.org/search"
         self.default_headers = {
             "User-Agent": "ViVuTravelPlanner/1.0 (OSM routing)",
@@ -245,7 +247,7 @@ class GeoTools:
                     }
                     if CACHE_AVAILABLE:
                         cache_key = generate_cache_key("geocode", location, country, use_vietmap)
-                        cache_set(cache_key, result, ttl=604800)
+                        cache_set(cache_key, result, ttl=86400)
                         variant_key = generate_cache_key("geocode", variant, country, use_vietmap)
                         cache_set(variant_key, result, ttl=604800)
                     return result
@@ -324,6 +326,7 @@ class GeoTools:
                     "duration_minutes": duration_minutes,
                     "route": [],
                     "source": "osrm",
+                    "distance_source": "road_api",
                 }
                 if CACHE_AVAILABLE:
                     cache_key = generate_cache_key(
@@ -333,7 +336,7 @@ class GeoTools:
                         profile,
                         use_vietmap,
                     )
-                    cache_set(cache_key, result, ttl=604800)
+                    cache_set(cache_key, result, ttl=86400)
                 return result
         except Exception as exc:
             logger.debug(f"OSRM routing failed for {origin} -> {destination}: {exc}")
@@ -351,10 +354,114 @@ class GeoTools:
                 "duration_minutes": estimate["duration_minutes"],
                 "route": [],
                 "source": "haversine_estimate",
+                "distance_source": "haversine_estimated",
             }
         except Exception as exc:
             logger.error(f"Haversine calculation failed: {exc}")
             return None
+
+    def calculate_distance_matrix(
+        self,
+        coords: List[Tuple[float, float]],
+        profile: str = "driving-car",
+    ) -> Dict[str, Any]:
+        """Compute NxN road distance (km) and duration (min) matrix via OSRM/ORS with 24h cache."""
+        if not coords:
+            return {"distances_km": [], "durations_min": [], "source": "empty"}
+        if len(coords) == 1:
+            return {"distances_km": [[0.0]], "durations_min": [[0.0]], "source": "trivial"}
+
+        rounded_coords = [(round(float(lat), 5), round(float(lon), 5)) for lat, lon in coords]
+        cache_key = None
+        if CACHE_AVAILABLE and generate_cache_key and cache_get:
+            cache_key = generate_cache_key("dist_matrix", rounded_coords, profile)
+            cached_result = cache_get(cache_key)
+            if isinstance(cached_result, dict) and cached_result.get("distances_km"):
+                return cached_result
+
+        # Optional OpenRouteService Matrix when ORS_API_KEY is configured
+        if self.ors_api_key:
+            try:
+                ors_profile = "driving-car" if self._route_profile_name(profile) == "driving" else "foot-walking"
+                ors_resp = requests.post(
+                    f"https://api.openrouteservice.org/v2/matrix/{ors_profile}",
+                    json={
+                        "locations": [[lon, lat] for lat, lon in rounded_coords],
+                        "metrics": ["distance", "duration"],
+                        "units": "km",
+                    },
+                    headers={"Authorization": self.ors_api_key, "Content-Type": "application/json"},
+                    timeout=8,
+                )
+                if ors_resp.ok:
+                    ors_data = ors_resp.json()
+                    distances = ors_data.get("distances")
+                    durations = ors_data.get("durations")
+                    if distances and durations:
+                        result = {
+                            "distances_km": [[round(float(d or 0.0), 2) for d in row] for row in distances],
+                            "durations_min": [[round(float(t or 0.0) / 60.0, 1) for t in row] for row in durations],
+                            "source": "ors",
+                            "distance_source": "road_api",
+                        }
+                        if CACHE_AVAILABLE and cache_key and cache_set:
+                            cache_set(cache_key, result, ttl=86400)
+                        return result
+            except Exception as exc:
+                logger.debug("ORS matrix failed: %s", exc)
+
+        # Primary keyless OSRM Table API
+        route_profile = self._route_profile_name(profile)
+        coord_str = ";".join(f"{lon},{lat}" for lat, lon in rounded_coords)
+        try:
+            osrm_resp = requests.get(
+                f"{self.osrm_base_url}/table/v1/{route_profile}/{coord_str}",
+                params={"annotations": "distance,duration"},
+                headers=self.default_headers,
+                timeout=8,
+            )
+            if osrm_resp.ok:
+                osrm_data = osrm_resp.json()
+                distances = osrm_data.get("distances")
+                durations = osrm_data.get("durations")
+                if distances and durations:
+                    result = {
+                        "distances_km": [[round(float(d or 0.0) / 1000.0, 2) for d in row] for row in distances],
+                        "durations_min": [[round(float(t or 0.0) / 60.0, 1) for t in row] for row in durations],
+                        "source": "osrm",
+                        "distance_source": "road_api",
+                    }
+                    if CACHE_AVAILABLE and cache_key and cache_set:
+                        cache_set(cache_key, result, ttl=86400)
+                    return result
+        except Exception as exc:
+            logger.debug("OSRM table matrix failed: %s", exc)
+
+        # Deterministic Haversine * 1.3 fallback
+        n = len(rounded_coords)
+        dist_matrix = [[0.0] * n for _ in range(n)]
+        dur_matrix = [[0.0] * n for _ in range(n)]
+        for i in range(n):
+            for j in range(n):
+                if i == j:
+                    continue
+                hv = self._haversine_distance(
+                    rounded_coords[i][0], rounded_coords[i][1],
+                    rounded_coords[j][0], rounded_coords[j][1],
+                )
+                est = self._estimate_profile_fallback(hv, profile)
+                dist_matrix[i][j] = est["distance_km"]
+                dur_matrix[i][j] = est["duration_minutes"]
+
+        result = {
+            "distances_km": dist_matrix,
+            "durations_min": dur_matrix,
+            "source": "haversine_estimate",
+            "distance_source": "haversine_estimated",
+        }
+        if CACHE_AVAILABLE and cache_key and cache_set:
+            cache_set(cache_key, result, ttl=86400)
+        return result
 
     def _haversine_distance(self, lat1, lon1, lat2, lon2):
         """Calculate haversine distance between two points in km."""

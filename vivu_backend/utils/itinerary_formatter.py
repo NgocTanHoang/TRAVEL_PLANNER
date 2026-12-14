@@ -78,7 +78,7 @@ def format_itinerary_to_json(
                 "loaiDiaDiem": dia_diem.loaiDiaDiem,
                 "viDo": float(dia_diem.viDo) if dia_diem.viDo else None,
                 "kinhDo": float(dia_diem.kinhDo) if dia_diem.kinhDo else None,
-                "giaVe": int(dia_diem.giaVe) if dia_diem.giaVe else 0,
+                "giaVe": int(dia_diem.giaVe) if dia_diem.giaVe is not None else None,
                 "gioMoCua": dia_diem.gioMoCua or "00:00",
                 "gioDongCua": dia_diem.gioDongCua or "23:59",
                 "dienThoai": dia_diem.dienThoai or None,
@@ -628,13 +628,13 @@ Bắt đầu tạo hướng dẫn lịch trình chi tiết."""
         logger.warning("LLM not available, returning basic description")
         return _generate_basic_description(json_data)
 
-    from tools.planning_tools import invoke_candidate_text
+    from tools.planning_tools import invoke_candidate_text_with_timeout
 
     errors: List[str] = []
-    for candidate in try_candidates:
+    for candidate in try_candidates[:3]:
         candidate_name = candidate.get("name", "unknown")
         try:
-            description = invoke_candidate_text(candidate, prompt, temperature=0.7)
+            description = invoke_candidate_text_with_timeout(candidate, prompt, temperature=0.7)
             logger.info("Generated itinerary description using provider: %s", candidate_name)
             return description
         except Exception as e:

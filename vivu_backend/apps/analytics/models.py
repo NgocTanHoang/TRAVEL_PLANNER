@@ -129,3 +129,76 @@ class YeuCauLoTrinh(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_loaiYeuCau_display()} - {self.diemDi} -> {self.diemDen}"
+
+
+class AIOperationLog(models.Model):
+    """Non-blocking telemetry log for Planner, Explore RAG, and Vivu AI Assistant."""
+
+    class Module(models.TextChoices):
+        PLANNER = "planner", _("Planner")
+        EXPLORE_RAG = "explore_rag", _("Explore RAG")
+        ASSISTANT = "assistant", _("Assistant")
+        OTHER = "other", _("Other")
+
+    class RetrievalMode(models.TextChoices):
+        FAST_LEXICAL = "fast_lexical", _("Fast Lexical")
+        HYBRID_RRF = "hybrid_rrf", _("Hybrid RRF")
+        HYBRID_RERANK = "hybrid_rerank", _("Hybrid Rerank")
+        NONE = "none", _("None")
+
+    class Status(models.TextChoices):
+        SUCCESS = "success", _("Success")
+        FALLBACK = "fallback", _("Fallback")
+        ERROR = "error", _("Error")
+
+    class Meta:
+        db_table = "AI_OPERATION_LOG"
+        verbose_name = _("Nhật ký vận hành AI")
+        verbose_name_plural = _("Nhật ký vận hành AI")
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["-created_at"]),
+            models.Index(fields=["module", "-created_at"]),
+            models.Index(fields=["status", "-created_at"]),
+            models.Index(fields=["model_name", "-created_at"]),
+        ]
+
+    created_at = models.DateTimeField(_("thời gian"), auto_now_add=True, db_index=True)
+    module = models.CharField(
+        _("module"),
+        max_length=32,
+        choices=Module.choices,
+        default=Module.OTHER,
+        db_index=True,
+    )
+    endpoint = models.CharField(_("endpoint"), max_length=120, blank=True, default="")
+    operation_name = models.CharField(_("tên tác vụ"), max_length=120, blank=True, default="")
+    provider = models.CharField(_("nhà cung cấp"), max_length=64, blank=True, default="local_hybrid")
+    model_name = models.CharField(_("tên model"), max_length=120, blank=True, default="", db_index=True)
+    retrieval_mode = models.CharField(
+        _("chế độ truy xuất"),
+        max_length=32,
+        choices=RetrievalMode.choices,
+        default=RetrievalMode.NONE,
+    )
+    latency_ms = models.FloatField(_("độ trễ (ms)"), default=0.0)
+    prompt_tokens = models.PositiveIntegerField(_("prompt tokens"), default=0)
+    completion_tokens = models.PositiveIntegerField(_("completion tokens"), default=0)
+    total_tokens = models.PositiveIntegerField(_("tổng tokens"), default=0)
+    estimated_cost_usd = models.FloatField(_("chi phí ước tính (USD)"), default=0.0)
+    tool_calls_count = models.PositiveIntegerField(_("số lượt gọi tool"), default=0)
+    tool_success_count = models.PositiveIntegerField(_("số tool thành công"), default=0)
+    poi_grounding_rate = models.FloatField(_("tỷ lệ grounding POI"), null=True, blank=True)
+    status = models.CharField(
+        _("trạng thái"),
+        max_length=20,
+        choices=Status.choices,
+        default=Status.SUCCESS,
+        db_index=True,
+    )
+    error_type = models.CharField(_("loại lỗi"), max_length=120, blank=True, default="")
+    error_message = models.TextField(_("chi tiết lỗi"), blank=True, default="")
+    trace_metadata = models.JSONField(_("trace metadata"), default=dict, blank=True)
+
+    def __str__(self) -> str:
+        return f"[{self.module}] {self.operation_name or self.endpoint} ({self.status})"

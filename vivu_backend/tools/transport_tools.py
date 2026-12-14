@@ -615,6 +615,68 @@ class TransportTools:
             'description': f'{method_names.get(method, method)} - {round(distance_km, 1)}km, ~{duration_minutes} phút'
         }
     
+    def estimate_local_transport_cost(
+        self,
+        total_local_km: float,
+        travelers: int = 1,
+        transport_mode: str = "",
+    ) -> Dict[str, Any]:
+        """Estimate intra-city transport cost using Vietnam fare rules (integer VND)."""
+        from services.pricing_config import LOCAL_TRANSPORT_RATES_VND_PER_KM, to_vnd_int
+
+        km = max(0.0, float(total_local_km or 0.0))
+        pax = max(1, int(travelers or 1))
+        mode_norm = str(transport_mode or "").strip().lower()
+
+        if mode_norm in {"car", "personal_car", "auto", "o_to"}:
+            tier = LOCAL_TRANSPORT_RATES_VND_PER_KM["personal_car"]
+        elif pax <= 2:
+            tier = LOCAL_TRANSPORT_RATES_VND_PER_KM["pax_1_2"]
+        elif pax <= 4:
+            tier = LOCAL_TRANSPORT_RATES_VND_PER_KM["pax_3_4"]
+        else:
+            tier = LOCAL_TRANSPORT_RATES_VND_PER_KM["pax_5_plus"]
+
+        rate_per_km = int(tier["rate_vnd_per_km"])
+        mode_label = str(tier["label"])
+        cost_vnd = to_vnd_int(km * rate_per_km)
+        return {
+            "distance_km": round(km, 2),
+            "travelers": pax,
+            "rate_per_km": rate_per_km,
+            "mode_label": mode_label,
+            "cost_vnd": cost_vnd,
+            "price_source": "estimated",
+        }
+
+    def estimate_intercity_personal_car_cost(
+        self,
+        distance_km: float,
+        round_trip: bool = True,
+    ) -> Dict[str, Any]:
+        """Estimate inter-city fuel + highway toll using dedicated pricing config."""
+        from services.pricing_config import INTERCITY_PERSONAL_CAR_RATES, to_vnd_int
+
+        one_way_km = max(0.0, float(distance_km or 0.0))
+        total_km = one_way_km * (2 if round_trip else 1)
+        fuel_rate = INTERCITY_PERSONAL_CAR_RATES["fuel_vnd_per_km"]
+        toll_rate = INTERCITY_PERSONAL_CAR_RATES["toll_vnd_per_km"]
+        toll_min_km = INTERCITY_PERSONAL_CAR_RATES["toll_min_one_way_km"]
+
+        fuel_cost = to_vnd_int(total_km * fuel_rate)
+        toll_cost = to_vnd_int(total_km * toll_rate) if one_way_km >= toll_min_km else 0
+        total_cost = fuel_cost + toll_cost
+        return {
+            "method": "car",
+            "method_name": "Ô tô cá nhân",
+            "distance_km": round(one_way_km, 2),
+            "total_distance_km": round(total_km, 2),
+            "fuel_cost_vnd": fuel_cost,
+            "toll_cost_vnd": toll_cost,
+            "cost_vnd": total_cost,
+            "price_source": "estimated",
+        }
+
     def _calculate_ground_transport_cost(
         self,
         distance_km: float,

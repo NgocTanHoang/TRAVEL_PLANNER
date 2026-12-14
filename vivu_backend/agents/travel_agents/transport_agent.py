@@ -55,10 +55,27 @@ class TransportAgent(BaseAgent):
                 state['transport_error'] = 'Cannot calculate route'
                 return state
             
-            # Đề xuất phương tiện
-            suggestion = self.transport_tools.suggest_transport(
-                origin, destination, route_info['distance_km']
-            )
+            preferred = str(
+                state.get('preferred_transport')
+                or (state.get('selected_transport') or {}).get('method')
+                or ''
+            ).strip().lower()
+
+            if preferred in {'car', 'personal_car', 'auto', 'o_to'}:
+                car_est = self.transport_tools.estimate_intercity_personal_car_cost(
+                    route_info['distance_km'],
+                    round_trip=True,
+                )
+                suggestion = {
+                    'method': 'car',
+                    'estimated_cost_vnd': car_est['cost_vnd'],
+                    'breakdown': car_est,
+                }
+            else:
+                # Đề xuất phương tiện
+                suggestion = self.transport_tools.suggest_transport(
+                    origin, destination, route_info['distance_km']
+                )
             
             # Thêm thông tin vào state
             state['transport'] = {

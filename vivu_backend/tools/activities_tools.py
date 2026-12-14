@@ -371,19 +371,23 @@ class ActivitiesTools:
         Returns:
             Tổng chi phí (VNĐ)
         """
+        from services.pricing_config import to_vnd_int
+
         total = 0
         for activity in activities:
-            # Ưu tiên price_per_person từ activity (giá thực tế từ database)
-            price = activity.get('price_per_person', 0)
-            
-            # Nếu không có price_per_person, thử lấy từ 'price'
-            if price == 0 or price is None:
-                price = activity.get('price', 0)
-            
+            if activity.get('price_status') == 'unknown' and activity.get('price_per_person') is None and activity.get('price') is None:
+                continue
+
+            raw_price = activity.get('price_per_person')
+            if raw_price is None:
+                raw_price = activity.get('price')
+
+            price = to_vnd_int(raw_price, default=0) if raw_price is not None else 0
+
             # Nếu vẫn không có giá từ database, estimate dựa trên category
-            # (chỉ khi không có giá thực tế)
-            source = activity.get('source', '').lower()
-            if (price == 0 or price is None) and 'database' not in source:
+            # (chỉ khi không có giá thực tế và không phải unknown)
+            source = str(activity.get('source', '') or '').lower()
+            if raw_price is None and 'database' not in source:
                 # Chỉ estimate nếu không phải từ database
                 activity_type = activity.get('type', 'sightseeing')
                 price = self.ACTIVITY_COSTS.get(activity_type, 0)

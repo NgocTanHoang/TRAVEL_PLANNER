@@ -217,6 +217,7 @@ class DongGop(models.Model):
     ]
     
     TRANG_THAI_CHOICES = [
+        ('cho_duyet', 'Chờ duyệt'),
         ('pending', 'Pending'),
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
@@ -226,6 +227,8 @@ class DongGop(models.Model):
     maNguoiDung = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name='dong_gops',
         db_column='maNguoiDung',
         verbose_name=_('người dùng')
@@ -269,5 +272,6 @@ class DongGop(models.Model):
     )
     
     def __str__(self) -> str:
-        return f"{self.loaiDongGop} by {self.maNguoiDung.tenDangNhap}"
+        actor = self.maNguoiDung.tenDangNhap if self.maNguoiDung else 'guest'
+        return f"{self.loaiDongGop} by {actor}"
 

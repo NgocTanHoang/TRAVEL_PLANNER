@@ -21,6 +21,17 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.exceptions import ValidationError
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.renderers import BaseRenderer, JSONRenderer
+from rest_framework_simplejwt.authentication import JWTAuthentication
+
+
+class ServerSentEventRenderer(BaseRenderer):
+    media_type = 'text/event-stream'
+    format = 'event-stream'
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        return data
 from django.utils import timezone
 from django.core.cache import cache
 from django.shortcuts import get_object_or_404
@@ -138,6 +149,7 @@ class TravelPlanPreviewView(APIView):
     Preview travel plan không lưu vào database
     Sử dụng 7 agents để tính toán nhanh
     """
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
     permission_classes = [AllowAny]
     
     def get(self, request):
@@ -285,11 +297,29 @@ def _build_travel_plan_state(validated_data: Dict[str, Any]) -> Dict[str, Any]:
         'interests': validated_data.get('interests', []),
     }
 
-    if validated_data.get('budget'):
-        state['max_budget'] = validated_data['budget']
+    raw_budget = validated_data.get('budget_limit') or validated_data.get('max_budget') or validated_data.get('budget')
+    if isinstance(raw_budget, dict):
+        raw_budget = raw_budget.get('total_vnd') or raw_budget.get('total') or raw_budget.get('budget_limit')
+    if raw_budget:
+        try:
+            state['max_budget'] = float(raw_budget)
+            state['budget_limit'] = float(raw_budget)
+        except (TypeError, ValueError):
+            pass
 
     if validated_data.get('selected_hotel'):
         state['selected_hotel'] = validated_data['selected_hotel']
+
+    if validated_data.get('special_notes'):
+        state['special_notes'] = str(validated_data['special_notes']).strip()[:1000]
+
+    if validated_data.get('prompt_context'):
+        state['prompt_context'] = str(validated_data['prompt_context']).strip()[:1500]
+
+    pref_transport = validated_data.get('preferred_transport') or validated_data.get('transport_preference')
+    if pref_transport:
+        state['transport_preference'] = str(pref_transport).strip()[:50]
+        state['preferred_transport'] = str(pref_transport).strip()[:50]
 
     return state
 
@@ -302,7 +332,18 @@ def _build_streaming_response_data(
     analytics_request_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     structured_output = result_state.get('itinerary_json')
-    weather_snapshot = _fetch_destination_weather(validated_data.get('destination'))
+    start_date_val = validated_data.get('start_date')
+    start_date_str = start_date_val.strftime('%Y-%m-%d') if hasattr(start_date_val, 'strftime') else str(start_date_val or '')
+    weather_snapshot = _fetch_destination_weather(
+        validated_data.get('destination'),
+        start_date=start_date_str or None,
+        days=int(validated_data.get('days') or 3),
+    )
+    if isinstance(structured_output, dict) and isinstance(weather_snapshot, dict):
+        daily_forecast = weather_snapshot.get('daily_forecast') or []
+        for idx, day_obj in enumerate(structured_output.get('daily_itinerary') or []):
+            if isinstance(day_obj, dict) and not day_obj.get('weather') and idx < len(daily_forecast):
+                day_obj['weather'] = daily_forecast[idx]
 
     saved_itinerary = None
     if request.user.is_authenticated:
@@ -333,7 +374,9 @@ def _build_streaming_response_data(
             'restaurants': result_state.get('restaurants', []),
             'budget': result_state.get('budget', {}),
             'itinerary': result_state.get('itinerary', {}),
+            'itinerary_json': structured_output,
             'structured_output': structured_output,
+            'validation': result_state.get('itinerary_validation'),
             'weather': weather_snapshot,
         },
         'costs': {
@@ -418,6 +461,11 @@ def _stream_travel_plan_events(thread_id: str):
             yield ': keep-alive\n\n'
 
         if run_state.get('status') in {'completed', 'failed'}:
+            if not events:
+                trailing_events = get_events_since(thread_id, last_event_id)
+                for event in trailing_events:
+                    last_event_id = int(event.get('id', last_event_id))
+                    yield _sse_message(event.get('event', 'message'), event.get('data', {}))
             break
 
         if idle_cycles > 300:
@@ -449,7 +497,7 @@ def _guarded_stream_events(thread_id: str):
 def _sync_stream_events(thread_id):
     for chunk in _guarded_stream_events(thread_id):
         if chunk is None:
-            time.sleep(1)
+            time.sleep(0.25)
         else:
             yield chunk
 
@@ -460,11 +508,20 @@ async def _async_stream_events(thread_id):
     try:
         while (chunk := await sync_to_async(next)(events, end)) is not end:
             if chunk is None:
-                await asyncio.sleep(1)
+                await asyncio.sleep(0.25)
             else:
                 yield chunk
     finally:
         await sync_to_async(events.close)()
+
+
+def _run_coro_in_fresh_loop(coro):
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        loop.close()
 
 
 def _stream_response(request, thread_id):
@@ -585,7 +642,7 @@ def _execute_travel_plan_run(request, validated_data: Dict[str, Any], thread_id:
 
         if use_langgraph_workflow:
             try:
-                result_state = asyncio.run(run_langgraph_plan())
+                result_state = _run_coro_in_fresh_loop(run_langgraph_plan())
                 if result_state.get('status') == 'error':
                     raise RuntimeError(result_state.get('error', 'LangGraph workflow returned error state'))
                 workflow_engine = "langgraph"
@@ -601,10 +658,10 @@ def _execute_travel_plan_run(request, validated_data: Dict[str, Any], thread_id:
                     'message': 'Luồng LangGraph gặp sự cố, hệ thống đang chuyển sang lớp điều phối dự phòng.',
                     'completed_steps': [],
                 })
-                result_state = asyncio.run(run_orchestrator_plan())
+                result_state = _run_coro_in_fresh_loop(run_orchestrator_plan())
                 workflow_engine = "orchestrator_fallback"
         else:
-            result_state = asyncio.run(run_orchestrator_plan())
+            result_state = _run_coro_in_fresh_loop(run_orchestrator_plan())
 
         if result_state.get('status') == 'error':
             raise RuntimeError(result_state.get('error', 'Đã xảy ra lỗi không xác định trong quá trình lập kế hoạch.'))
@@ -668,7 +725,9 @@ def _execute_travel_plan_run(request, validated_data: Dict[str, Any], thread_id:
 class TravelPlanCreateView(APIView):
     """POST /api/v1/travel-plans/ voi SSE streaming."""
 
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
     permission_classes = [AllowAny]
+    renderer_classes = [ServerSentEventRenderer, JSONRenderer]
 
     @extend_schema(request=TravelPlanRequestSerializer, responses={(200, 'text/event-stream'): OpenApiTypes.STR})
     def post(self, request):
@@ -737,7 +796,9 @@ class TravelPlanCreateView(APIView):
 class TravelPlanStreamView(APIView):
     """GET /api/v1/travel-plans/stream/<thread_id>/ de reconnect."""
 
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
     permission_classes = [AllowAny]
+    renderer_classes = [ServerSentEventRenderer, JSONRenderer]
 
     @extend_schema(responses={(200, 'text/event-stream'): OpenApiTypes.STR})
     def get(self, request, thread_id: str):
@@ -862,27 +923,24 @@ def _resolve_destination_coordinates(destination: Optional[str]) -> Optional[Dic
     return None
 
 
-def _fetch_destination_weather(destination: Optional[str]) -> Optional[Dict[str, Any]]:
-    """Lay snapshot weather backend-side de phuc vu integration flow."""
+def _fetch_destination_weather(
+    destination: Optional[str],
+    start_date: Optional[str] = None,
+    days: int = 3,
+) -> Optional[Dict[str, Any]]:
+    """Lay snapshot weather & du bao tung ngay qua Open-Meteo (fallback OpenWeather)."""
     coords = _resolve_destination_coordinates(destination)
-    api_key = os.getenv("OPENWEATHER_API_KEY")
-    if not coords or not api_key:
+    if not coords:
         return None
 
     try:
-        response = requests.get(
-            "https://api.openweathermap.org/data/2.5/weather",
-            params={
-                "lat": coords["lat"],
-                "lon": coords["lon"],
-                "appid": api_key,
-                "units": "metric",
-                "lang": "vi",
-            },
-            timeout=8,
+        from tools.weather_tools import get_weather_tools
+        payload = get_weather_tools().get_current_weather_snapshot(
+            coords["lat"],
+            coords["lon"],
+            start_date=start_date,
+            days=days,
         )
-        response.raise_for_status()
-        payload = response.json()
         if not isinstance(payload, dict):
             return None
         payload["requested_destination"] = destination
@@ -1195,6 +1253,7 @@ class SaveTravelPlanView(APIView):
     Luu ban ke hoach du lich da duoc generate vao bang LichTrinh cua nguoi dung.
     """
 
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
     permission_classes = [AllowAny]
 
     def post(self, request):

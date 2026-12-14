@@ -5,6 +5,7 @@ Sử dụng LangChain + LLM để hỏi-đáp về điểm đến và gợi ý h
 """
 
 import os
+from django.conf import settings
 import logging
 from typing import List, Dict, Any, Optional
 from pathlib import Path
@@ -14,10 +15,14 @@ logger = logging.getLogger(__name__)
 # LangChain imports
 try:
     from langchain_openai import ChatOpenAI
-    from langchain.prompts import ChatPromptTemplate, SystemMessagePromptTemplate, HumanMessagePromptTemplate
-    from langchain.chains import LLMChain
-    from langchain.memory import ConversationBufferMemory
-    from langchain.schema import HumanMessage, AIMessage
+    from langchain_core.prompts import ChatPromptTemplate, SystemMessagePromptTemplate, HumanMessagePromptTemplate
+    from langchain_core.messages import HumanMessage, AIMessage
+    try:
+        from langchain.chains import LLMChain
+        from langchain.memory import ConversationBufferMemory
+    except ImportError:
+        LLMChain = None
+        ConversationBufferMemory = None
     LANGCHAIN_AVAILABLE = True
 except ImportError:
     LANGCHAIN_AVAILABLE = False
@@ -58,7 +63,7 @@ class TravelChatbot:
         self._initialize_llm(model_name)
         
         # Initialize memory (only if LangChain is available)
-        if LANGCHAIN_AVAILABLE:
+        if LANGCHAIN_AVAILABLE and ConversationBufferMemory is not None:
             self.memory = ConversationBufferMemory(
                 memory_key="chat_history",
                 return_messages=True
@@ -79,6 +84,31 @@ class TravelChatbot:
             logger.error("LangChain not available")
             return
         
+        # Share the ordered provider chain with the planner; fail over on invocation errors.
+        if os.getenv('LLM_PROVIDER_CHAIN', '').strip():
+            from langchain_core.runnables import RunnableLambda
+            from tools.planning_tools import get_llm_candidates, invoke_candidate_text
+
+            def google_runnable(candidate):
+                def generate(messages):
+                    prompt = messages if isinstance(messages, str) else "\n\n".join(
+                        str(message.content) for message in messages
+                    )
+                    return invoke_candidate_text(candidate, prompt)
+                return RunnableLambda(generate)
+
+            candidates = get_llm_candidates()
+            clients = [
+                google_runnable(candidate) if candidate["type"] == "gemini" else candidate["client"]
+                for candidate in candidates
+            ]
+            if clients:
+                self.llm = clients[0].with_fallbacks(clients[1:])
+                self._provider_chain_enabled = True
+                self.model_name = candidates[0]["model"]
+                self.llm_provider = candidates[0]["name"]
+                return
+
         # Priority 1: Try Groq
         if self.llm_provider == 'groq' or (self.llm_provider == 'openai' and os.getenv('GROQ_API_KEY')):
             try:
@@ -89,7 +119,9 @@ class TravelChatbot:
                     self.llm = ChatGroq(
                         model=groq_model,
                         temperature=self.temperature,
-                        groq_api_key=groq_api_key
+                        groq_api_key=groq_api_key,
+                        timeout=settings.ASSISTANT_LLM_TIMEOUT_SECONDS,
+                        max_retries=0
                     )
                     logger.info(f"Initialized Groq LLM: {groq_model}")
                     return
@@ -108,7 +140,9 @@ class TravelChatbot:
                     self.llm = ChatOpenAI(
                         model=fallback_model,
                         temperature=self.temperature,
-                        api_key=openai_api_key
+                        api_key=openai_api_key,
+                        timeout=settings.ASSISTANT_LLM_TIMEOUT_SECONDS,
+                        max_retries=0
                     )
                     logger.info(f"Initialized Fallback LLM: {fallback_model}")
                     return
@@ -126,7 +160,9 @@ class TravelChatbot:
             self.llm = ChatOpenAI(
                 model=model,
                 temperature=self.temperature,
-                api_key=api_key
+                api_key=api_key,
+                timeout=settings.ASSISTANT_LLM_TIMEOUT_SECONDS,
+                max_retries=0
             )
             logger.info(f"Initialized OpenAI LLM: {model}")
         
@@ -239,6 +275,14 @@ Nếu không có thông tin trong context, hãy dựa vào kiến thức của b
             # Get chat history từ memory
             chat_history = self.memory.chat_memory.messages if self.memory else []
             
+            if getattr(self, '_provider_chain_enabled', False) or LLMChain is None:
+                result = self.llm.invoke(prompt_template.format_messages(user_message=user_message))
+                response = result.content if hasattr(result, 'content') else str(result)
+                if self.memory:
+                    self.memory.chat_memory.add_user_message(user_message)
+                    self.memory.chat_memory.add_ai_message(response)
+                return {'response': response, 'context_used': bool(context), 'destination': destination}
+
             # Tạo chain với memory
             chain = LLMChain(
                 llm=self.llm,

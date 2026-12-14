@@ -29,6 +29,9 @@ class AmadeusTools:
         self.api_key = os.getenv('AMADEUS_API_KEY', '')
         self.api_secret = os.getenv('AMADEUS_API_SECRET', '')
         self.environment = os.getenv('AMADEUS_ENVIRONMENT', 'test')  # 'test' or 'production'
+        if os.getenv('ENABLE_LEGACY_AMADEUS', '').strip() != '1':
+            self.client = None
+            return
         
         if not self.api_key or not self.api_secret:
             logger.warning("Amadeus API credentials not set. Set AMADEUS_API_KEY and AMADEUS_API_SECRET in .env")
@@ -51,6 +54,8 @@ class AmadeusTools:
     
     def is_available(self) -> bool:
         """Kiểm tra xem Amadeus API có khả dụng không"""
+        if os.getenv("ENABLE_LEGACY_AMADEUS", "").strip() != "1":
+            return False
         return self.client is not None
 
     def _run_with_timeout(self, func, *args, **kwargs):

@@ -3,6 +3,8 @@ from rest_framework import status, generics, filters
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.authentication import SessionAuthentication
+from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework_simplejwt.views import TokenObtainPairView
 from django.db.models import Count, Avg, Q
@@ -101,52 +103,99 @@ class PlaceListView(generics.ListAPIView):
 
 
 class PlaceSearchView(APIView):
-    """Search places and save history."""
+    """Search places using HybridSearchService (tiered fast lexical / BM25 + Vector + RRF + Rerank) and save history."""
     permission_classes = [AllowAny]
-    
+
     def get(self, request):
         query = request.query_params.get('q', '').strip()
-        
+
         if not query:
             return Response({
                 'results': [],
                 'count': 0,
                 'query': ''
             })
-        
-        # Search places
-        places = DiaDiem.objects.filter(
-            trangThai='active'
-        ).filter(
-            Q(tenDiaDiem__icontains=query) |
-            Q(moTa__icontains=query) |
-            Q(diaChi__icontains=query) |
-            Q(maTinhThanh__tenTinhThanh__icontains=query)
-        ).select_related('maTinhThanh')[:50]
-        
-        serializer = DiaDiemListSerializer(places, many=True)
-        results_data = serializer.data
-        
-        # Save search history if user is authenticated
-        if request.user.is_authenticated:
-            first_place = places.first()
+
+        province = (request.query_params.get('province') or request.query_params.get('city') or '').strip() or None
+        category = (request.query_params.get('category') or '').strip() or None
+
+        def _opt_float(key: str):
+            raw = request.query_params.get(key)
+            if raw in (None, ''):
+                return None
+            try:
+                return float(raw)
+            except (TypeError, ValueError):
+                return None
+
+        max_price = _opt_float('max_price')
+        min_rating = _opt_float('min_rating')
+        lat = _opt_float('lat')
+        lng = _opt_float('lng')
+        radius_km = _opt_float('radius')
+        try:
+            limit = max(1, min(50, int(request.query_params.get('limit', 50))))
+        except (TypeError, ValueError):
+            limit = 50
+
+        from services.hybrid_search import get_hybrid_search_service
+
+        hits = get_hybrid_search_service().search(
+            query=query,
+            province=province,
+            category=category,
+            max_price_vnd=max_price,
+            min_rating=min_rating,
+            lat=lat,
+            lng=lng,
+            radius_km=radius_km,
+            top_k=limit,
+        )
+
+        ordered_ids = [hit.place_id for hit in hits]
+        places_by_id = {
+            p.pk: p
+            for p in DiaDiem.objects.filter(
+                pk__in=ordered_ids,
+                trangThai='active',
+            ).select_related('maTinhThanh').prefetch_related('hinh_anhs')
+        }
+        ordered_places = [places_by_id[pid] for pid in ordered_ids if pid in places_by_id]
+        hit_by_id = {hit.place_id: hit for hit in hits}
+
+        serializer = DiaDiemListSerializer(ordered_places, many=True)
+        results_data = []
+        for item in serializer.data:
+            pid = item.get('maDiaDiem')
+            hit = hit_by_id.get(pid)
+            if hit:
+                item['retrieval_mode'] = hit.retrieval_mode
+                item['match_reason'] = hit.match_reason
+                item['rrf_score'] = hit.rrf_score
+                item['rerank_score'] = hit.rerank_score
+                item['sources'] = hit.sources
+            results_data.append(item)
+
+        if request.user.is_authenticated and ordered_places:
             LichSuTimKiem.objects.create(
                 maNguoiDung=request.user,
-                tuKhoa=query,
-                soKetQua=places.count(),
-                maDiaDiem=first_place
+                tuKhoa=query[:255],
+                soKetQua=len(results_data),
+                maDiaDiem=ordered_places[0]
             )
-        
+
         return Response({
             'results': results_data,
-            'count': places.count(),
-            'query': query
+            'count': len(results_data),
+            'query': query,
+            'retrieval_mode': hits[0].retrieval_mode if hits else 'fast_lexical',
         })
 
 
 class PlaceDetailView(generics.RetrieveAPIView):
     """Place detail with images and reviews."""
     serializer_class = DiaDiemDetailSerializer
+    authentication_classes = [JWTAuthentication, SessionAuthentication]
     permission_classes = [AllowAny]
     queryset = DiaDiem.objects.all()
     lookup_field = 'maDiaDiem'
@@ -155,6 +204,7 @@ class PlaceDetailView(generics.RetrieveAPIView):
 
 class PlaceEnrichedDetailView(APIView):
     """Place detail with web search enrichment."""
+    authentication_classes = [JWTAuthentication, SessionAuthentication]
     permission_classes = [AllowAny]
     
     def get(self, request, id):
@@ -167,9 +217,27 @@ class PlaceEnrichedDetailView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
         
         # Serialize place data
-        serializer = DiaDiemDetailSerializer(place)
+        serializer = DiaDiemDetailSerializer(place, context={'request': request})
         place_data = serializer.data
         
+        # Open-source on-demand enrichment (Wikipedia / Wikidata / OSM Overpass)
+        enrich_open = request.query_params.get('enrich_open', 'auto').lower()
+        if enrich_open != 'false':
+            try:
+                from services.open_place_enrichment import enrich_place_on_demand
+                from services.recommendation_score import assign_data_tier, compute_data_completeness_q, is_rich_description
+
+                tier = assign_data_tier(compute_data_completeness_q(place), place.loaiDiaDiem)
+                needs_enrichment = (
+                    enrich_open == 'true'
+                    or (tier in (1, 2) and (not is_rich_description(place.moTa) or not place.gioMoCua))
+                )
+                if needs_enrichment:
+                    enrich_place_on_demand(place, force=(enrich_open == 'true'))
+                    place_data = DiaDiemDetailSerializer(place, context={'request': request}).data
+            except Exception as e:
+                logger.warning(f"Failed open-source enrichment: {e}")
+
         # Enrich with web search if requested
         search_web = request.query_params.get('search_web', 'false').lower() == 'true'
         if search_web:
@@ -1001,3 +1069,159 @@ class ReverseGeocodeView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+
+
+class OptimizeTripRouteView(APIView):
+    """Fast deterministic 2-opt TSP route re-optimization for a saved trip (<50ms, no LLM calls)."""
+
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, trip_id: int):
+        import json
+        import time
+        from django.db import transaction
+        from rest_framework.authentication import SessionAuthentication
+        from rest_framework_simplejwt.authentication import JWTAuthentication
+        from agents.utils.spatial_routing import (
+            estimate_transport_profile,
+            extract_coordinates,
+            haversine_km,
+        )
+        from apps.analytics.telemetry import record_ai_operation
+        from apps.users.workspaces import details, sync_trip_places, trip_days
+        from services.route_optimizer import get_route_optimization_service
+
+        started = time.perf_counter()
+        trip = LichTrinh.objects.filter(pk=trip_id).first()
+        if trip is None:
+            return Response({"error": "Không tìm thấy chuyến đi."}, status=status.HTTP_404_NOT_FOUND)
+        if trip.maNguoiDung_id != request.user.pk:
+            return Response({"error": "Bạn không có quyền chỉnh sửa chuyến đi này."}, status=status.HTTP_403_FORBIDDEN)
+
+        data = details(trip)
+        days = trip_days(trip, data)
+        if not days:
+            return Response({
+                "trip_id": trip.pk,
+                "optimized_days": [],
+                "daily_itinerary": [],
+                "distance_before_km": 0.0,
+                "distance_after_km": 0.0,
+                "distance_saved_km": 0.0,
+                "distance_saved_pct": 0.0,
+                "optimization_ms": 0.0,
+            })
+
+        day_param = request.data.get("day") if isinstance(request.data, dict) else None
+        if day_param is None:
+            day_param = request.query_params.get("day")
+
+        if day_param not in (None, ""):
+            try:
+                target_day = int(day_param)
+                if not 1 <= target_day <= len(days):
+                    raise ValueError()
+            except (TypeError, ValueError):
+                return Response({"error": "Tham số ngày không hợp lệ."}, status=status.HTTP_400_BAD_REQUEST)
+            target_indices = [target_day - 1]
+        else:
+            target_indices = list(range(len(days)))
+
+        # Hydrate missing coordinates from DiaDiem by place_id
+        candidate_ids = {
+            int(stop["place_id"])
+            for day_obj in days
+            for stop in (day_obj.get("timeline") or [])
+            if isinstance(stop, dict) and str(stop.get("place_id", "")).isdigit()
+        }
+        coords_by_id = {}
+        if candidate_ids:
+            for pid, vlat, vlng in DiaDiem.objects.filter(
+                pk__in=candidate_ids, trangThai="active"
+            ).values_list("pk", "viDo", "kinhDo"):
+                if vlat is not None and vlng is not None:
+                    coords_by_id[int(pid)] = (float(vlat), float(vlng))
+
+        optimizer = get_route_optimization_service()
+        total_before = 0.0
+        total_after = 0.0
+
+        def _stop_coord(stop):
+            c = extract_coordinates(stop)
+            if c is not None:
+                return c
+            if isinstance(stop, dict) and str(stop.get("place_id", "")).isdigit():
+                return coords_by_id.get(int(stop["place_id"]))
+            return None
+
+        for idx in target_indices:
+            day_obj = dict(days[idx])
+            timeline = list(day_obj.get("timeline") or [])
+            opt = optimizer.optimize_day_route_2opt(timeline, coord_getter=_stop_coord)
+            total_before += opt.distance_before_km
+            total_after += opt.distance_after_km
+
+            ordered = []
+            for pos, stop in enumerate(opt.ordered_pois):
+                stop_copy = dict(stop) if isinstance(stop, dict) else {"name": str(stop)}
+                c_cur = _stop_coord(stop_copy)
+                if c_cur is not None and stop_copy.get("lat") is None:
+                    stop_copy["lat"], stop_copy["lng"] = c_cur
+                if pos + 1 < len(opt.ordered_pois):
+                    c_next = _stop_coord(opt.ordered_pois[pos + 1])
+                    if c_cur is not None and c_next is not None:
+                        stop_copy["transport_to_next"] = estimate_transport_profile(haversine_km(c_cur, c_next))
+                else:
+                    stop_copy["transport_to_next"] = estimate_transport_profile(0.0)
+                ordered.append(stop_copy)
+
+            day_obj["timeline"] = ordered
+            day_obj["route_flow"] = [
+                str(s.get("place_id"))
+                for s in ordered
+                if isinstance(s, dict) and s.get("place_id") not in (None, "")
+            ]
+            days[idx] = day_obj
+
+        with transaction.atomic():
+            data["daily_itinerary"] = days
+            trip.chiTiet = json.dumps(data, ensure_ascii=False)
+            trip.save(update_fields=["chiTiet"])
+            sync_trip_places(trip, [d.get("timeline", []) for d in days])
+
+        saved_km = max(0.0, total_before - total_after)
+        saved_pct = (100.0 * saved_km / total_before) if total_before > 0 else 0.0
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+
+        record_ai_operation(
+            module="planner",
+            endpoint=f"/api/trips/{trip_id}/optimize-route/",
+            operation_name="optimize_route_2opt",
+            provider="local_optimizer",
+            model_name="knn+2opt-tsp",
+            retrieval_mode="none",
+            latency_ms=elapsed_ms,
+            tool_calls_count=len(target_indices),
+            tool_success_count=len(target_indices),
+            status="success",
+            trace_metadata={
+                "trip_id": trip.pk,
+                "optimized_days": [i + 1 for i in target_indices],
+                "distance_before_km": round(total_before, 3),
+                "distance_after_km": round(total_after, 3),
+                "distance_saved_km": round(saved_km, 3),
+                "distance_saved_pct": round(saved_pct, 2),
+            },
+        )
+
+        return Response({
+            "trip_id": trip.pk,
+            "optimized_days": [i + 1 for i in target_indices],
+            "daily_itinerary": days,
+            "distance_before_km": round(total_before, 3),
+            "distance_after_km": round(total_after, 3),
+            "distance_saved_km": round(saved_km, 3),
+            "distance_saved_pct": round(saved_pct, 2),
+            "optimization_ms": round(elapsed_ms, 3),
+        })

@@ -1,24 +1,24 @@
-"""Weather proxy views for the API app."""
+"""Weather proxy views for the API app (Open-Meteo primary + OpenWeather fallback)."""
 from __future__ import annotations
 
-import os
-from typing import Any
-
-import requests
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from tools.weather_tools import get_weather_tools
+
 
 class WeatherProxyView(APIView):
-    """Proxy current weather data from OpenWeather using backend-held API key."""
+    """Serve current weather and multi-day forecast via Open-Meteo (with OpenWeather fallback)."""
 
     permission_classes = [AllowAny]
 
     def get(self, request):
         lat = request.query_params.get("lat")
         lon = request.query_params.get("lon")
+        start_date = request.query_params.get("start_date")
+        days_raw = request.query_params.get("days", "3")
 
         if lat is None or lon is None:
             return Response(
@@ -29,55 +29,22 @@ class WeatherProxyView(APIView):
         try:
             lat_value = float(lat)
             lon_value = float(lon)
+            days_value = max(1, min(16, int(days_raw)))
         except (TypeError, ValueError):
             return Response(
                 {"error": "lat hoặc lon không hợp lệ."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        api_key = os.getenv("OPENWEATHER_API_KEY")
-        if not api_key:
+        payload = get_weather_tools().get_current_weather_snapshot(
+            lat_value,
+            lon_value,
+            start_date=start_date,
+            days=days_value,
+        )
+        if not payload:
             return Response(
-                {"error": "OPENWEATHER_API_KEY chưa được cấu hình ở backend."},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
-
-        try:
-            response = requests.get(
-                "https://api.openweathermap.org/data/2.5/weather",
-                params={
-                    "lat": lat_value,
-                    "lon": lon_value,
-                    "appid": api_key,
-                    "units": "metric",
-                    "lang": "vi",
-                },
-                timeout=8,
-            )
-            payload: Any = response.json()
-        except requests.Timeout:
-            return Response(
-                {"error": "Yêu cầu thời tiết bị timeout."},
-                status=status.HTTP_504_GATEWAY_TIMEOUT,
-            )
-        except requests.RequestException as exc:
-            return Response(
-                {"error": f"Không thể kết nối OpenWeather: {exc}"},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-        except ValueError:
-            return Response(
-                {"error": "Phản hồi thời tiết không phải JSON hợp lệ."},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-
-        if not response.ok:
-            return Response(
-                {
-                    "error": "OpenWeather trả lỗi.",
-                    "status_code": response.status_code,
-                    "details": payload,
-                },
+                {"error": "Không thể lấy dữ liệu thời tiết."},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 

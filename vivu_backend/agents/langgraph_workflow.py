@@ -511,7 +511,12 @@ class LangGraphTravelWorkflow:
         if not self.app:
             raise ValueError("Workflow not available (graph build failed)")
 
+        import time
+        from apps.analytics.telemetry import record_ai_operation
+
+        started = time.perf_counter()
         self.progress_callback = progress_callback
+        final_state: Dict[str, Any] = {}
         try:
             state: TravelPlanningState = {
                 "status": "in_progress",
@@ -540,6 +545,51 @@ class LangGraphTravelWorkflow:
             return final_state
         finally:
             self.progress_callback = None
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            agent_metrics = final_state.get("agent_metrics") or {}
+            planning_metrics = agent_metrics.get("planning_agent") if isinstance(agent_metrics, dict) else {}
+            planning_metrics = planning_metrics if isinstance(planning_metrics, dict) else {}
+            tok_usage = final_state.get("llm_token_usage") or {}
+            if not isinstance(tok_usage, dict):
+                tok_usage = {}
+            prompt_tok = int(planning_metrics.get("input_count") or tok_usage.get("prompt_tokens") or 0)
+            comp_tok = int(planning_metrics.get("output_count") or tok_usage.get("completion_tokens") or 0)
+            total_tok = int(planning_metrics.get("total_count") or tok_usage.get("total") or (prompt_tok + comp_tok))
+            completed = final_state.get("completed_steps") or []
+            wf_status = final_state.get("status")
+            if wf_status == "error":
+                op_status = "error"
+            elif final_state.get("planning_error") or any(
+                k.endswith("_error") and final_state.get(k) for k in final_state
+            ):
+                op_status = "fallback"
+            else:
+                op_status = "success"
+            record_ai_operation(
+                module="planner",
+                endpoint="/api/v1/travel-plans/",
+                operation_name="langgraph_travel_workflow",
+                provider=str(planning_metrics.get("provider") or "langgraph_multi_agent"),
+                model_name=str(planning_metrics.get("model") or "rule_based_fallback"),
+                retrieval_mode="none",
+                latency_ms=elapsed_ms,
+                prompt_tokens=prompt_tok,
+                completion_tokens=comp_tok,
+                total_tokens=total_tok,
+                estimated_cost_usd=planning_metrics.get("estimated_cost_usd"),
+                tool_calls_count=len(completed) if isinstance(completed, list) else 0,
+                tool_success_count=len(completed) if (isinstance(completed, list) and op_status != "error") else 0,
+                poi_grounding_rate=planning_metrics.get("poi_llm_candidate_rate") if not final_state.get("planning_error") else None,
+                status=op_status,
+                error_type=str(final_state.get("error_type") or ""),
+                error_message=str(final_state.get("error") or final_state.get("planning_error") or ""),
+                trace_metadata={
+                    "completed_steps": completed if isinstance(completed, list) else [],
+                    "destination": str(final_state.get("destination") or ""),
+                    "days": final_state.get("days"),
+                    "route_optimization": final_state.get("route_optimization_metrics") or {},
+                },
+            )
 
 
 async def run_travel_workflow(

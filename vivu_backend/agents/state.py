@@ -158,6 +158,10 @@ class DailyItinerary(StrictBaseModel):
     timeline: List[TimelineItem] = Field(
         description="Danh sach cac moc thoi gian va hoat dong trong ngay"
     )
+    weather: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Thoi tiet du bao theo ngay cho lich trinh",
+    )
 
 
 class TripOverview(StrictBaseModel):
@@ -186,8 +190,16 @@ class BudgetAnalytics(StrictBaseModel):
         description="Tong tien ve vao cong, tham quan"
     )
     emergency_buffer: int = Field(
-        description="Quy du phong phat sinh tu dong trich lap 10-15 phan tram"
+        default=0,
+        description="Quy du phong phat sinh"
     )
+    total_cost: Optional[int] = Field(default=None, description="Tong chi phi 4 hang muc")
+    cost_per_person: Optional[int] = Field(default=None, description="Chi phi binh quan moi nguoi")
+    budget_limit: Optional[int] = Field(default=None, description="Han muc ngan sach nguoi dung")
+    is_within_budget: Optional[bool] = Field(default=None, description="Co nam trong ngan sach hay khong")
+    over_budget_vnd: Optional[int] = Field(default=None, description="So tien vuot ngan sach (VND)")
+    budget_suggestions: List[str] = Field(default_factory=list, description="De xuat dieu chinh ngan sach")
+    price_source: Optional[str] = Field(default=None, description="Nguon gia luu tru / van chuyen")
 
 
 class PackingChecklist(StrictBaseModel):

@@ -183,7 +183,13 @@ def _coerce_coordinate(latitude: Any, longitude: Any) -> Optional[Coordinate]:
     try:
         if latitude is None or longitude is None:
             return None
-        return (float(latitude), float(longitude))
+        lat = float(latitude)
+        lng = float(longitude)
+        if not (math.isfinite(lat) and math.isfinite(lng)):
+            return None
+        if abs(lat) < 1e-6 and abs(lng) < 1e-6:
+            return None
+        return (lat, lng)
     except (TypeError, ValueError):
         return None
 

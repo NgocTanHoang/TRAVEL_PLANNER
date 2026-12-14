@@ -25,6 +25,9 @@ class TravelPlanRequestSerializer(serializers.Serializer):
         help_text="Sở thích du lịch"
     )
     selected_hotel = serializers.DictField(required=False, help_text="Khách sạn đã chọn")
+    special_notes = serializers.CharField(required=False, allow_blank=True, max_length=1000, help_text="Ghi chú đặc biệt (trẻ em, thú cưng, phương tiện riêng)")
+    prompt_context = serializers.CharField(required=False, allow_blank=True, max_length=1500, help_text="Mô tả gốc từ người dùng")
+    transport_preference = serializers.CharField(required=False, allow_blank=True, max_length=50, help_text="Phương tiện ưu tiên")
 
 
 class TravelPlanPreviewQuerySerializer(serializers.Serializer):
@@ -59,6 +62,9 @@ class Step4ConfirmPlanSerializer(Step3BudgetSuggestionSerializer):
     """Request serializer cho Step 4 plan generation."""
 
     selected_hotel = serializers.DictField(required=False, help_text="Khách sạn đã chọn")
+    special_notes = serializers.CharField(required=False, allow_blank=True, max_length=1000, help_text="Ghi chú đặc biệt (trẻ em, thú cưng, phương tiện riêng)")
+    prompt_context = serializers.CharField(required=False, allow_blank=True, max_length=1500, help_text="Mô tả gốc từ người dùng")
+    transport_preference = serializers.CharField(required=False, allow_blank=True, max_length=50, help_text="Phương tiện ưu tiên")
     interests = serializers.ListField(
         child=serializers.CharField(),
         required=False,
@@ -66,6 +72,9 @@ class Step4ConfirmPlanSerializer(Step3BudgetSuggestionSerializer):
         help_text="Sở thích du lịch"
     )
     budget = serializers.JSONField(required=False, help_text="Ngân sách hoặc breakdown từ client")
+    budget_limit = serializers.FloatField(required=False, allow_null=True, help_text="Hạn mức ngân sách VND")
+    max_budget = serializers.FloatField(required=False, allow_null=True, help_text="Hạn mức ngân sách tối đa VND")
+    preferred_transport = serializers.CharField(required=False, allow_blank=True, max_length=50, help_text="Phương tiện ưu tiên")
 
 
 class TransportSerializer(serializers.Serializer):

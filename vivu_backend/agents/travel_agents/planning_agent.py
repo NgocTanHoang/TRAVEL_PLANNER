@@ -12,6 +12,8 @@ import math
 import re
 import asyncio
 import os
+import time
+from django.conf import settings
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -37,7 +39,6 @@ from utils.location_resolver import normalize_location_text
 from utils.semantic_place_classifier import understand_place_semantics
 
 logger = logging.getLogger(__name__)
-DEFAULT_PROVIDER_TIMEOUT_SECONDS = float(os.getenv("PLANNING_LLM_TIMEOUT_SECONDS", "10"))
 
 
 def _planning_llm_usage(candidate, prompt, output):
@@ -117,6 +118,12 @@ class PlanningAgent(BaseAgent):
             selected_hotel = state.get("selected_hotel")
 
             enhanced_activities = self._enhance_activities(activities)
+            daily_weather_hint = state.get("daily_weather") or (state.get("weather") or {}).get("daily_forecast")
+            if isinstance(daily_weather_hint, list) and daily_weather_hint:
+                enhanced_activities = self.rank_candidates_for_day_weather(
+                    enhanced_activities,
+                    daily_weather_hint[0],
+                )
 
             itinerary = self.planning_tools.create_full_itinerary(
                 start_date=start_date,
@@ -128,7 +135,9 @@ class PlanningAgent(BaseAgent):
                 travel_style=travel_style,
                 selected_hotel=selected_hotel,
             )
+            itinerary, route_opt_metrics = self._optimize_raw_itinerary(itinerary, state)
             state["itinerary"] = itinerary
+            state["route_optimization_metrics"] = route_opt_metrics
 
             try:
                 plan_output = await self._build_structured_output(state=state, itinerary=itinerary)
@@ -181,14 +190,104 @@ class PlanningAgent(BaseAgent):
                 return travel_style
         return travel_style
 
+    def _optimize_raw_itinerary(
+        self,
+        itinerary: Dict[str, Any],
+        state: Dict[str, Any],
+    ) -> tuple[Dict[str, Any], Dict[str, Any]]:
+        """Run KNN day clustering + 2-opt TSP on candidate POIs before LLM time-slot assignment."""
+        from services.route_optimizer import get_route_optimization_service
+
+        raw_days = itinerary.get("itinerary") if isinstance(itinerary, dict) else None
+        if not isinstance(raw_days, list) or not raw_days:
+            return itinerary, {"days_optimized": 0, "distance_before_km": 0.0, "distance_after_km": 0.0, "distance_saved_km": 0.0, "distance_saved_pct": 0.0, "optimization_ms": 0.0}
+
+        hotel = state.get("selected_hotel") or (state.get("hotels")[0] if state.get("hotels") else None)
+        anchor_coord = extract_coordinates(hotel) if hotel else None
+
+        def _entry_coord(entry: Any):
+            if not isinstance(entry, dict):
+                return None
+            return (
+                extract_coordinates(entry)
+                or extract_coordinates(entry.get("activity_details"))
+                or extract_coordinates(entry.get("restaurant"))
+                or extract_coordinates(entry.get("activity"))
+            )
+
+        all_entries: List[Dict[str, Any]] = []
+        for day_obj in raw_days:
+            if not isinstance(day_obj, dict):
+                continue
+            for entry in day_obj.get("timeline", []) or []:
+                if isinstance(entry, dict):
+                    all_entries.append(entry)
+
+        if not all_entries:
+            return itinerary, {"days_optimized": len(raw_days), "distance_before_km": 0.0, "distance_after_km": 0.0, "distance_saved_km": 0.0, "distance_saved_pct": 0.0, "optimization_ms": 0.0}
+
+        optimizer = get_route_optimization_service()
+        opt_result = optimizer.optimize_multi_day_itinerary(
+            all_entries,
+            num_days=len(raw_days),
+            anchor_coord=anchor_coord,
+            coord_getter=_entry_coord,
+        )
+
+        updated_days: List[Dict[str, Any]] = []
+        for day_obj, day_res in zip(raw_days, opt_result.days):
+            new_day = dict(day_obj) if isinstance(day_obj, dict) else {}
+            new_day["timeline"] = day_res.ordered_pois
+            updated_days.append(new_day)
+
+        updated_itinerary = dict(itinerary)
+        updated_itinerary["itinerary"] = updated_days
+        metrics = {
+            "days_optimized": len(updated_days),
+            "distance_before_km": opt_result.distance_before_km,
+            "distance_after_km": opt_result.distance_after_km,
+            "distance_saved_km": opt_result.distance_saved_km,
+            "distance_saved_pct": opt_result.distance_saved_pct,
+            "optimization_ms": opt_result.optimization_ms,
+        }
+        return updated_itinerary, metrics
+
+    def rank_candidates_for_day_weather(
+        self,
+        candidates: List[Dict[str, Any]],
+        day_weather: Optional[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """Rank activity candidates by base score + smooth weather-aware adjustment."""
+        if not candidates or not isinstance(day_weather, dict):
+            return list(candidates or [])
+        from services.poi_eligibility import score_candidate_for_weather
+
+        scored = []
+        for idx, item in enumerate(candidates):
+            if not isinstance(item, dict):
+                continue
+            base_score = float(item.get("similarity_score") or item.get("rating") or 0.0)
+            if base_score > 1.0:
+                base_score = min(1.0, base_score / 5.0)
+            w_meta = score_candidate_for_weather(item, day_weather)
+            enriched = dict(item)
+            enriched["weather_score_adjustment"] = w_meta["adjustment"]
+            enriched["weather_severity"] = w_meta["severity"]
+            enriched["indoor_outdoor"] = w_meta["indoor_outdoor"]
+            scored.append((base_score + w_meta["adjustment"], -idx, enriched))
+        scored.sort(key=lambda pair: (pair[0], pair[1]), reverse=True)
+        return [entry[2] for entry in scored]
+
     def _enhance_activities(self, activities: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Bo sung semantic features cho activities neu du lieu nguon chua co."""
+        """Bo sung semantic features & loc eligibility cho activities."""
+        from services.poi_eligibility import filter_eligible_activities
+
+        filtered_source = filter_eligible_activities([a for a in (activities or []) if isinstance(a, dict)])
+        working_activities = filtered_source if filtered_source else [a for a in (activities or []) if isinstance(a, dict)]
+
         enhanced_activities: List[Dict[str, Any]] = []
 
-        for activity in activities:
-            if not isinstance(activity, dict):
-                continue
-
+        for activity in working_activities:
             enhanced_activity = dict(activity)
 
             if "semantic_features" not in enhanced_activity:
@@ -222,17 +321,29 @@ class PlanningAgent(BaseAgent):
         """
         Tao structured output bang structured LLM that.
         """
-        prompt = self._build_structured_prompt(state=state, itinerary=itinerary)
+        draft = self._build_fallback_structured_payload(state, itinerary)
+        prompt = self._build_structured_prompt(state=state, itinerary=itinerary, draft_payload=draft)
+        provider_timeout = float(getattr(settings, 'PLANNER_LLM_TIMEOUT_SECONDS', 25.0))
+        total_budget = float(getattr(settings, 'PLANNER_LLM_TOTAL_BUDGET_SECONDS', 12.0))
+        deadline = time.monotonic() + total_budget if total_budget > 0 else None
         candidates = get_llm_candidates()
         if not candidates:
             raise RuntimeError("Planning LLM is not configured. Check API key and PLANNING_USE_LLM.")
 
         errors: List[str] = []
-        for candidate in candidates:
+        for candidate in candidates[:3]:
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0.5:
+                    errors.append(f"total_budget_exhausted_after_{total_budget:.1f}s")
+                    break
+                effective_timeout = min(provider_timeout, remaining, 6.0)
+            else:
+                effective_timeout = provider_timeout
             candidate_name = candidate.get("name", "unknown")
             try:
                 logger.info("Trying structured planning output with provider: %s", candidate_name)
-                if candidate.get("type") == "langchain":
+                if candidate.get("type") == "langchain" and candidate_name != "nvidia":
                     client = candidate.get("client")
                     if client is None or not hasattr(client, "with_structured_output"):
                         raise RuntimeError(
@@ -242,12 +353,12 @@ class PlanningAgent(BaseAgent):
                     if hasattr(structured_llm, "ainvoke"):
                         result = await asyncio.wait_for(
                             structured_llm.ainvoke(prompt),
-                            timeout=DEFAULT_PROVIDER_TIMEOUT_SECONDS,
+                            timeout=effective_timeout,
                         )
                     else:
                         result = await asyncio.wait_for(
                             asyncio.to_thread(structured_llm.invoke, prompt),
-                            timeout=DEFAULT_PROVIDER_TIMEOUT_SECONDS,
+                            timeout=effective_timeout,
                         )
                     validated = (
                         result
@@ -262,13 +373,14 @@ class PlanningAgent(BaseAgent):
                             prompt,
                             FullTravelPlanOutput,
                         ),
-                        timeout=DEFAULT_PROVIDER_TIMEOUT_SECONDS,
+                        timeout=effective_timeout,
                     )
 
                 processed = await asyncio.to_thread(
                     self._post_process_structured_output,
                     validated,
                     state,
+                    draft,
                 )
                 state.setdefault("agent_metrics", {}).setdefault("planning_agent", {}).update({
                     'llm_provider': candidate_name,
@@ -281,9 +393,9 @@ class PlanningAgent(BaseAgent):
                 logger.warning(
                     "Structured planning output timed out with provider %s after %.1fs",
                     candidate_name,
-                    DEFAULT_PROVIDER_TIMEOUT_SECONDS,
+                    effective_timeout,
                 )
-                errors.append(f"{candidate_name}: timeout after {DEFAULT_PROVIDER_TIMEOUT_SECONDS:.1f}s")
+                errors.append(f"{candidate_name}: timeout after {effective_timeout:.1f}s")
             except Exception as exc:
                 logger.warning("Structured planning output failed with provider %s: %s", candidate_name, exc)
                 errors.append(f"{candidate_name}: {exc}")
@@ -292,9 +404,10 @@ class PlanningAgent(BaseAgent):
             "All planning LLM providers failed: " + " | ".join(errors)
         )
 
-    def _build_structured_prompt(self, state: Dict[str, Any], itinerary: Dict[str, Any]) -> str:
+    def _build_structured_prompt(self, state: Dict[str, Any], itinerary: Dict[str, Any], draft_payload=None) -> str:
         """Tao prompt gon nhung du du lieu de LLM dong goi ket qua theo schema."""
-        draft_payload = self._build_fallback_structured_payload(state=state, itinerary=itinerary)
+        if draft_payload is None:
+            draft_payload = self._build_fallback_structured_payload(state=state, itinerary=itinerary)
         context = {
             "trip_request": {
                 "origin": state.get("origin"),
@@ -421,39 +534,115 @@ class PlanningAgent(BaseAgent):
         self,
         plan_output: FullTravelPlanOutput,
         state: Dict[str, Any],
+        draft: Optional[Dict[str, Any]] = None,
     ) -> FullTravelPlanOutput:
         """Chuan hoa cac rang buoc logic sau khi LLM tra ket qua."""
         source_index = self._build_source_place_index(state)
         province_place_context = self._build_destination_place_context(state)
         payload = self._model_dump(plan_output)
         poi_ids = province_place_context.get("place_ids") or set()
+        proposed_count = candidate_matches = None
+        if draft is not None:
+            proposed = [
+                str(item["place_id"]) for day in payload["daily_itinerary"] for item in day["timeline"]
+                if item["place_id"]
+            ]
+            allowed_ids = {
+                str(item["place_id"]) for day in draft["daily_itinerary"] for item in day["timeline"]
+                if str(item["place_id"]) in poi_ids
+            }
+            proposed_count = len(proposed)
+            candidate_matches = sum(pid in allowed_ids for pid in proposed)
+            for index, day in enumerate(draft["daily_itinerary"]):
+                if index < len(payload["daily_itinerary"]):
+                    day = {**day, "theme": payload["daily_itinerary"][index]["theme"]}
+                payload["daily_itinerary"][index:index + 1] = [day]
+            del payload["daily_itinerary"][len(draft["daily_itinerary"]):]
+
         total = direct_matches = fallback_picks = raw_id_matches = 0
 
-        for day in payload.get("daily_itinerary", []):
+        # Attach per-day Open-Meteo weather forecast when coordinates are available
+        daily_weather_list: List[Dict[str, Any]] = []
+        try:
+            import os
+            if os.getenv("VIVU_OFFLINE_TESTS") != "1":
+                from apps.places.models import TinhThanh
+                from tools.weather_tools import get_weather_tools
+
+                dest_name = str(state.get("destination") or "").strip()
+                prov = TinhThanh.objects.filter(tenTinhThanh__iexact=dest_name).first()
+                if not prov and dest_name:
+                    prov = TinhThanh.objects.filter(tenTinhThanh__icontains=dest_name).first()
+                if prov and prov.viDo is not None and prov.kinhDo is not None:
+                    daily_weather_list = get_weather_tools().get_daily_forecast(
+                        float(prov.viDo),
+                        float(prov.kinhDo),
+                        start_date=state.get("start_date"),
+                        days=len(payload.get("daily_itinerary") or []) or int(state.get("days") or 1),
+                    )
+        except Exception:
+            daily_weather_list = []
+
+        used_restaurant_ids: set[str] = set()
+        restaurant_pool = [
+            r for r in (state.get("restaurants") or [])
+            if isinstance(r, dict) and r.get("maDiaDiem") not in (None, "")
+            and not str(r.get("name") or "").lower().startswith("nhà hàng địa phương")
+        ]
+        if not restaurant_pool:
+            restaurant_pool = list((province_place_context.get("category_candidates") or {}).get("restaurant") or [])
+
+        for day_idx, day in enumerate(payload.get("daily_itinerary", [])):
+            if not day.get("weather") and day_idx < len(daily_weather_list):
+                day["weather"] = daily_weather_list[day_idx]
             for item in day.get("timeline", []):
                 place_id = str(item.get("place_id", "") or "")
                 source_place = source_index.get(place_id, {})
                 total += 1
                 raw_id_matches += place_id in poi_ids
-                resolved_place_id, resolved_place, match_kind = self._resolve_grounded_place(
-                    item=item,
-                    source_place=source_place,
-                    province_place_context=province_place_context,
+
+                norm_act_name = normalize_location_text(
+                    str(item.get("activity_name") or "").replace("đ", "d").replace("Đ", "D")
                 )
+                is_generic_meal = any(
+                    tok in norm_act_name
+                    for tok in ("nha hang dia phuong", "bua trua tai nha hang", "bua toi tai nha hang", "bua sang tai nha hang")
+                )
+                if is_generic_meal and restaurant_pool:
+                    picked_rest = next(
+                        (r for r in restaurant_pool if str(r.get("maDiaDiem")) not in used_restaurant_ids),
+                        restaurant_pool[0],
+                    )
+                    used_restaurant_ids.add(str(picked_rest.get("maDiaDiem")))
+                    resolved_place_id = str(picked_rest.get("maDiaDiem"))
+                    resolved_place = picked_rest
+                    match_kind = 'fallback'
+                else:
+                    resolved_place_id, resolved_place, match_kind = self._resolve_grounded_place(
+                        item=item,
+                        source_place=source_place,
+                        province_place_context=province_place_context,
+                    )
+
                 direct_matches += match_kind == 'matched'
                 fallback_picks += match_kind == 'fallback'
-                if resolved_place_id:
-                    item["place_id"] = resolved_place_id
+                item["place_id"] = resolved_place_id or ""
                 if resolved_place:
                     source_place = resolved_place
+                    item["activity_name"] = resolved_place["name"]
 
                 item["transport_to_next"] = self._normalize_transport_to_next(
                     item.get("transport_to_next") or {}
                 )
-                item["local_hint"] = self._ensure_specific_local_hint(
+                raw_hint = self._ensure_specific_local_hint(
                     item.get("local_hint", ""),
                     source_place,
                     state,
+                )
+                item["local_hint"] = self._sanitize_time_of_day_hint(
+                    raw_hint,
+                    item.get("time_start", ""),
+                    item.get("activity_name", ""),
                 )
                 item["plan_b_fallback"] = self._ensure_specific_plan_b(
                     item.get("plan_b_fallback") or {},
@@ -465,12 +654,32 @@ class PlanningAgent(BaseAgent):
                 for timeline_item in day.get("timeline", [])
                 if timeline_item.get("place_id") not in (None, "")
             ]
-            if route_flow:
-                day["route_flow"] = route_flow
+            day["route_flow"] = route_flow
+
+        try:
+            from services.itinerary_validator import ItineraryValidator
+
+            validation_report = ItineraryValidator().validate_and_repair(
+                payload.get("daily_itinerary") or [],
+                source_index=source_index,
+                trip_context={
+                    "transport_mode": state.get("transport_preference") or state.get("preferred_transport"),
+                },
+                auto_repair=True,
+            )
+            payload["daily_itinerary"] = validation_report["repaired_itinerary"]
+            state["itinerary_validation"] = {
+                "status": validation_report["status"],
+                "summary": validation_report["summary"],
+                "findings": validation_report["findings"],
+            }
+        except Exception as val_exc:
+            logger.debug("ItineraryValidator skipped: %s", val_exc)
 
         validated = FullTravelPlanOutput.model_validate(payload)
         state.setdefault('agent_metrics', {}).setdefault('planning_agent', {}).update({
             'poi_items': total,
+            'poi_llm_candidate_rate': candidate_matches / proposed_count if proposed_count else None,
             'poi_input_matches': raw_id_matches,
             'poi_input_match_rate': raw_id_matches / total if total else None,
             'poi_direct_matches': direct_matches,
@@ -937,7 +1146,7 @@ class PlanningAgent(BaseAgent):
             next_item = filtered_items[index + 1] if index + 1 < len(filtered_items) else None
 
             time_start = item.get("time") or item.get("time_start") or self._estimate_time_start(index)
-            time_end = self._estimate_time_end(time_start, next_item)
+            time_end = self._estimate_time_end(time_start, next_item, source_place=source_place, item=item)
 
             activity_name = (
                 source_place.get("name")
@@ -945,7 +1154,9 @@ class PlanningAgent(BaseAgent):
                 or item.get("label")
                 or f"Hoat dong {index + 1}"
             )
-            cost = self._estimate_item_cost(source_place, item)
+            cost = self._estimate_item_cost(source_place, item, time_start=time_start)
+            raw_hint = self._build_local_hint(item, source_place, state)
+            sanitized_hint = self._sanitize_time_of_day_hint(raw_hint, time_start, activity_name)
 
             normalized_items.append(
                 {
@@ -955,7 +1166,7 @@ class PlanningAgent(BaseAgent):
                     "activity_name": activity_name,
                     "cost": cost,
                     "transport_to_next": self._build_transport_to_next(item, source_place),
-                    "local_hint": self._build_local_hint(item, source_place, state),
+                    "local_hint": sanitized_hint,
                     "plan_b_fallback": self._build_plan_b_fallback(source_place, item),
                     "_coordinates": extract_coordinates(source_place) or extract_coordinates(item),
                     "_original_day": day_index,
@@ -1003,9 +1214,11 @@ class PlanningAgent(BaseAgent):
         non_routeable_items = [item for item in all_items if not item.get("_coordinates")]
 
         if routeable_items:
-            clustered_routeables = cluster_items_by_coordinates(
+            from services.route_optimizer import get_route_optimization_service
+
+            clustered_routeables = get_route_optimization_service().cluster_pois_by_days(
                 routeable_items,
-                k=target_day_count,
+                num_days=target_day_count,
                 coord_getter=lambda item: item.get("_coordinates"),
             )
         else:
@@ -1058,11 +1271,13 @@ class PlanningAgent(BaseAgent):
         ]
         routeable_items = [ordered_items[index] for index in routeable_positions]
 
-        optimized_route = two_opt_route(
+        from services.route_optimizer import get_route_optimization_service
+
+        opt_day = get_route_optimization_service().optimize_day_route_2opt(
             routeable_items,
             coord_getter=lambda item: item.get("_coordinates"),
         )
-        for slot_index, route_item in zip(routeable_positions, optimized_route):
+        for slot_index, route_item in zip(routeable_positions, opt_day.ordered_pois):
             ordered_items[slot_index] = route_item
 
         finalized: List[Dict[str, Any]] = []
@@ -1163,18 +1378,64 @@ class PlanningAgent(BaseAgent):
         base_hour = 8 + index * 2
         return f"{min(base_hour, 22):02d}:00"
 
-    def _estimate_time_end(self, time_start: str, next_item: Optional[Dict[str, Any]]) -> str:
-        """Tinh gio ket thuc dua tren moc tiep theo hoac mac dinh 90 phut."""
-        if next_item:
-            next_time = next_item.get("time") or next_item.get("time_start")
-            if isinstance(next_time, str) and ":" in next_time:
-                return next_time
+    def _estimate_time_end(
+        self,
+        time_start: str,
+        next_item: Optional[Dict[str, Any]],
+        source_place: Optional[Dict[str, Any]] = None,
+        item: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        """Tinh gio ket thuc theo gioi han thoi luong hop ly cua tung loai POI."""
+        from services.poi_eligibility import assess_poi_eligibility
+
+        merged = {**(source_place or {}), **(item or {})}
+        slot_type = "meal" if (item and item.get("type") == "meal") else "activity"
+        elig = assess_poi_eligibility(merged, slot_type=slot_type)
+        min_m = int(elig.get("min_duration_mins") or 60)
+        rec_m = int(elig.get("recommended_duration_mins") or 90)
+        max_m = int(elig.get("max_duration_mins") or 150)
 
         try:
             start_dt = datetime.strptime(time_start, "%H:%M")
-            return (start_dt + timedelta(minutes=90)).strftime("%H:%M")
         except ValueError:
             return "23:00"
+
+        chosen_mins = rec_m
+        if next_item:
+            next_time = next_item.get("time") or next_item.get("time_start")
+            if isinstance(next_time, str) and ":" in next_time:
+                try:
+                    next_dt = datetime.strptime(next_time, "%H:%M")
+                    gap_mins = int((next_dt - start_dt).total_seconds() // 60)
+                    if min_m <= gap_mins <= max_m:
+                        chosen_mins = gap_mins
+                    elif gap_mins > max_m:
+                        chosen_mins = rec_m
+                except ValueError:
+                    pass
+
+        return (start_dt + timedelta(minutes=chosen_mins)).strftime("%H:%M")
+
+    def _sanitize_time_of_day_hint(self, hint: str, time_start: str, activity_name: str) -> str:
+        """Dam bao mo ta khop khung gio thuc te, khong ghi 'Bat dau ngay moi' vao buoi chieu/toi."""
+        text = str(hint or "").strip()
+        if not text:
+            return text
+        try:
+            hour = int(str(time_start or "09:00").split(":")[0])
+        except (ValueError, IndexError):
+            hour = 9
+
+        lowered = normalize_location_text(text.replace("đ", "d").replace("Đ", "D"))
+        if hour >= 12 and ("bat dau ngay moi" in lowered or "bua sang" in lowered):
+            period_phrase = "Khám phá buổi chiều tại" if hour < 17 else "Trải nghiệm buổi tối tại"
+            if "bat dau ngay moi" in lowered:
+                return f"{period_phrase} {activity_name}".strip()
+            if "bua sang" in lowered and hour < 16:
+                return f"Thưởng thức bữa trưa tại {activity_name}".strip()
+            if "bua sang" in lowered:
+                return f"Thưởng thức bữa tối tại {activity_name}".strip()
+        return text
 
     def _build_transport_to_next(
         self,
@@ -1245,7 +1506,12 @@ class PlanningAgent(BaseAgent):
             "reason": "Du phong neu troi mua lon, qua nang hoac diem ngoai troi tam dong cua.",
         }
 
-    def _estimate_item_cost(self, source_place: Dict[str, Any], item: Dict[str, Any]) -> int:
+    def _estimate_item_cost(
+        self,
+        source_place: Dict[str, Any],
+        item: Dict[str, Any],
+        time_start: str = "12:00",
+    ) -> int:
         """Uoc tinh chi phi tai diem tu cac field gia pho bien."""
         candidate_values = [
             item.get("cost"),
@@ -1256,8 +1522,27 @@ class PlanningAgent(BaseAgent):
         ]
         for value in candidate_values:
             result = self._to_int(value, default=-1)
-            if result >= 0:
+            if result > 0:
                 return result
+        is_meal = (
+            item.get("type") == "meal"
+            or item.get("slot_type") == "meal"
+            or str(source_place.get("category") or source_place.get("loaiDiaDiem") or "").lower() == "nha_hang"
+        )
+        if is_meal:
+            try:
+                hour = int(str(time_start or "12:00").split(":")[0])
+            except (ValueError, IndexError):
+                hour = 12
+            if hour < 10:
+                return 100000
+            if hour < 16:
+                return 180000
+            return 220000
+        for value in candidate_values:
+            result = self._to_int(value, default=-1)
+            if result == 0:
+                return 0
         return 0
 
     def _estimate_total_distance_km(

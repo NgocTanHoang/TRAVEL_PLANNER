@@ -10,7 +10,9 @@ from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.exceptions import ValidationError
+from rest_framework_simplejwt.authentication import JWTAuthentication
 from django.utils import timezone
 from django.core.cache import cache
 from django.db import IntegrityError
@@ -77,6 +79,7 @@ class Step1LocationSelectionView(APIView):
         "recommended_transport": "Máy bay"
     }
     """
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
     permission_classes = [AllowAny]
     
     def post(self, request):
@@ -139,13 +142,14 @@ class Step1LocationSelectionView(APIView):
                 recommended_transport = "Xe máy / Ô tô"
                 transport_icon = "🚗"
             
-            # Format duration
-            hours = duration_minutes // 60
-            minutes = duration_minutes % 60
+            # Format duration cleanly as integer hours & minutes
+            total_minutes = max(0, int(round(float(duration_minutes or 0))))
+            hours = total_minutes // 60
+            minutes = total_minutes % 60
             if hours > 0:
-                estimated_duration = f"{hours}h {minutes}m"
+                estimated_duration = f"{hours} giờ {minutes} phút" if minutes > 0 else f"{hours} giờ"
             else:
-                estimated_duration = f"{minutes}m"
+                estimated_duration = f"{minutes} phút"
             
             return Response({
                 'status': 'success',
@@ -194,6 +198,7 @@ class Step2TravelInfoView(APIView):
         "recommended_transport": "Máy bay"
     }
     """
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
     permission_classes = [AllowAny]
     
     def post(self, request):
@@ -283,6 +288,7 @@ class Step3BudgetSuggestionView(APIView):
         "hotels": [...]
     }
     """
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
     permission_classes = [AllowAny]
     
     def post(self, request):
@@ -392,6 +398,7 @@ class Step4ConfirmAndPlanView(APIView):
         "restaurants": [...]
     }
     """
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
     permission_classes = [AllowAny]
     
     def post(self, request):
@@ -455,13 +462,24 @@ class Step4ConfirmAndPlanView(APIView):
             except RuntimeError:
                 running_loop = None
 
+            def _run_plan_in_fresh_loop():
+                loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(loop)
+                try:
+                    return loop.run_until_complete(create_full_plan())
+                finally:
+                    loop.close()
+
             if running_loop and running_loop.is_running():
                 from concurrent.futures import ThreadPoolExecutor
-                with ThreadPoolExecutor() as executor:
-                    future = executor.submit(lambda: asyncio.run(create_full_plan()))
+                executor = ThreadPoolExecutor(max_workers=1)
+                try:
+                    future = executor.submit(_run_plan_in_fresh_loop)
                     result_state = future.result(timeout=120)
+                finally:
+                    executor.shutdown(wait=False)
             else:
-                result_state = asyncio.run(create_full_plan())
+                result_state = _run_plan_in_fresh_loop()
             
             # Format response
             response_data = {
@@ -555,6 +573,7 @@ class Step4SaveItineraryView(APIView):
     Save itinerary from Step 4 to database
     POST /api/v1/travel-plans/step4/save/
     """
+    authentication_classes = [SessionAuthentication, JWTAuthentication]
     permission_classes = [AllowAny]
     
     def post(self, request):

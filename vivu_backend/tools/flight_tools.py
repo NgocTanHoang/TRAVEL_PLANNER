@@ -254,12 +254,12 @@ class FlightTools:
         )
         
         if serpapi_result.get('status') == 'success' and serpapi_result.get('flights'):
-            # Lấy chuyến bay tốt nhất
+            from services.pricing_config import normalize_price_source, to_vnd_int
             best_flight = serpapi_result['flights'][0]
             price = best_flight.get('price', 0)
             
             # Nhân với số hành khách
-            total_price = price * passengers
+            total_price = to_vnd_int(float(price) * passengers)
             
             return {
                 'price_vnd': total_price,
@@ -269,6 +269,7 @@ class FlightTools:
                 'destination_iata': dest_iata,
                 'passengers': passengers,
                 'source': 'serpapi',
+                'price_source': normalize_price_source('serpapi'),
                 'airline': best_flight.get('airline', 'Unknown'),
                 'flight_number': best_flight.get('flight_number', ''),
                 'duration': best_flight.get('duration', 0),
@@ -636,6 +637,7 @@ class FlightTools:
             'destination_iata': dest_iata,
             'passengers': passengers,
             'source': 'estimated',
+            'price_source': 'estimated',
             'base_price_per_person': base_price
         }
 

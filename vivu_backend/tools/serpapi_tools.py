@@ -198,7 +198,7 @@ class SerpAPITools:
             # Cache result for 6 hours
             if CACHE_AVAILABLE:
                 cache_key = generate_cache_key('serpapi_flights', origin, destination, departure_date, return_date)
-                cache_set(cache_key, result, ttl=21600)
+                cache_set(cache_key, result, ttl=86400)
             
             return result
             
@@ -395,7 +395,7 @@ class SerpAPITools:
             # Cache result for 6 hours
             if CACHE_AVAILABLE:
                 cache_key = generate_cache_key('serpapi_hotels', location, check_in, check_out, adults)
-                cache_set(cache_key, result, ttl=21600)
+                cache_set(cache_key, result, ttl=86400)
             
             return result
             

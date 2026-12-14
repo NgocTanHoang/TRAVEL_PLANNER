@@ -39,6 +39,11 @@ except (UnicodeDecodeError, Exception):
 
 # Security
 DEBUG = os.getenv('DEBUG', 'False') == 'True'
+TOOL_TIMEOUT_SECONDS = 5
+ASSISTANT_LLM_TIMEOUT_SECONDS = float(os.getenv('ASSISTANT_LLM_TIMEOUT_SECONDS', '15'))
+PLANNER_LLM_TIMEOUT_SECONDS = float(os.getenv('PLANNER_LLM_TIMEOUT_SECONDS', '25'))
+PLANNER_LLM_TOTAL_BUDGET_SECONDS = float(os.getenv('PLANNER_LLM_TOTAL_BUDGET_SECONDS', '12.0'))
+TEST_RUNNER = 'vivu_core.test_runner.OfflineDiscoverRunner'
 SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', '')
 if not SECRET_KEY or SECRET_KEY in {'your_django_secret_key_here', 'change_me_in_production'}:
     if DEBUG:
@@ -57,6 +62,8 @@ SECURE_SSL_REDIRECT = os.getenv('DJANGO_SECURE_SSL_REDIRECT', 'False') == 'True'
 SESSION_COOKIE_SECURE = os.getenv('DJANGO_SESSION_COOKIE_SECURE', 'False') == 'True'
 CSRF_COOKIE_SECURE = os.getenv('DJANGO_CSRF_COOKIE_SECURE', 'False') == 'True'
 SECURE_HSTS_SECONDS = int(os.getenv('DJANGO_SECURE_HSTS_SECONDS', '0'))
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+GEOAPIFY_API_KEY = os.getenv('GEOAPIFY_API_KEY', '').strip()
 
 # CSRF Trusted Origins (required for POST/CSRF over HTTPS domains like ngrok)
 # Note: Django supports wildcard patterns for CSRF_TRUSTED_ORIGINS
@@ -116,6 +123,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'vivu_core.context_processors.map_config',
             ],
         },
     },
@@ -152,10 +160,10 @@ else:
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
-    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
+    {
+        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        'OPTIONS': {'min_length': 6},
+    },
 ]
 
 # Custom user model
@@ -299,47 +307,35 @@ VECTOR_DB_PATH = CHROMA_PERSIST_DIRECTORY
 # Redis Cache Configuration
 # Redis is used for caching API results and session storage
 # If Redis is not available, Django will fallback to in-memory cache
+REDIS_URL = os.getenv('REDIS_URL', '').strip()
 REDIS_HOST = os.getenv('REDIS_HOST', 'localhost')
 REDIS_PORT = int(os.getenv('REDIS_PORT', 6379))
 REDIS_DB = int(os.getenv('REDIS_DB', 0))
 REDIS_PASSWORD = os.getenv('REDIS_PASSWORD', None)
 
 # Django Cache Configuration
-# Using django-redis for full-featured Redis cache backend
-# Documentation: https://pypi.org/project/django-redis/
 import logging
 logger = logging.getLogger(__name__)
 
-# Build Redis URL
-redis_url = f'redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}'
-if REDIS_PASSWORD:
-    # Password in URL or OPTIONS (see django-redis docs)
-    redis_url = f'redis://:{REDIS_PASSWORD}@{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}'
-
-# Configure django-redis with IGNORE_EXCEPTIONS for graceful fallback
-# This allows cache operations to fail silently when Redis is unavailable
-# (similar to memcached behavior)
+redis_url = REDIS_URL
 redis_available = False
-try:
-    import django_redis
-    import redis
-    
-    # Test Redis connection
-    test_client = redis.Redis(
-        host=REDIS_HOST,
-        port=REDIS_PORT,
-        db=REDIS_DB,
-        password=REDIS_PASSWORD,
-        socket_connect_timeout=2,
-        socket_timeout=2
-    )
-    test_client.ping()
-    redis_available = True
-    test_client.close()
-    logger.info(f"✅ Redis server is available at {REDIS_HOST}:{REDIS_PORT}")
-except Exception as e:
-    logger.warning(f"⚠️  Redis server not available ({e}), using in-memory cache")
-    redis_available = False
+if REDIS_URL and os.getenv("VIVU_OFFLINE_TESTS") != "1":
+    try:
+        import django_redis
+        import redis
+
+        test_client = redis.from_url(
+            REDIS_URL,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+        )
+        test_client.ping()
+        redis_available = True
+        test_client.close()
+        logger.info("✅ Redis server is available via REDIS_URL")
+    except Exception as e:
+        logger.warning(f"⚠️  Redis server not available ({e}), using in-memory cache")
+        redis_available = False
 
 if redis_available:
     try:

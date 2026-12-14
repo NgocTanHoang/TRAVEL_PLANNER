@@ -17,6 +17,8 @@ def _bootstrap_paths() -> None:
 def main():
     """Run administrative tasks."""
     _bootstrap_paths()
+    if sys.argv[1:2] == ["test"]:
+        os.environ["VIVU_OFFLINE_TESTS"] = "1"
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "vivu_core.settings")
 
     try:

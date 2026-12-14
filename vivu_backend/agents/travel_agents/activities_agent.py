@@ -392,6 +392,40 @@ class ActivitiesAgent(BaseAgent):
             if len(activities) == 0:
                 logger.warning(f"No activities found for {destination} from database, tools, or vector DB. Returning empty list.")
             
+            # Conditional Tavily web grounding for low local coverage or niche/volatile constraints
+            try:
+                from services.tavily_grounding import search_tavily_web, should_trigger_tavily_web_search
+
+                query_hint = f"{destination} {activity_type or ''} {state.get('prompt_context') or ''}".strip()
+                should_web, web_reason = should_trigger_tavily_web_search(
+                    query_hint,
+                    len(activities),
+                    special_notes=str(state.get('special_notes') or ''),
+                )
+                if should_web:
+                    web_hits = search_tavily_web(
+                        query_hint,
+                        destination=destination,
+                        module='planner',
+                        endpoint='/api/v1/travel-plans/',
+                        timeout_seconds=4.0,
+                        max_results=3,
+                    )
+                    if web_hits:
+                        state['web_grounding_results'] = web_hits
+                        state['web_grounding_reason'] = web_reason
+            except Exception as web_exc:
+                logger.debug("Conditional Tavily web grounding skipped: %s", web_exc)
+
+            # Semantic eligibility filtering before planning
+            try:
+                from services.poi_eligibility import filter_eligible_activities
+                eligible_activities = filter_eligible_activities(activities)
+                if eligible_activities:
+                    activities = eligible_activities
+            except Exception as elig_exc:
+                logger.debug("Activity eligibility filter skipped: %s", elig_exc)
+
             logger.info(f"Final activities count: {len(activities)} for {destination}")
             
             # Tính chi phí hoạt động
@@ -400,50 +434,35 @@ class ActivitiesAgent(BaseAgent):
                 travelers=travelers
             )
             
-            # Tìm kiếm nhà hàng - Ưu tiên Tools (SerpAPI), Vector DB chỉ làm fallback
-            restaurants = []
-            
-            # Normalize destination để filter restaurants (reuse từ activities)
-            # dest_normalized và dest_tokens đã được tính ở trên
-            
-            # Bước 1: Tìm từ tools (SerpAPI) - ưu tiên cao nhất
-            tools_restaurants = self.activities_tools.search_restaurants(
-                destination=destination
-            )
-            if tools_restaurants:
-                # Filter restaurants: loại bỏ những restaurant có tên giống destination
-                filtered_restaurants = []
-                for rest in tools_restaurants:
-                    rest_name = rest.get('name', '')
-                    if not rest_name:
-                        continue
-                    if not self._belongs_to_province(rest, resolved_province):
-                        continue
-                    
-                    # Bỏ qua nếu tên quá dài (có thể là địa chỉ đầy đủ)
-                    if len(rest_name) > 100:
-                        continue
-                    
-                    # Bỏ qua nếu tên giống destination
-                    rest_normalized = _normalize_location_name(rest_name)
-                    rest_tokens = _tokenize_normalized_name(rest_normalized)
-                    
-                    # Kiểm tra xem restaurant name có giống destination không
-                    if rest_tokens and dest_tokens:
-                        common_tokens = rest_tokens & dest_tokens
-                        if len(common_tokens) >= min(3, len(dest_tokens)) and len(rest_tokens) <= len(dest_tokens) + 2:
-                            logger.debug(f"Filtered out restaurant '{rest_name}' - too similar to destination")
+            # Tìm kiếm nhà hàng - Ưu tiên SQLite DiaDiem thật (có tọa độ), sau đó SerpApi / Vector DB
+            restaurants = await self._query_restaurants_from_db(destination, resolved_province)
+
+            if len(restaurants) < 6:
+                tools_restaurants = self.activities_tools.search_restaurants(
+                    destination=destination
+                )
+                if tools_restaurants:
+                    existing_rest_names = {r.get('name', '').lower() for r in restaurants}
+                    for rest in tools_restaurants:
+                        rest_name = rest.get('name', '')
+                        if not rest_name or rest_name.lower() in existing_rest_names:
                             continue
-                    
-                    # Bỏ qua nếu tên chính xác giống destination (case-insensitive)
-                    if rest_name.lower().strip() == destination.lower().strip():
-                        logger.debug(f"Filtered out restaurant '{rest_name}' - exact match with destination")
-                        continue
-                    
-                    filtered_restaurants.append(rest)
-                
-                restaurants = filtered_restaurants
-                logger.info(f"Found {len(restaurants)} restaurants from tools (SerpAPI) for {destination} (filtered from {len(tools_restaurants)})")
+                        if rest.get('source') == 'sample' or rest_name.lower().startswith('nhà hàng địa phương'):
+                            continue
+                        if not self._belongs_to_province(rest, resolved_province):
+                            continue
+                        if len(rest_name) > 100:
+                            continue
+                        rest_normalized = _normalize_location_name(rest_name)
+                        rest_tokens = _tokenize_normalized_name(rest_normalized)
+                        if rest_tokens and dest_tokens:
+                            common_tokens = rest_tokens & dest_tokens
+                            if len(common_tokens) >= min(3, len(dest_tokens)) and len(rest_tokens) <= len(dest_tokens) + 2:
+                                continue
+                        if rest_name.lower().strip() == destination.lower().strip():
+                            continue
+                        restaurants.append(rest)
+                        existing_rest_names.add(rest_name.lower())
             
             # Bước 2: Vector DB chỉ dùng làm fallback nếu tools không đủ kết quả
             if len(restaurants) < 5 and self.vector_db and self.vector_db.collection:
@@ -522,6 +541,15 @@ class ActivitiesAgent(BaseAgent):
                 except Exception as e:
                     logger.warning(f"Vector DB restaurant search failed (fallback): {e}")
             
+            # Semantic restaurant eligibility filtering (exclude delivery/takeaway-only)
+            try:
+                from services.poi_eligibility import filter_eligible_restaurants
+                eligible_restaurants = filter_eligible_restaurants(restaurants, meal_slot="lunch")
+                if eligible_restaurants:
+                    restaurants = eligible_restaurants
+            except Exception as rest_elig_exc:
+                logger.debug("Restaurant eligibility filter skipped: %s", rest_elig_exc)
+
             # Tính chi phí ăn uống
             dining_cost = self.activities_tools.calculate_dining_cost(
                 days=days,
@@ -692,16 +720,29 @@ class ActivitiesAgent(BaseAgent):
                             }
                             duration_hours = dac_diem.get('duration_hours', duration_map.get(dia_diem['loaiDiaDiem'], 2.0))
                             
-                            # Sử dụng giá thực tế từ database (giaVe)
-                            price_per_person = float(dia_diem['giaVe']) if dia_diem['giaVe'] else 0
-                            
+                            # Giữ nguyên phân biệt giaVe=None (unknown) vs giaVe=0 (verified_free)
+                            from services.pricing_config import to_vnd_int_or_none
+                            raw_gia_ve = dia_diem.get('giaVe')
+                            parsed_price = to_vnd_int_or_none(raw_gia_ve)
+                            if parsed_price is None:
+                                price_status = 'unknown'
+                                price_source = 'unknown'
+                            elif parsed_price == 0:
+                                price_status = 'verified_free'
+                                price_source = 'verified'
+                            else:
+                                price_status = 'verified'
+                                price_source = 'verified'
+
                             fallback_activities.append({
                                 'name': dia_diem['tenDiaDiem'] or '',
                                 'description': dia_diem['moTa'] or '',
                                 'category': dia_diem['loaiDiaDiem'] or 'dia_danh',
                                 'type': activity_type,
-                                'price_per_person': price_per_person,  # Giá thực tế từ database
-                                'price': price_per_person,  # Alias for compatibility
+                                'price_per_person': parsed_price,
+                                'price': parsed_price,
+                                'price_status': price_status,
+                                'price_source': price_source,
                                 'duration_hours': duration_hours,
                                 'rating': float(dia_diem['danhGiaTrungBinh']) if dia_diem['danhGiaTrungBinh'] else 0,
                                 'address': dia_diem['diaChi'] or dest,
@@ -736,4 +777,74 @@ class ActivitiesAgent(BaseAgent):
             
         except Exception as e:
             logger.warning(f"Failed to query fallback activities from database: {e}")
+            return []
+
+    async def _query_restaurants_from_db(
+        self,
+        destination: str,
+        resolved_province: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Query real active nha_hang POIs with valid coordinates from SQLite DIADIEM."""
+        try:
+            from asgiref.sync import sync_to_async
+            from apps.places.models import DiaDiem
+
+            if not resolved_province or not resolved_province.get('maTinhThanh'):
+                return []
+
+            province_id = int(resolved_province['maTinhThanh'])
+            province_name = str(resolved_province['tenTinhThanh'])
+            cache_key = generate_cache_key('agent:activities:db_restaurants', province_id)
+            cached = cache_get(cache_key)
+            if isinstance(cached, list) and cached:
+                return cached
+
+            def _fetch_sync() -> List[Dict[str, Any]]:
+                rows = list(
+                    DiaDiem.objects.filter(
+                        maTinhThanh_id=province_id,
+                        trangThai='active',
+                        loaiDiaDiem='nha_hang',
+                        viDo__isnull=False,
+                        kinhDo__isnull=False,
+                    )
+                    .exclude(tenDiaDiem__icontains='nhà hàng địa phương')
+                    .order_by('-danhGiaTrungBinh', '-soLuotDanhGia')
+                    .values(
+                        'maDiaDiem',
+                        'tenDiaDiem',
+                        'moTa',
+                        'diaChi',
+                        'viDo',
+                        'kinhDo',
+                        'danhGiaTrungBinh',
+                    )[:25]
+                )
+                results: List[Dict[str, Any]] = []
+                for row in rows:
+                    name = str(row.get('tenDiaDiem') or '').strip()
+                    if not name:
+                        continue
+                    results.append({
+                        'maDiaDiem': row['maDiaDiem'],
+                        'name': name,
+                        'description': row.get('moTa') or '',
+                        'address': row.get('diaChi') or destination,
+                        'latitude': float(row['viDo']),
+                        'longitude': float(row['kinhDo']),
+                        'rating': float(row['danhGiaTrungBinh'] or 0.0),
+                        'category': 'nha_hang',
+                        'source': 'database',
+                        'price_source': 'estimated',
+                        'province': province_name,
+                        'city': province_name,
+                    })
+                return results
+
+            found = await sync_to_async(_fetch_sync)()
+            if found:
+                cache_set(cache_key, found, ttl=self.PLACES_CACHE_TTL)
+            return found
+        except Exception as exc:
+            logger.warning("Failed to query restaurants from DB: %s", exc)
             return []

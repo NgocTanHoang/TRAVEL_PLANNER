@@ -5,6 +5,7 @@ Kết hợp Vector DB + Tavily Search + OpenAI GPT-4
 """
 
 import os
+from django.conf import settings
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 import sys
@@ -19,7 +20,6 @@ from ..base_agent import BaseAgent
 from tools.planning_tools import (
     get_llm_candidates,
     invoke_candidate_text_with_timeout,
-    DEFAULT_PROVIDER_TIMEOUT_SECONDS,
 )
 
 logger = logging.getLogger(__name__)
@@ -54,9 +54,9 @@ class RAGAgent(BaseAgent):
         
         # Canonical LLM fallback: Groq -> Gemini -> OpenRouter -> OpenAI
         self.llm_candidates = get_llm_candidates()
-        self.llm_timeout_seconds = DEFAULT_PROVIDER_TIMEOUT_SECONDS
+        self.llm_timeout_seconds = settings.ASSISTANT_LLM_TIMEOUT_SECONDS
         self.llm = None
-        for candidate in self.llm_candidates:
+        for candidate in self.llm_candidates[:3]:
             if candidate.get("type") == "langchain":
                 self.llm = candidate.get("client")
                 break
@@ -81,97 +81,111 @@ class RAGAgent(BaseAgent):
         else:
             self.tavily = None
     
-    def retrieve(self, query: str, top_k: int = 6) -> List[Doc]:
+    def retrieve(
+        self,
+        query: str,
+        top_k: int = 6,
+        destination: Optional[str] = None,
+        category: Optional[str] = None,
+    ) -> List[Doc]:
         """
-        Retrieve documents from vector database.
-        
-        Args:
-            query: Search query
-            top_k: Number of results to return
-        
-        Returns:
-            List of Doc objects
+        Retrieve grounded POI documents via HybridSearchService (BM25 + Vector + RRF + Rerank).
         """
         try:
-            self.log_input({'query': query, 'top_k': top_k})
-            
-            # Use cache if available
+            self.log_input({'query': query, 'top_k': top_k, 'destination': destination})
+
             try:
-                try:
-                    from utils.cache import cache_get, cache_set
-                except ImportError:
-                    from ...utils.cache import cache_get, cache_set
-                cache_key = f"rag_retrieve:{hash(query)}:{top_k}"
-                cached = cache_get(cache_key)
-                if cached:
-                    logger.info(f"Cache hit for query: {query[:50]}")
-                    return [Doc(**doc) if isinstance(doc, dict) else doc for doc in cached]
-            except ImportError:
-                pass  # Cache not available
-            
-            # Query vector database với retry
-            try:
-                from utils.retry import retry_with_backoff, RetryConfig
-            except ImportError:
-                # Fallback if utils not in path
-                from ...utils.retry import retry_with_backoff, RetryConfig
-            
-            @retry_with_backoff(
-                max_retries=RetryConfig.VECTOR_DB_RETRY['max_retries'],
-                backoff_factor=RetryConfig.VECTOR_DB_RETRY['backoff_factor'],
-                initial_delay=RetryConfig.VECTOR_DB_RETRY['initial_delay'],
-                max_delay=RetryConfig.VECTOR_DB_RETRY['max_delay'],
-                exceptions=(Exception,)
-            )
-            def _search_with_retry():
-                return self.vector_db.semantic_search(query, n_results=top_k)
-            
-            try:
-                results = _search_with_retry()
-            except Exception as e:
-                logger.warning(f"Vector DB search failed after retries: {e}, returning empty results")
-                results = []
-            
-            # Convert to Doc objects
-            docs = []
-            for result in results:
-                content = f"{result.get('name', '')} - {result.get('city', '')}\n"
-                content += f"Rating: {result.get('rating', 0)}/5.0\n"
-                content += f"Price: {result.get('price', 0):,} VND\n"
-                content += f"{result.get('description', '')}"
-                
-                doc = Doc(
-                    content=content,
-                    metadata={
-                        'name': result.get('name', ''),
-                        'city': result.get('city', ''),
-                        'category': result.get('category', ''),
-                        'rating': result.get('rating', 0),
-                        'price': result.get('price', 0),
-                        'latitude': result.get('latitude'),
-                        'longitude': result.get('longitude')
-                    },
-                    score=result.get('similarity_score', 0.0)
+                from services.assistant_grounding import extract_query_constraints
+                from services.hybrid_search import get_hybrid_search_service
+
+                constraints = extract_query_constraints(query, destination)
+                hits = get_hybrid_search_service().search(
+                    query=query,
+                    province=constraints.destination or constraints.province,
+                    category=category or constraints.category,
+                    max_price_vnd=constraints.max_price_vnd,
+                    radius_km=constraints.radius_km,
+                    top_k=top_k,
+                    force_mode="hybrid_rerank",
                 )
-                docs.append(doc)
-            
-            # Cache results (TTL: 6 hours)
-            try:
-                try:
-                    from utils.cache import cache_set
-                except ImportError:
-                    from ...utils.cache import cache_set
-                cache_set(cache_key, [doc.to_dict() for doc in docs], ttl=21600)
-            except ImportError:
-                pass
-            
+            except Exception as exc:
+                logger.warning("HybridSearch failed in RAGAgent, falling back to VectorDB: %s", exc)
+                hits = []
+
+            docs: List[Doc] = []
+            if hits:
+                for hit in hits:
+                    price_text = f"{int(hit.price):,} VND" if hit.price else "Miễn phí / chưa cập nhật"
+                    content = (
+                        f"[ID:{hit.place_id}] {hit.name} - {hit.province}\n"
+                        f"Category: {hit.category}\n"
+                        f"Rating: {hit.rating}/5.0\n"
+                        f"Price: {price_text}\n"
+                        f"{hit.description}"
+                    )
+                    docs.append(
+                        Doc(
+                            content=content,
+                            metadata={
+                                'place_id': hit.place_id,
+                                'name': hit.name,
+                                'city': hit.province,
+                                'category': hit.category,
+                                'category_code': hit.category_code,
+                                'rating': hit.rating,
+                                'price': hit.price or 0,
+                                'latitude': hit.lat,
+                                'longitude': hit.lng,
+                                'retrieval_mode': hit.retrieval_mode,
+                                'match_reason': hit.match_reason,
+                                'rrf_score': hit.rrf_score,
+                                'rerank_score': hit.rerank_score,
+                                'sources': hit.sources,
+                            },
+                            score=hit.rerank_score,
+                        )
+                    )
+                self.log_output({'doc_count': len(docs), 'retrieval_mode': 'hybrid_rerank'})
+                return docs
+
+            results = self.vector_db.semantic_search(
+                query, n_results=top_k, city_filter=destination
+            ) if self.vector_db else []
+            for result in results:
+                pid = result.get('place_id')
+                if not pid:
+                    continue
+                content = (
+                    f"[ID:{pid}] {result.get('name', '')} - {result.get('city', '')}\n"
+                    f"Rating: {result.get('rating', 0)}/5.0\n"
+                    f"Price: {result.get('price', 0):,} VND\n"
+                    f"{result.get('description', '')}"
+                )
+                docs.append(
+                    Doc(
+                        content=content,
+                        metadata={
+                            'place_id': pid,
+                            'name': result.get('name', ''),
+                            'city': result.get('city', ''),
+                            'category': result.get('category', ''),
+                            'rating': result.get('rating', 0),
+                            'price': result.get('price', 0),
+                            'latitude': result.get('latitude'),
+                            'longitude': result.get('longitude'),
+                            'retrieval_mode': 'vector_fallback',
+                        },
+                        score=result.get('similarity_score', 0.0),
+                    )
+                )
+
             self.log_output({'doc_count': len(docs)})
             return docs
-        
+
         except Exception as e:
             self.log_error(e, context={'query': query})
             return []
-    
+
     @staticmethod
     def _should_retry_exception(e: Exception) -> bool:
         """Check if exception should trigger retry"""

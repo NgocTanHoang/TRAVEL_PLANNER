@@ -106,6 +106,8 @@ class AccommodationAgent(BaseAgent):
                 state['accommodation_cost'] = total_cost
                 # Đánh dấu rằng giá này đến từ hotel đã chọn (giá thực tế)
                 state['accommodation_cost_from_actual_hotel'] = True
+                _h = locals().get('selected_hotel') or locals().get('suitable_hotel') or {}
+                state['accommodation_price_source'] = _h.get('price_source') or _h.get('source') or 'estimated'
             elif hotels and check_in and check_out:
                 # Tính chi phí ước tính từ hotels phù hợp với travel_style
                 from datetime import datetime
@@ -144,6 +146,7 @@ class AccommodationAgent(BaseAgent):
                         # Đánh dấu rằng giá này đến từ hotel thực tế (từ API), không phải ước tính
                         # Nên KHÔNG nên nhân multiplier trong BudgetAgent
                         state['accommodation_cost_from_actual_hotel'] = True
+                        state['accommodation_price_source'] = suitable_hotel.get('price_source') or suitable_hotel.get('source') or 'estimated'
                     else:
                         # Fallback: Ước tính giá theo travel_style và địa điểm
                         state['accommodation_cost'] = self._estimate_accommodation_cost(
@@ -178,6 +181,7 @@ class AccommodationAgent(BaseAgent):
             state['hotels'] = hotels
             state['accommodation_count'] = len(hotels)
             
+            state.setdefault('accommodation_price_source', 'estimated')
             self.log_output(state)
             return state
             

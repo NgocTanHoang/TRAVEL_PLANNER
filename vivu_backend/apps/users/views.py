@@ -1,3 +1,4 @@
+from django.contrib import messages
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, UpdateView, TemplateView, ListView
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -5,7 +6,7 @@ from django.contrib.auth.views import PasswordChangeView
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm, PasswordChangeForm
-from apps.places.models import DiaDiem
+from apps.places.models import DiaDiem, DiaDiemYeuThich
 from apps.itineraries.models import LichTrinh
 from apps.users.models import LichSuTimKiem
 
@@ -56,10 +57,13 @@ class ProfileEditForm(forms.ModelForm):
             'email': forms.EmailInput(attrs={'class': 'form-input'}),
             'hoTen': forms.TextInput(attrs={'class': 'form-input'}),
             'soDienThoai': forms.TextInput(attrs={'class': 'form-input'}),
-            'ngaySinh': forms.DateInput(attrs={
-                'type': 'date',
-                'class': 'form-input'
-            }),
+            'ngaySinh': forms.DateInput(
+                format='%Y-%m-%d',
+                attrs={
+                    'type': 'date',
+                    'class': 'form-input'
+                }
+            ),
             'gioiTinh': forms.Select(attrs={'class': 'form-input'}),
             'diaChi': forms.Textarea(attrs={
                 'class': 'form-input',
@@ -88,6 +92,10 @@ class ProfileView(LoginRequiredMixin, UpdateView):
     
     def get_object(self):
         return self.request.user
+
+    def form_valid(self, form):
+        messages.success(self.request, 'Đã cập nhật thông tin cá nhân.')
+        return super().form_valid(form)
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -113,6 +121,10 @@ class CustomPasswordChangeView(LoginRequiredMixin, PasswordChangeView):
     template_name = 'users/change_password.html'
     form_class = PasswordChangeForm
     success_url = reverse_lazy('profile')
+
+    def form_valid(self, form):
+        messages.success(self.request, 'Đã đổi mật khẩu thành công.')
+        return super().form_valid(form)
 
 
 class SearchHistoryView(LoginRequiredMixin, ListView):
@@ -172,20 +184,53 @@ class PlaceDetailView(TemplateView):
             place.save(update_fields=['soLuotXem'])
             
             context['place'] = place
-            context['main_image'] = place.hinh_anhs.filter(laChinh=True).first() or place.hinh_anhs.first()
-            context['other_images'] = place.hinh_anhs.exclude(laChinh=True)[:10] if context['main_image'] else place.hinh_anhs[:10]
-            context['reviews'] = place.danh_gias.filter(trangThai='active')[:10]
-            
-            # Parse JSON fields
+            main_image = place.hinh_anhs.filter(laChinh=True).first() or place.hinh_anhs.first()
+            context['main_image'] = main_image
+            context['other_images'] = (
+                list(place.hinh_anhs.exclude(pk=main_image.pk)[:10])
+                if main_image
+                else list(place.hinh_anhs.all()[:10])
+            )
+            context['reviews'] = list(place.danh_gias.filter(trangThai='active')[:10])
+            context['is_favorited'] = (
+                DiaDiemYeuThich.objects.filter(maNguoiDung=self.request.user, maDiaDiem=place).exists()
+                if self.request.user.is_authenticated
+                else False
+            )
+
+            from services.admin_normalization import resolve_display_province
+            from services.assistant_grounding import clean_duplicate_address_prefix, resolve_price_semantics
+            context['clean_address'] = clean_duplicate_address_prefix(place.tenDiaDiem, place.diaChi or '')
+            context['display_province'] = resolve_display_province(
+                place.maTinhThanh.tenTinhThanh if place.maTinhThanh else '',
+                place.diaChi,
+                place.viDo,
+                place.kinhDo,
+            )
+            _, context['price_display'] = resolve_price_semantics(place.loaiDiaDiem or '', place.giaVe, place.dacDiem)
+
+            # Parse JSON fields safely so metadata dicts don't leak raw keys into feature lists
             import json
+            context['dac_diem'] = []
+            context['local_advice'] = ''
             try:
-                context['dac_diem'] = json.loads(place.dacDiem) if place.dacDiem else []
-            except:
+                parsed_dac_diem = json.loads(place.dacDiem) if place.dacDiem else []
+                if isinstance(parsed_dac_diem, list):
+                    context['dac_diem'] = [str(item).strip() for item in parsed_dac_diem if str(item).strip()]
+                elif isinstance(parsed_dac_diem, dict):
+                    advice = parsed_dac_diem.get('local_advice')
+                    if isinstance(advice, str) and advice.strip():
+                        context['local_advice'] = advice.strip()
+            except Exception:
                 context['dac_diem'] = []
-            
+
             try:
-                context['tien_nghi'] = json.loads(place.tienNghi) if place.tienNghi else []
-            except:
+                parsed_tien_nghi = json.loads(place.tienNghi) if place.tienNghi else []
+                if isinstance(parsed_tien_nghi, list):
+                    context['tien_nghi'] = [str(item).strip() for item in parsed_tien_nghi if str(item).strip()]
+                else:
+                    context['tien_nghi'] = []
+            except Exception:
                 context['tien_nghi'] = []
                 
         except DiaDiem.DoesNotExist:
