@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="bg-food" x1="0" y1="0" x2="640" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F2C33"/>
+      <stop offset="100%" stop-color="#134E4A"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg-food)"/>
+  <circle cx="520" cy="80" r="110" fill="#14B8A6" fill-opacity="0.12"/>
+  <circle cx="120" cy="300" r="140" fill="#F59E0B" fill-opacity="0.10"/>
+  <g transform="translate(268 122)" stroke="#FDE68A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 14v56M10 14v24c0 9 5.5 16 12 16s12-7 12-16V14M22 70v48"/>
+    <path d="M74 14v104M74 14c14 0 22 14 22 30 0 13-8 23-22 25"/>
+  </g>
+</svg>
