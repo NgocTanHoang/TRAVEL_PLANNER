@@ -1,146 +1,90 @@
 {% load static %}
 <div class="step-content stitch-step-screen active" id="step-1">
     <div class="step-header">
-        <span class="tp-badge tp-badge-primary mb-4">
-            <i class="fa-solid fa-map-marker-alt"></i>
-            Chọn địa điểm
+        <span class="tp-badge tp-badge-primary mb-2">
+            Bước 1 · Chọn địa điểm
         </span>
         <h2>Thiết lập tuyến hành trình</h2>
         <p>Chọn điểm xuất phát và điểm đến để Vi Vu kiểm tra khoảng cách, thời gian di chuyển và phương án phù hợp.</p>
     </div>
 
-    <form id="step1-form">
-        <div class="step-stage-grid grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div class="step-form-pane min-w-0 lg:col-span-7">
-                <div class="route-grid">
-                    <div class="location-field-card location-field">
-                        <div class="flex items-start gap-3">
-                            <span class="location-icon"><i class="fa-solid fa-paper-plane"></i></span>
-                            <div class="min-w-0 flex-1">
-                                <span class="field-kicker">Điểm xuất phát</span>
-                                <label for="origin-input" class="sr-only">Điểm xuất phát</label>
-                                <div class="field-input-shell">
-                                    <i class="fa-solid fa-map-marker-alt"></i>
-                                    <div style="position: relative; z-index: 30; flex: 1;">
-                                        <input type="text" id="origin-input" placeholder="Ví dụ: Thành phố Hồ Chí Minh" autocomplete="off" required>
-                                        <div id="origin-autocomplete" class="autocomplete-dropdown"></div>
-                                    </div>
-                                </div>
-                                <div class="location-actions">
-                                    <button type="button" id="use-current-location-btn" class="btn-location" aria-live="polite">
-                                        <span class="btn-icon">📍</span>
-                                        <span class="btn-text">Dùng vị trí hiện tại</span>
-                                    </button>
-                                    <span id="location-status" class="location-status" aria-live="polite"></span>
-                                </div>
-                                <div id="detected-chip" class="detected-chip hidden">
-                                    <span id="detected-address" class="chip-address"></span>
-                                    <button type="button" id="edit-address-btn" class="chip-btn chip-edit" title="Sửa vị trí" aria-label="Sửa địa chỉ">✎</button>
-                                    <button type="button" id="confirm-address-btn" class="chip-btn chip-confirm" title="Xác nhận sử dụng vị trí này" aria-label="Xác nhận địa chỉ">✓</button>
-                                </div>
-                                <div id="origin-mini-map" class="mini-map hidden" aria-hidden="true"></div>
-                                <p class="mini-map-caption">Vị trí hiện tại sẽ được hiển thị trên bản đồ nhỏ để bạn xác nhận trước khi tiếp tục.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="route-connector" aria-hidden="true">
-                        <span class="route-connector-badge">
-                            <i class="fa-solid fa-road"></i>
-                        </span>
-                    </div>
-
-                    <div class="location-field-card">
-                        <div class="flex items-start gap-3">
-                            <span class="location-icon"><i class="fa-solid fa-location-crosshairs"></i></span>
-                            <div class="min-w-0 flex-1">
-                                <span class="field-kicker">Điểm đến</span>
-                                <label for="destination-input" class="sr-only">Điểm đến</label>
-                                <div class="field-input-shell">
-                                    <i class="fa-solid fa-mountain-city"></i>
-                                    <div style="position: relative; z-index: 29; flex: 1;">
-                                        <input type="text" id="destination-input" placeholder="Ví dụ: Thành phố Hà Nội" autocomplete="off" required>
-                                        <div id="destination-autocomplete" class="autocomplete-dropdown"></div>
-                                    </div>
-                                </div>
-                                <p class="helper-text">Vi Vu sẽ gợi ý địa danh thực tế để bạn chọn nhanh và hạn chế nhầm lẫn khi nhập.</p>
-                            </div>
-                        </div>
+    <form id="step1-form" class="space-y-4">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div class="location-field-card location-field min-w-0 space-y-2">
+                <label for="origin-input" class="block text-xs font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">Điểm xuất phát</label>
+                <div class="field-input-shell">
+                    <svg class="h-4 w-4 shrink-0 text-[var(--brand-teal)]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <div class="relative z-30 flex-1 min-w-0">
+                        <input type="text" id="origin-input" placeholder="VD: TP. Hồ Chí Minh" autocomplete="off" required>
+                        <div id="origin-autocomplete" class="autocomplete-dropdown"></div>
                     </div>
                 </div>
-
-                <div id="step1-result" style="display: none;"></div>
-
-                <div class="workflow-actions">
-                    <div class="theme-text-muted text-sm leading-6">Vi Vu sẽ xác minh tuyến đi trước khi mở khóa bước cấu hình chuyến đi.</div>
-                    <button type="submit" class="btn-workflow btn-primary">
-                        Tiếp tục
-                        <i class="fa-solid fa-arrow-right"></i>
+                <div class="location-actions flex flex-wrap items-center gap-2 pt-0.5">
+                    <button type="button" id="use-current-location-btn" class="btn-location inline-flex items-center gap-1.5 text-xs font-medium" aria-live="polite">
+                        <svg class="h-3.5 w-3.5 shrink-0 text-[var(--brand-teal)]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+                        <span class="btn-text">Dùng vị trí hiện tại</span>
                     </button>
+                    <span id="location-status" class="location-status text-xs" aria-live="polite"></span>
                 </div>
+                <div id="detected-chip" class="detected-chip hidden">
+                    <span id="detected-address" class="chip-address"></span>
+                    <button type="button" id="edit-address-btn" class="chip-btn chip-edit" title="Sửa vị trí" aria-label="Sửa địa chỉ">✎</button>
+                    <button type="button" id="confirm-address-btn" class="chip-btn chip-confirm" title="Xác nhận sử dụng vị trí này" aria-label="Xác nhận địa chỉ">✓</button>
+                </div>
+                <div id="origin-mini-map" class="mini-map hidden" aria-hidden="true"></div>
             </div>
 
-            <aside class="step-visual-panel hidden lg:col-span-5 lg:block">
-                <img src="{% static 'img/stitch-deep-ocean-travel-plan.png' %}" alt="Travel plan workflow visual">
-                <div class="step-visual-content">
-                    <div>
-                        <span class="tp-badge border border-white/20 bg-white/10 px-3 py-2 text-[11px] font-bold uppercase tracking-[0.18em] text-white">
-                            <i class="fa-solid fa-map-location-dot"></i>
-                            Tuyến hành trình
-                        </span>
-                        <h3 class="mt-4 font-heading text-2xl font-bold">Bạn muốn bắt đầu từ đâu?</h3>
-                        <p class="mt-3 text-sm leading-7 text-white/80">Khoảng cách, phương án di chuyển và các bước tiếp theo sẽ được mở ra ngay khi bạn xác nhận đủ hai địa điểm.</p>
-                    </div>
-                    <div class="space-y-4">
-                        <div class="step-preview-float">
-                            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Tuyến đường</p>
-                            <p id="stitch-preview-route" class="mt-2 text-sm font-semibold text-white">Đang chờ nhập điểm đến...</p>
-                        </div>
-                        <div id="weather-preview-card" class="step-preview-float weather-preview-card" aria-live="polite">
-                            <div class="weather-preview-top">
-                                <div>
-                                    <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Thời tiết</p>
-                                    <p id="weather-location" class="mt-1 text-sm font-semibold text-white">Điểm đến chưa được xác nhận</p>
-                                </div>
-                                <span id="weather-status-badge" class="weather-preview-badge">
-                                    <i class="fa-solid fa-cloud-sun"></i>
-                                    Chờ dữ liệu
-                                </span>
-                            </div>
-                            <div class="weather-preview-main">
-                                <div id="weather-icon-shell" class="weather-preview-icon is-empty">
-                                    <i class="fa-solid fa-cloud"></i>
-                                </div>
-                                <div>
-                                    <p id="weather-temp" class="weather-preview-temp">--°C</p>
-                                    <p id="weather-summary" class="weather-preview-meta">Thời tiết sẽ hiển thị sau khi Vi Vu xác nhận điểm đến và lấy tọa độ thực tế.</p>
-                                </div>
-                            </div>
-                            <div class="weather-preview-grid">
-                                <div class="weather-preview-chip">
-                                    <span class="weather-preview-chip-label">Cảm giác</span>
-                                    <span id="weather-feels-like" class="weather-preview-chip-value">--°C</span>
-                                </div>
-                                <div class="weather-preview-chip">
-                                    <span class="weather-preview-chip-label">Độ ẩm</span>
-                                    <span id="weather-humidity" class="weather-preview-chip-value">--%</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="step-preview-float">
-                            <div class="flex items-center gap-3">
-                                <span class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15">
-                                    <i class="fa-solid fa-plane-departure"></i>
-                                </span>
-                                <div>
-                                    <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Ghi chú Vi Vu</p>
-                                    <p class="mt-1 text-sm leading-6 text-white/85">Vi Vu sẽ đối chiếu khoảng cách, tuyến đường và nhịp di chuyển trước khi sang bước 2.</p>
-                                </div>
-                            </div>
-                        </div>
+            <div class="location-field-card min-w-0 space-y-2">
+                <label for="destination-input" class="block text-xs font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">Điểm đến</label>
+                <div class="field-input-shell">
+                    <svg class="h-4 w-4 shrink-0 text-[var(--brand-teal)]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+                    <div class="relative z-20 flex-1 min-w-0">
+                        <input type="text" id="destination-input" placeholder="VD: Hà Nội" autocomplete="off" required>
+                        <div id="destination-autocomplete" class="autocomplete-dropdown"></div>
                     </div>
                 </div>
-            </aside>
+                <p class="text-xs leading-relaxed text-[var(--text-secondary)]">Gợi ý địa danh thực tế giúp chọn nhanh và hạn chế nhầm lẫn.</p>
+            </div>
+        </div>
+
+        <div class="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <svg class="h-3.5 w-3.5 shrink-0 text-[var(--brand-teal)]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+                    <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Tuyến đường:</span>
+                    <span id="stitch-preview-route" class="truncate text-[13px] font-semibold text-[var(--text-primary)]">Đang chờ nhập điểm đến...</span>
+                </div>
+                <span id="weather-status-badge" class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                    Chờ dữ liệu
+                </span>
+            </div>
+
+            <div id="weather-preview-card" class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-2.5" aria-live="polite">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="weather-icon-shell" class="weather-preview-icon is-empty flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--brand-teal)]">
+                        <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+                    </div>
+                    <div class="min-w-0">
+                        <p id="weather-location" class="truncate text-[13px] font-semibold text-[var(--text-primary)]">Điểm đến chưa được xác nhận</p>
+                        <p id="weather-summary" class="truncate text-[12px] text-[var(--text-secondary)]">Thời tiết sẽ hiển thị sau khi xác nhận điểm đến.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4 text-[12px] font-mono tabular-nums text-[var(--text-secondary)] shrink-0">
+                    <span id="weather-temp" class="text-[15px] font-bold text-[var(--text-primary)]">--°C</span>
+                    <span>Cảm giác: <strong id="weather-feels-like" class="text-[var(--text-primary)]">--°C</strong></span>
+                    <span>Độ ẩm: <strong id="weather-humidity" class="text-[var(--text-primary)]">--%</strong></span>
+                </div>
+            </div>
+        </div>
+
+        <div id="step1-result" style="display: none;"></div>
+
+        <div class="workflow-actions">
+            <div class="text-[13px] text-[var(--text-secondary)] leading-6">Vi Vu sẽ xác minh tuyến đi trước khi mở khóa bước cấu hình chuyến đi.</div>
+            <button type="submit" class="btn-workflow btn-primary inline-flex items-center gap-2">
+                <span>Tiếp tục</span>
+                <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </button>
         </div>
     </form>
 </div>

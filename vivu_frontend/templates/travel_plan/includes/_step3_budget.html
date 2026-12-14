@@ -1,47 +1,63 @@
 <div class="step-content stitch-step-screen" id="step-3">
     <div class="step-header">
-        <span class="tp-badge tp-badge-primary mb-4">
-            <i class="fa-solid fa-hotel"></i>
-            Ngân sách & Khách sạn
+        <span class="tp-badge tp-badge-primary mb-2">
+            Bước 3 · Ngân sách &amp; Khách sạn
         </span>
         <h2>Ngân sách và lưu trú</h2>
-        <p>Vi Vu sẽ ước tính chi phí, so sánh khách sạn phù hợp và đề xuất lựa chọn cân bằng với phong cách du lịch của bạn.</p>
+        <p>Vi Vu ước tính chi phí, so sánh khách sạn phù hợp và đề xuất lựa chọn cân bằng với phong cách du lịch.</p>
+    </div>
+
+    <div class="mb-4 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] mr-1">Mức ngân sách:</span>
+            <button type="button" class="step3-budget-preset" data-budget-vnd="3000000">Tiết kiệm</button>
+            <button type="button" class="step3-budget-preset is-selected" data-budget-vnd="6000000">Cân bằng</button>
+            <button type="button" class="step3-budget-preset" data-budget-vnd="12000000">Thoải mái</button>
+            <button type="button" class="step3-budget-preset" data-budget-vnd="25000000">Cao cấp</button>
+        </div>
+        <div class="flex items-center gap-2">
+            <label for="custom-budget-input" class="text-xs text-[var(--text-secondary)]">Tùy chỉnh (VNĐ):</label>
+            <input type="number" id="custom-budget-input" min="0" step="500000" value="6000000" class="w-36 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono tabular-nums text-xs text-[var(--text-primary)]">
+        </div>
     </div>
 
     <div class="step3-loading-card">
         <div class="flex items-center gap-3">
-            <span class="assistant-orb" style="width: 2.75rem; height: 2.75rem;">
-                <i class="fa-solid fa-brain"></i>
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--brand-teal)]" aria-hidden="true">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
             </span>
             <div>
-                <p class="font-semibold text-slate-900 dark:text-slate-100">Vi Vu đang phân tích ngân sách...</p>
-                <p class="theme-text-muted text-sm">Đang so sánh khách sạn phù hợp và tối ưu theo phong cách du lịch...</p>
+                <p class="text-sm font-semibold text-[var(--text-primary)]">Vi Vu đang phân tích ngân sách...</p>
+                <p class="text-xs text-[var(--text-secondary)]">Đang so sánh khách sạn phù hợp và tối ưu theo phong cách du lịch...</p>
             </div>
         </div>
         <div class="loading-line lg"></div>
         <div class="loading-line md"></div>
-        <div class="loading-line sm"></div>
     </div>
 
-    <div id="step3-result" class="mt-5">
+    <div id="step3-result" class="mt-4">
         <div class="step3-shell">
             <div class="step3-grid">
                 <section class="step-panel">
                     <div class="step-panel-header">
-                        <span class="step-panel-icon"><i class="fa-solid fa-wallet"></i></span>
+                        <span class="step-panel-icon" aria-hidden="true">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+                        </span>
                         <div>
                             <h3 class="step-panel-title">Bức tranh ngân sách</h3>
-                            <p class="step-panel-subtitle">Vi Vu sẽ tổng hợp chi phí di chuyển, lưu trú, ăn uống và hoạt động theo thông tin hành trình hiện tại.</p>
+                            <p class="step-panel-subtitle">Tổng hợp chi phí di chuyển, lưu trú, ăn uống và hoạt động theo hành trình.</p>
                         </div>
                     </div>
                     <div class="empty-state-card">Phân tích ngân sách sẽ xuất hiện tại đây sau khi quá trình xử lý hoàn tất.</div>
                 </section>
                 <section class="step-panel">
                     <div class="step-panel-header">
-                        <span class="step-panel-icon"><i class="fa-solid fa-hotel"></i></span>
+                        <span class="step-panel-icon" aria-hidden="true">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 22v-6.57"/><path d="M12 11h.01"/><path d="M12 7h.01"/><path d="M14 15.43V22"/><path d="M15 16a5 5 0 0 0-6 0"/><path d="M16 11h.01"/><path d="M16 7h.01"/><path d="M8 11h.01"/><path d="M8 7h.01"/><rect x="4" y="2" width="16" height="20" rx="2"/></svg>
+                        </span>
                         <div>
                             <h3 class="step-panel-title">Khách sạn được chọn lọc</h3>
-                            <p class="step-panel-subtitle">Danh sách lưu trú sẽ được sắp xếp theo mức phù hợp với phong cách du lịch và nhịp chuyến đi của bạn.</p>
+                            <p class="step-panel-subtitle">Danh sách lưu trú sắp xếp theo mức phù hợp với phong cách và nhịp chuyến đi.</p>
                         </div>
                     </div>
                     <div class="empty-state-card">Các gợi ý khách sạn sẽ hiển thị ở đây sau khi Vi Vu hoàn thành phân tích.</div>
@@ -55,13 +71,13 @@
     </div>
 
     <div class="workflow-actions">
-        <button type="button" class="btn-workflow btn-secondary" onclick="goToStep(2)">
-            <i class="fa-solid fa-arrow-left"></i>
-            Quay lại
+        <button type="button" class="btn-workflow btn-secondary inline-flex items-center gap-2" onclick="goToStep(2)">
+            <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+            <span>Quay lại</span>
         </button>
-        <button type="button" class="btn-workflow btn-primary" id="step3-continue" onclick="goToStep(4)" disabled aria-disabled="true">
-            Tiếp tục
-            <i class="fa-solid fa-arrow-right"></i>
+        <button type="button" class="btn-workflow btn-primary inline-flex items-center gap-2" id="step3-continue" onclick="goToStep(4)" disabled aria-disabled="true">
+            <span>Tiếp tục</span>
+            <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
         </button>
     </div>
 </div>

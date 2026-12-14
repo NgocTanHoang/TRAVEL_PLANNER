@@ -1,107 +1,96 @@
 <div class="step-content stitch-step-screen" id="step-2">
     <div class="step-header">
-        <span class="tp-badge tp-badge-primary mb-4">
-            <i class="fa-solid fa-compass-drafting"></i>
-            Thông tin du lịch
+        <span class="tp-badge tp-badge-primary mb-2">
+            Bước 2 · Thông tin du lịch
         </span>
         <h2>Cá nhân hóa nhịp chuyến đi</h2>
-        <p>Thiết lập thời gian, số người và phong cách du lịch để Vi Vu gợi ý nhịp trải nghiệm phù hợp hơn với mục tiêu của bạn.</p>
+        <p>Thiết lập thời gian, số người, nhịp độ và phong cách du lịch để Vi Vu gợi ý hành trình phù hợp.</p>
     </div>
 
-    <form id="step2-form">
-        <div class="step2-sections">
-            <div class="step2-grid">
-                <section class="step2-section">
-                    <div class="step2-header">
-                        <i class="fa-solid fa-sliders"></i>
-                        <span>Thiết lập chuyến đi</span>
+    <form id="step2-form" class="space-y-4">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <section class="step2-section rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3.5">
+                <div class="space-y-1">
+                    <h3 class="text-sm font-bold text-[var(--text-primary)]">Thiết lập thời gian &amp; nhóm</h3>
+                    <p class="text-xs text-[var(--text-secondary)]">Chọn ngày khởi hành, thời lượng (1–14 ngày) và quy mô nhóm.</p>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="start-date" class="block text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Ngày bắt đầu</label>
+                    <div class="field-input-shell">
+                        <svg class="h-4 w-4 shrink-0 text-[var(--brand-teal)]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
+                        <input type="text" id="start-date" placeholder="Chọn ngày bắt đầu" required readonly>
                     </div>
-                    <p class="step2-support">Điền các thông tin cốt lõi để Vi Vu hiểu rõ thời gian khởi hành, thời lượng và quy mô nhóm của bạn.</p>
+                </div>
 
-                    <div class="travel-info-grid">
-                        <div class="input-card">
-                            <span class="field-kicker">Ngày bắt đầu</span>
-                            <label for="start-date" class="sr-only">Ngày đi</label>
-                            <div class="field-input-shell">
-                                <i class="fa-solid fa-calendar-day"></i>
-                                <input type="text" id="start-date" placeholder="Chọn ngày bắt đầu" required readonly>
-                            </div>
-                            <p class="helper-text">Chọn ngày khởi hành để hệ thống gợi ý lịch trình theo thời gian thực tế.</p>
-                        </div>
-
-                        <div class="input-card">
-                            <span class="field-kicker">Thời lượng chuyến đi</span>
-                            <label for="days" class="sr-only">Số ngày</label>
-                            <div class="field-input-shell">
-                                <i class="fa-solid fa-hourglass-half"></i>
-                                <input type="number" id="days" min="1" max="14" value="3" required>
-                            </div>
-                            <p class="helper-text">Giới hạn từ 1-14 ngày để Vi Vu sắp xếp mật độ trải nghiệm hợp lý.</p>
-                        </div>
-
-                        <div class="input-card">
-                            <span class="field-kicker">Số người tham gia</span>
-                            <label for="travelers" class="sr-only">Số người</label>
-                            <div class="field-input-shell">
-                                <i class="fa-solid fa-users"></i>
-                                <input type="number" id="travelers" min="1" max="20" value="2" required>
-                            </div>
-                            <p class="helper-text">Giới hạn từ 1-20 người để Vi Vu ước tính chi phí và gợi ý lưu trú chính xác hơn.</p>
-                        </div>
-                    </div>
-                </section>
-
-                <section class="step2-section">
-                    <div class="step2-header">
-                        <i class="fa-solid fa-compass-drafting"></i>
-                        <span>Phong cách du lịch</span>
-                    </div>
-                    <p class="step2-support">Phong cách chuyến đi sẽ ảnh hưởng đến cách Vi Vu sắp xếp tham quan, ăn uống và thời gian nghỉ ngơi.</p>
-
-                    <div class="step2-divider"></div>
-
-                    <div class="input-card travel-style-shell">
-                        <span class="field-kicker">Phong cách đang chọn</span>
-                        <label for="travel-style" class="sr-only">Phong cách du lịch</label>
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1.5">
+                        <label for="days" class="block text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Số ngày</label>
                         <div class="field-input-shell">
-                            <i class="fa-solid fa-stars"></i>
-                            <input type="text" id="travel-style-display" value="Tiêu chuẩn" readonly aria-hidden="true">
-                            <select id="travel-style" required>
-                                <option value="standard" selected>Tiêu chuẩn</option>
-                            </select>
+                            <button type="button" class="step2-stepper-btn" data-step-target="days" data-step-delta="-1" aria-label="Giảm số ngày">-</button>
+                            <input type="number" id="days" min="1" max="14" value="3" class="text-center font-mono tabular-nums" required>
+                            <button type="button" class="step2-stepper-btn" data-step-target="days" data-step-delta="1" aria-label="Tăng số ngày">+</button>
                         </div>
-                        <small class="helper-text">Vi Vu đang tải danh sách phong cách để bạn chọn nhanh hơn.</small>
-                        <div id="travel-style-cards" class="travel-style-cards" aria-live="polite"></div>
                     </div>
-                </section>
-            </div>
 
-            <div id="step2-result" class="step2-section">
-                <div class="step2-header">
-                    <i class="fa-solid fa-road"></i>
-                    <span>Tóm tắt bước 2</span>
+                    <div class="space-y-1.5">
+                        <label for="travelers" class="block text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Số người</label>
+                        <div class="field-input-shell">
+                            <button type="button" class="step2-stepper-btn" data-step-target="travelers" data-step-delta="-1" aria-label="Giảm số người">-</button>
+                            <input type="number" id="travelers" min="1" max="20" value="2" class="text-center font-mono tabular-nums" required>
+                            <button type="button" class="step2-stepper-btn" data-step-target="travelers" data-step-delta="1" aria-label="Tăng số người">+</button>
+                        </div>
+                    </div>
                 </div>
-                <p class="step2-support">Kiểm tra nhanh các thông tin sẽ được dùng để tiếp tục sang bước ngân sách và lưu trú.</p>
-                <div class="step2-summary-grid">
-                    <div class="summary-item"><span class="summary-label">Tuyến đường</span><span id="summary-route-clone" class="summary-value">Tuyến đường: theo bước 1</span></div>
-                    <div class="summary-item"><span class="summary-label">Phong cách</span><span id="travel-style-display-clone" class="summary-value">Phong cách: Tiêu chuẩn</span></div>
+
+                <div class="space-y-1.5 pt-1">
+                    <span class="block text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Nhịp độ chuyến đi</span>
+                    <div class="grid grid-cols-3 gap-2" role="group" aria-label="Nhịp độ chuyến đi">
+                        <button type="button" class="step2-pace-pill" data-pace="slow">Thong thả</button>
+                        <button type="button" class="step2-pace-pill is-selected" data-pace="balanced">Cân bằng</button>
+                        <button type="button" class="step2-pace-pill" data-pace="active">Khám phá nhiều</button>
+                    </div>
                 </div>
-                <div class="step2-chip-row">
-                    <span class="step2-chip"><i class="fa-regular fa-clock"></i> 1-14 ngày</span>
-                    <span class="step2-chip"><i class="fa-solid fa-users"></i> 1-20 người</span>
-                    <span class="step2-chip"><i class="fa-solid fa-sparkles"></i> Tùy biến theo phong cách du lịch</span>
+            </section>
+
+            <section class="step2-section rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3">
+                <div class="space-y-1">
+                    <h3 class="text-sm font-bold text-[var(--text-primary)]">Phong cách du lịch</h3>
+                    <p class="text-xs text-[var(--text-secondary)]">Ảnh hưởng đến cách Vi Vu ưu tiên điểm tham quan, ăn uống và nghỉ ngơi.</p>
                 </div>
+
+                <div class="travel-style-shell space-y-2.5">
+                    <label for="travel-style" class="sr-only">Phong cách du lịch</label>
+                    <div class="field-input-shell">
+                        <input type="text" id="travel-style-display" value="Tiêu chuẩn" readonly aria-hidden="true">
+                        <select id="travel-style" required>
+                            <option value="standard" selected>Tiêu chuẩn</option>
+                        </select>
+                    </div>
+                    <div id="travel-style-cards" class="travel-style-cards max-h-[260px] overflow-y-auto pr-1" aria-live="polite"></div>
+                </div>
+            </section>
+        </div>
+
+        <div id="step2-result" class="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-4 text-xs">
+                <span><strong class="text-[var(--text-muted)]">Tuyến:</strong> <span id="summary-route-clone" class="font-semibold text-[var(--text-primary)]">theo bước 1</span></span>
+                <span><strong class="text-[var(--text-muted)]">Phong cách:</strong> <span id="travel-style-display-clone" class="font-semibold text-[var(--text-primary)]">Tiêu chuẩn</span></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
+                <span class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5">1–14 ngày</span>
+                <span class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5">1–20 người</span>
             </div>
         </div>
 
         <div class="workflow-actions">
-            <button type="button" class="btn-workflow btn-secondary" onclick="goToStep(1)">
-                <i class="fa-solid fa-arrow-left"></i>
-                Quay lại
+            <button type="button" class="btn-workflow btn-secondary inline-flex items-center gap-2" onclick="goToStep(1)">
+                <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+                <span>Quay lại</span>
             </button>
-            <button type="submit" class="btn-workflow btn-primary">
-                Tiếp tục
-                <i class="fa-solid fa-arrow-right"></i>
+            <button type="submit" class="btn-workflow btn-primary inline-flex items-center gap-2">
+                <span>Tiếp tục</span>
+                <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </button>
         </div>
     </form>

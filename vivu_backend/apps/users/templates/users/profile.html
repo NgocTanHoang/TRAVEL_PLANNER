@@ -1,339 +1,217 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Thông tin cá nhân | Vi Vu{% endblock %}
-
-{% block extra_styles %}
-<style>
-    :root {
-        --color-primary: #153D68;
-        --color-primary-light: #1e4d7f;
-        --color-primary-dark: #0d2842;
-        --color-secondary: #00838F;
-        --color-accent: #DAA520;
-        --color-white: #FFFFFF;
-        --color-gray-100: #F3F4F6;
-        --color-gray-600: #4B5563;
-        --color-gray-900: #111827;
-    }
-    
-    .main-content {
-        max-width: 1200px;
-        margin: 0 auto;
-        padding: 3rem 2rem;
-    }
-    
-    .profile-header {
-        background: linear-gradient(135deg, rgba(0, 131, 143, 0.2) 0%, rgba(21, 61, 104, 0.3) 100%);
-        padding: 3rem 2rem;
-        border-radius: 20px;
-        margin-bottom: 3rem;
-        text-align: center;
-    }
-    
-    .profile-header h1 {
-        font-family: 'Poppins', sans-serif;
-        font-size: 2.5rem;
-        font-weight: 800;
-        margin-bottom: 1rem;
-    }
-    
-    .profile-avatar {
-        width: 150px;
-        height: 150px;
-        border-radius: 50%;
-        margin: 0 auto 1.5rem;
-        object-fit: cover;
-        border: 4px solid var(--color-accent);
-    }
-    
-    .profile-content {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 3rem;
-        margin-bottom: 3rem;
-    }
-    
-    .profile-section {
-        background: rgba(255, 255, 255, 0.05);
-        backdrop-filter: blur(10px);
-        padding: 2rem;
-        border-radius: 20px;
-        border: 2px solid rgba(0, 131, 143, 0.2);
-    }
-    
-    .section-title {
-        font-family: 'Poppins', sans-serif;
-        font-size: 1.8rem;
-        font-weight: 700;
-        margin-bottom: 1.5rem;
-        color: var(--color-accent);
-    }
-    
-    .form-group {
-        margin-bottom: 1.5rem;
-    }
-    
-    .form-group label {
-        display: block;
-        margin-bottom: 0.5rem;
-        font-weight: 600;
-        color: var(--color-white);
-        opacity: 0.9;
-    }
-    
-    .form-input {
-        width: 100%;
-        padding: 0.75rem 1rem;
-        border: 2px solid rgba(0, 131, 143, 0.3);
-        border-radius: 10px;
-        background: rgba(255, 255, 255, 0.1);
-        color: var(--color-white);
-        font-size: 1rem;
-        outline: none;
-        transition: all 0.3s;
-    }
-    
-    .form-input:focus {
-        border-color: var(--color-accent);
-        background: rgba(255, 255, 255, 0.15);
-    }
-    
-    .form-input::placeholder {
-        color: rgba(255, 255, 255, 0.5);
-    }
-    
-    /* Dropdown/Select styling - cải thiện độ tương phản */
-    select.form-input {
-        background: rgba(255, 255, 255, 0.15);
-        color: var(--color-white);
-        cursor: pointer;
-        appearance: none;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23DAA520' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
-        background-repeat: no-repeat;
-        background-position: right 1rem center;
-        padding-right: 2.5rem;
-    }
-    
-    select.form-input:focus {
-        background-color: rgba(255, 255, 255, 0.2);
-        border-color: var(--color-accent);
-    }
-    
-    select.form-input option {
-        background: var(--color-primary-dark);
-        color: var(--color-white);
-        padding: 0.75rem 1rem;
-    }
-    
-    select.form-input option:hover {
-        background: var(--color-secondary);
-    }
-    
-    select.form-input option:checked {
-        background: var(--color-secondary);
-        color: var(--color-white);
-    }
-    
-    .btn {
-        padding: 0.75rem 2rem;
-        border: none;
-        border-radius: 50px;
-        font-weight: 700;
-        font-size: 1rem;
-        cursor: pointer;
-        transition: all 0.3s;
-        text-decoration: none;
-        display: inline-block;
-    }
-    
-    .btn-primary {
-        background: var(--color-secondary);
-        color: var(--color-white);
-    }
-    
-    .btn-primary:hover {
-        background: #00a5b5;
-        box-shadow: 0 10px 20px rgba(0, 131, 143, 0.35);
-        transform: translateY(-2px);
-    }
-    
-    .no-data {
-        text-align: center;
-        padding: 2rem;
-        color: rgba(255, 255, 255, 0.5);
-        font-style: italic;
-    }
-    
-    .footer {
-        background: var(--color-primary-dark);
-        color: #fff;
-        padding: 3rem 2rem 1.5rem;
-        margin-top: 4rem;
-        border-top: 2px solid rgba(0, 131, 143, 0.2);
-    }
-    
-    .footer-container {
-        max-width: 1200px;
-        margin: 0 auto;
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 2rem;
-        margin-bottom: 2rem;
-    }
-    
-    .footer-section h4 {
-        font-size: 1.2rem;
-        margin-bottom: 1rem;
-        color: var(--color-accent);
-    }
-    
-    .footer-section ul {
-        list-style: none;
-    }
-    
-    .footer-section ul li {
-        margin-bottom: 0.5rem;
-    }
-    
-    .footer-section a {
-        color: #fff;
-        text-decoration: none;
-        opacity: 0.9;
-        transition: all 0.3s;
-    }
-    
-    .footer-section a:hover {
-        color: var(--color-accent);
-        opacity: 1;
-    }
-    
-    .footer-bottom {
-        text-align: center;
-        padding-top: 2rem;
-        border-top: 1px solid rgba(255, 255, 255, 0.1);
-        opacity: 0.8;
-    }
-    
-    @media (max-width: 968px) {
-        .profile-content {
-            grid-template-columns: 1fr;
-        }
-        .main-content {
-            padding: 2rem 1rem;
-        }
-    }
-</style>
-{% endblock %}
-
-{% block nav_items %}
-<li role="none">
-    <a href="/" class="nav-link" role="menuitem">Trang chủ</a>
-</li>
-<li role="none">
-    <a href="/accounts/profile/" class="nav-link active" role="menuitem">Thông tin</a>
-</li>
-{% endblock %}
+{% block title %}Hồ sơ cá nhân | Vi Vu{% endblock %}
 
 {% block content %}
-<div class="main-content">
-    <div class="profile-header">
-        <h1>Thông tin cá nhân</h1>
-        {% if form.anhDaiDien.value %}
-        <img src="{{ form.anhDaiDien.value }}" alt="Avatar" class="profile-avatar">
-        {% else %}
-        <div class="profile-avatar" style="background: linear-gradient(135deg, var(--color-secondary) 0%, var(--color-primary) 100%); display: flex; align-items: center; justify-content: center; font-size: 3rem; color: var(--color-accent);">👤</div>
-        {% endif %}
-    </div>
+<section class="vivu-account-page w-full max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 pt-6 pb-10 space-y-5">
+    <header>
+        <h1 class="font-heading text-2xl font-bold tracking-tight text-[var(--text-primary)]">Hồ sơ cá nhân</h1>
+        <p class="mt-1 text-sm text-[var(--text-secondary)]">Quản lý thông tin tài khoản, liên hệ và lối tắt cài đặt hành trình của bạn.</p>
+    </header>
 
-    <div class="profile-content">
-        <div class="profile-section">
-            <h2 class="section-title">Chỉnh sửa thông tin</h2>
-            <form method="post">
+    {% if messages %}
+    <div role="status" class="space-y-2">
+        {% for message in messages %}
+        <div class="rounded-[6px] border border-[var(--brand-teal)] bg-[var(--brand-teal-soft)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)]">
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <aside class="lg:col-span-4 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+            <div class="flex items-center gap-3.5">
+                {% if form.anhDaiDien.value %}
+                <img
+                    src="{{ form.anhDaiDien.value }}"
+                    alt="Ảnh đại diện {{ user.username }}"
+                    class="h-14 w-14 shrink-0 rounded-[8px] border border-[var(--border-subtle)] object-cover"
+                    onerror="this.style.display='none';"
+                >
+                {% else %}
+                <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-[8px] border border-[var(--border-subtle)] bg-[var(--brand-teal-soft)] font-heading text-lg font-bold text-[var(--brand-teal)]" aria-hidden="true">
+                    {{ user.hoTen|default:user.username|slice:":2"|upper }}
+                </div>
+                {% endif %}
+
+                <div class="min-w-0">
+                    <p class="truncate text-base font-bold text-[var(--text-primary)]">{{ user.hoTen|default:user.username }}</p>
+                    <p class="truncate text-xs font-mono text-[var(--text-muted)]">@{{ user.username }}</p>
+                    <p class="truncate text-xs text-[var(--text-secondary)] mt-0.5">{{ user.email }}</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <span class="inline-flex items-center rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--brand-teal)]">
+                    {% if user.is_staff %}Quản trị viên{% else %}Thành viên{% endif %}
+                </span>
+            </div>
+
+            <nav aria-label="Liên kết tài khoản" class="border-t border-[var(--border-subtle)] pt-3 space-y-1">
+                <a href="{% url 'change_password' %}" class="flex min-h-[40px] items-center justify-between rounded-[6px] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]">
+                    <span>Đổi mật khẩu</span>
+                    <span class="text-xs text-[var(--text-muted)]" aria-hidden="true">→</span>
+                </a>
+                <a href="{% url 'hub' 'favorites' %}" class="flex min-h-[40px] items-center justify-between rounded-[6px] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]">
+                    <span>Địa điểm yêu thích</span>
+                    <span class="text-xs text-[var(--text-muted)]" aria-hidden="true">→</span>
+                </a>
+                <a href="{% url 'hub' 'preferences' %}" class="flex min-h-[40px] items-center justify-between rounded-[6px] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]">
+                    <span>Sở thích du lịch</span>
+                    <span class="text-xs text-[var(--text-muted)]" aria-hidden="true">→</span>
+                </a>
+                <a href="{% url 'search_history' %}" class="flex min-h-[40px] items-center justify-between rounded-[6px] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]">
+                    <span>Lịch sử tìm kiếm</span>
+                    <span class="text-xs text-[var(--text-muted)]" aria-hidden="true">→</span>
+                </a>
+            </nav>
+        </aside>
+
+        <div class="lg:col-span-8 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">
+            <div class="mb-4 pb-3 border-b border-[var(--border-subtle)]">
+                <h2 class="text-base font-bold text-[var(--text-primary)]">Chỉnh sửa thông tin</h2>
+            </div>
+
+            <form method="post" enctype="multipart/form-data" class="space-y-4">
                 {% csrf_token %}
-                <div class="form-group">
-                    <label>{{ form.username.label }}</label>
-                    <input type="text" name="{{ form.username.name }}" value="{{ form.username.value|default:'' }}" class="form-input" {% if form.username.field.required %}required{% endif %}>
-                    {% if form.username.errors %}
-                        <div style="color: #ff6b6b; margin-top: 0.25rem; font-size: 0.875rem;">{{ form.username.errors.0 }}</div>
-                    {% endif %}
-                </div>
-                <div class="form-group">
-                    <label>{{ form.email.label }}</label>
-                    <input type="email" name="{{ form.email.name }}" value="{{ form.email.value|default:'' }}" class="form-input" {% if form.email.field.required %}required{% endif %}>
-                    {% if form.email.errors %}
-                        <div style="color: #ff6b6b; margin-top: 0.25rem; font-size: 0.875rem;">{{ form.email.errors.0 }}</div>
-                    {% endif %}
-                </div>
-                <div class="form-group">
-                    <label>{{ form.hoTen.label }}</label>
-                    <input type="text" name="{{ form.hoTen.name }}" value="{{ form.hoTen.value|default:'' }}" class="form-input">
-                    {% if form.hoTen.errors %}
-                        <div style="color: #ff6b6b; margin-top: 0.25rem; font-size: 0.875rem;">{{ form.hoTen.errors.0 }}</div>
-                    {% endif %}
-                </div>
-                <div class="form-group">
-                    <label>{{ form.soDienThoai.label }}</label>
-                    <input type="text" name="{{ form.soDienThoai.name }}" value="{{ form.soDienThoai.value|default:'' }}" class="form-input">
-                    {% if form.soDienThoai.errors %}
-                        <div style="color: #ff6b6b; margin-top: 0.25rem; font-size: 0.875rem;">{{ form.soDienThoai.errors.0 }}</div>
-                    {% endif %}
-                </div>
-                <div class="form-group">
-                    <label>{{ form.ngaySinh.label }}</label>
-                    <input type="date" name="{{ form.ngaySinh.name }}" value="{{ form.ngaySinh.value|default:'' }}" class="form-input">
-                    {% if form.ngaySinh.errors %}
-                        <div style="color: #ff6b6b; margin-top: 0.25rem; font-size: 0.875rem;">{{ form.ngaySinh.errors.0 }}</div>
-                    {% endif %}
-                </div>
-                <div class="form-group">
-                    <label>{{ form.gioiTinh.label }}</label>
-                    <select name="{{ form.gioiTinh.name }}" class="form-input">
-                        <option value="">-- Chọn --</option>
-                        {% for value, label in form.gioiTinh.field.choices %}
-                            <option value="{{ value }}" {% if form.gioiTinh.value == value %}selected{% endif %}>{{ label }}</option>
-                        {% endfor %}
-                    </select>
-                    {% if form.gioiTinh.errors %}
-                        <div style="color: #ff6b6b; margin-top: 0.25rem; font-size: 0.875rem;">{{ form.gioiTinh.errors.0 }}</div>
-                    {% endif %}
-                </div>
-                <div class="form-group">
-                    <label>{{ form.diaChi.label }}</label>
-                    <textarea name="{{ form.diaChi.name }}" class="form-input" rows="3">{{ form.diaChi.value|default:'' }}</textarea>
-                    {% if form.diaChi.errors %}
-                        <div style="color: #ff6b6b; margin-top: 0.25rem; font-size: 0.875rem;">{{ form.diaChi.errors.0 }}</div>
-                    {% endif %}
-                </div>
-                <div class="form-group">
-                    <label>{{ form.anhDaiDien.label }}</label>
-                    <input type="url" name="{{ form.anhDaiDien.name }}" value="{{ form.anhDaiDien.value|default:'' }}" class="form-input" placeholder="URL ảnh đại diện">
-                    {% if form.anhDaiDien.errors %}
-                        <div style="color: #ff6b6b; margin-top: 0.25rem; font-size: 0.875rem;">{{ form.anhDaiDien.errors.0 }}</div>
-                    {% endif %}
-                    {% if form.anhDaiDien.value %}
-                    <div style="margin-top: 0.5rem;">
-                        <img src="{{ form.anhDaiDien.value }}" alt="Avatar preview" style="max-width: 150px; border-radius: 10px; border: 2px solid var(--color-accent);" onerror="this.style.display='none'">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-1.5">
+                        <label for="id_username" class="block text-sm font-semibold text-[var(--text-primary)]">{{ form.username.label }}</label>
+                        <input
+                            type="text"
+                            id="id_username"
+                            name="{{ form.username.name }}"
+                            value="{{ form.username.value|default:'' }}"
+                            class="vivu-account-input"
+                            {% if form.username.field.required %}required{% endif %}
+                        >
+                        {% if form.username.errors %}
+                        <div role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">{{ form.username.errors.0 }}</div>
+                        {% endif %}
                     </div>
-                    {% endif %}
+
+                    <div class="space-y-1.5">
+                        <label for="id_email" class="block text-sm font-semibold text-[var(--text-primary)]">{{ form.email.label }}</label>
+                        <input
+                            type="email"
+                            id="id_email"
+                            name="{{ form.email.name }}"
+                            value="{{ form.email.value|default:'' }}"
+                            class="vivu-account-input"
+                            {% if form.email.field.required %}required{% endif %}
+                        >
+                        {% if form.email.errors %}
+                        <div role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">{{ form.email.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="id_hoTen" class="block text-sm font-semibold text-[var(--text-primary)]">{{ form.hoTen.label }}</label>
+                        <input
+                            type="text"
+                            id="id_hoTen"
+                            name="{{ form.hoTen.name }}"
+                            value="{{ form.hoTen.value|default:'' }}"
+                            class="vivu-account-input"
+                            placeholder="Nhập họ và tên"
+                        >
+                        {% if form.hoTen.errors %}
+                        <div role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">{{ form.hoTen.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="id_soDienThoai" class="block text-sm font-semibold text-[var(--text-primary)]">{{ form.soDienThoai.label }}</label>
+                        <input
+                            type="text"
+                            id="id_soDienThoai"
+                            name="{{ form.soDienThoai.name }}"
+                            value="{{ form.soDienThoai.value|default:'' }}"
+                            class="vivu-account-input font-mono tabular-nums"
+                            placeholder="VD: 0901234567"
+                        >
+                        {% if form.soDienThoai.errors %}
+                        <div role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">{{ form.soDienThoai.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="id_ngaySinh" class="block text-sm font-semibold text-[var(--text-primary)]">{{ form.ngaySinh.label }}</label>
+                        <input
+                            type="date"
+                            id="id_ngaySinh"
+                            name="{{ form.ngaySinh.name }}"
+                            value="{% if form.ngaySinh.value %}{{ form.ngaySinh.value|date:'Y-m-d'|default:form.ngaySinh.value }}{% endif %}"
+                            class="vivu-account-input font-mono tabular-nums"
+                        >
+                        {% if form.ngaySinh.errors %}
+                        <div role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">{{ form.ngaySinh.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="id_gioiTinh" class="block text-sm font-semibold text-[var(--text-primary)]">{{ form.gioiTinh.label }}</label>
+                        <select id="id_gioiTinh" name="{{ form.gioiTinh.name }}" class="vivu-account-input">
+                            <option value="">-- Chọn --</option>
+                            {% for value, label in form.gioiTinh.field.choices %}
+                                {% if value %}
+                                <option value="{{ value }}" {% if form.gioiTinh.value == value %}selected{% endif %}>{{ label }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                        {% if form.gioiTinh.errors %}
+                        <div role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">{{ form.gioiTinh.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="sm:col-span-2 space-y-1.5">
+                        <label for="id_diaChi" class="block text-sm font-semibold text-[var(--text-primary)]">{{ form.diaChi.label }}</label>
+                        <textarea
+                            id="id_diaChi"
+                            name="{{ form.diaChi.name }}"
+                            rows="2"
+                            class="vivu-account-input"
+                            placeholder="Nhập địa chỉ liên hệ"
+                        >{{ form.diaChi.value|default:'' }}</textarea>
+                        {% if form.diaChi.errors %}
+                        <div role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">{{ form.diaChi.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="sm:col-span-2 space-y-1.5">
+                        <label for="id_anhDaiDien" class="block text-sm font-semibold text-[var(--text-primary)]">{{ form.anhDaiDien.label }}</label>
+                        <input
+                            type="url"
+                            id="id_anhDaiDien"
+                            name="{{ form.anhDaiDien.name }}"
+                            value="{{ form.anhDaiDien.value|default:'' }}"
+                            class="vivu-account-input"
+                            placeholder="https://..."
+                        >
+                        {% if form.anhDaiDien.errors %}
+                        <div role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">{{ form.anhDaiDien.errors.0 }}</div>
+                        {% endif %}
+                    </div>
                 </div>
-                {% if form.errors %}
-                <div style="color: #ff6b6b; margin-bottom: 1rem; padding: 1rem; background: rgba(255, 107, 107, 0.1); border-radius: 10px;">
+
+                {% if form.non_field_errors %}
+                <div role="alert" class="rounded-[6px] border border-[var(--status-error)] bg-[var(--status-error-soft)] px-4 py-3 text-xs font-medium text-[var(--status-error)]">
                     {% for error in form.non_field_errors %}
-                        {{ error }}
+                        <div>{{ error }}</div>
                     {% endfor %}
                 </div>
                 {% endif %}
-                <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+
+                <div class="flex justify-end pt-3 border-t border-[var(--border-subtle)]">
+                    <button type="submit" class="vivu-btn-primary inline-flex min-h-[44px] items-center justify-center rounded-[6px] px-5 py-2.5 text-sm font-semibold">
+                        Lưu thay đổi
+                    </button>
+                </div>
             </form>
         </div>
     </div>
-</div>
-{% endblock %}
-
-{% block footer %}
-{% include 'includes/footer.html' %}
-{% endblock %}
-
-{% block extra_scripts %}
+</section>
 {% endblock %}

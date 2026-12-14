@@ -8,18 +8,21 @@
       <button id="user-avatar-btn" class="vivu-avatar" aria-controls="user-dropdown-menu" aria-expanded="false" aria-label="Tài khoản">{{ user.username|slice:":1"|upper }}</button>
       <div id="user-dropdown-menu" class="vivu-menu invisible opacity-0 translate-y-2">
         <div class="vivu-menu-head"><span class="vivu-avatar">{{ user.username|slice:":1"|upper }}</span><div><strong>{{ user.get_full_name|default:user.username }}</strong><small>{{ user.email|default:"Tài khoản cá nhân" }}</small></div></div>
-        <a href="{% url 'profile' %}"><i class="fa-regular fa-user"></i>Hồ sơ cá nhân</a>
-        <a href="{% url 'hub' 'favorites' %}"><i class="fa-regular fa-heart"></i>Địa điểm yêu thích</a>
-        <a href="{% url 'hub' 'collections' %}"><i class="fa-regular fa-bookmark"></i>Bộ sưu tập đã lưu</a>
-        <a href="{% url 'hub' 'preferences' %}"><i class="fa-solid fa-sliders"></i>Sở thích du lịch</a>
-        <a href="{% url 'hub' 'notifications' %}"><i class="fa-regular fa-bell"></i>Thông báo</a>
-        <a href="{% url 'profile' %}"><i class="fa-solid fa-gear"></i>Cài đặt tài khoản</a>
-        <a href="{% url 'hub' 'privacy' %}"><i class="fa-solid fa-lock"></i>Quyền riêng tư &amp; bảo mật</a>
-        <a href="{% url 'hub' 'support' %}"><i class="fa-regular fa-circle-question"></i>Trợ giúp &amp; hỗ trợ</a>
+        <a href="{% url 'profile' %}"><svg class="vivu-nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>Hồ sơ cá nhân</a>
+        <a href="{% url 'hub' 'favorites' %}"><svg class="vivu-nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg>Địa điểm yêu thích</a>
+        <a href="{% url 'hub' 'collections' %}"><svg class="vivu-nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>Bộ sưu tập đã lưu</a>
+        <a href="{% url 'hub' 'preferences' %}"><svg class="vivu-nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M2 14h4m4-6h4m4 8h4"/></svg>Sở thích du lịch</a>
+        <a href="{% url 'hub' 'notifications' %}"><svg class="vivu-nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg>Thông báo</a>
+        <a href="{% url 'profile' %}"><svg class="vivu-nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/></svg>Cài đặt tài khoản</a>
+        <a href="{% url 'hub' 'privacy' %}"><svg class="vivu-nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Quyền riêng tư &amp; bảo mật</a>
+        <a href="{% url 'hub' 'support' %}"><svg class="vivu-nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4m.1 3h.01"/></svg>Trợ giúp &amp; hỗ trợ</a>
+        {% if user.is_staff %}
+        <a href="{% url 'admin-ai-ops' %}"><svg class="vivu-nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>Quản trị AI</a>
+        {% endif %}
         <button type="button" class="vivu-danger" id="dropdown-logout-link">Đăng xuất</button>
       </div>
     {% else %}
-      <a href="{% url 'login' %}">Đăng nhập</a><a href="{% url 'signup' %}">Đăng ký</a>
+      <a href="{% url 'login' %}">Đăng nhập</a><a class="vivu-nav-signup" href="{% url 'signup' %}">Đăng ký</a>
     {% endif %}
   </div>
 </header>

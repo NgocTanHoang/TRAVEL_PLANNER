@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Vi Vu | Premium AI Travel Homepage Refined{% endblock %}
+{% block title %}Vi Vu | Khám phá và lập lịch trình du lịch Việt Nam{% endblock %}
 
 {% block nav_mode %}floating{% endblock %}
 
@@ -11,244 +11,341 @@
 <style>
     .landing-home-card-sapa {
         background-image:
-            linear-gradient(180deg, rgba(10, 15, 29, 0.08) 0%, rgba(10, 15, 29, 0.84) 100%),
+            linear-gradient(180deg, rgba(11, 17, 20, 0.08) 0%, rgba(11, 17, 20, 0.86) 100%),
             url("{% static 'img/vivu-sapa.jpg' %}");
     }
 
     .landing-home-card-halong {
         background-image:
-            linear-gradient(180deg, rgba(10, 15, 29, 0.1) 0%, rgba(10, 15, 29, 0.82) 100%),
-            url("{% static 'img/vivu-halong.jpg' %}");
+            linear-gradient(180deg, rgba(11, 17, 20, 0.10) 0%, rgba(11, 17, 20, 0.84) 100%),
+            url("{% static 'img/hero_poster.jpg' %}");
     }
 
     .landing-home-card-hoian {
         background-image:
-            linear-gradient(180deg, rgba(10, 15, 29, 0.1) 0%, rgba(10, 15, 29, 0.82) 100%),
+            linear-gradient(180deg, rgba(11, 17, 20, 0.10) 0%, rgba(11, 17, 20, 0.84) 100%),
             url("{% static 'img/vivu-hoian.jpg' %}");
+    }
+
+    .landing-hero {
+        background-image:
+            linear-gradient(180deg, rgba(11, 17, 20, 0.55) 0%, rgba(11, 17, 20, 0.72) 100%),
+            url("{% static 'img/hero_poster.jpg' %}");
+        background-size: cover;
+        background-position: center;
+    }
+
+    @keyframes heroKenBurns {
+        0% { transform: scale(1); }
+        100% { transform: scale(1.06); }
+    }
+
+    .hero-video-el {
+        animation: heroKenBurns 24s ease-in-out infinite alternate;
+        transition: opacity 0.35s ease;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .hero-video-el {
+            animation: none;
+        }
+    }
+
+    .hero-cinematic-fade {
+        background: linear-gradient(
+            to bottom,
+            rgba(11, 17, 20, 0.58) 0%,
+            rgba(11, 17, 20, 0.30) 45%,
+            rgba(11, 17, 20, 0.42) 80%,
+            rgba(11, 17, 20, 0.50) 100%
+        );
+    }
+
+    .landing-hero .hero-console-input,
+    .landing-hero .hero-console-input:focus {
+        background-color: transparent !important;
+        color: #FFFFFF !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .landing-hero .hero-console-input::placeholder {
+        color: rgba(255, 255, 255, 0.62) !important;
+    }
+
+    html:not([data-theme="dark"]) .landing-hero .hero-console-panel {
+        background: rgba(255, 255, 255, 0.86) !important;
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-color: rgba(255, 255, 255, 0.65) !important;
+        box-shadow: 0 12px 36px rgba(15, 23, 42, 0.14);
+    }
+
+    html:not([data-theme="dark"]) .landing-hero .hero-console-label {
+        color: #135E59 !important;
+    }
+
+    html:not([data-theme="dark"]) .landing-hero .hero-console-input,
+    html:not([data-theme="dark"]) .landing-hero .hero-console-input:focus {
+        color: #0F172A !important;
+    }
+
+    html:not([data-theme="dark"]) .landing-hero .hero-console-input::placeholder {
+        color: #475569 !important;
+    }
+
+    html:not([data-theme="dark"]) .landing-hero .hero-quick-prompt {
+        background: rgba(255, 255, 255, 0.82) !important;
+        color: #0F172A !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+    }
+
+    html:not([data-theme="dark"]) .landing-hero .hero-quick-prompt:hover {
+        border-color: var(--brand-teal) !important;
+        background: rgba(230, 244, 242, 0.94) !important;
+        color: #135E59 !important;
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<section class="relative w-full h-screen min-h-screen overflow-hidden bg-[#0A0F1D]">
-    <video id="hero-video-layer" autoplay loop muted playsinline preload="auto" aria-hidden="true" class="absolute top-0 left-0 w-full h-full object-cover z-0 pointer-events-none">
-        <source src="{% static 'img/video_02.mp4' %}" type="video/mp4">
-    </video>
+<!-- Hero Section -->
+<section class="landing-hero relative w-full overflow-hidden">
+    <div class="hero-media absolute inset-0 z-0 pointer-events-none">
+        <video id="hero-video-intro" autoplay muted playsinline preload="auto" poster="{% static 'img/hero_poster.jpg' %}" aria-hidden="true" class="hero-video-el absolute inset-0 w-full h-full object-cover pointer-events-none" style="opacity: 1; z-index: 2;">
+            <source src="{% static 'img/hero_intro.mp4' %}" type="video/mp4">
+        </video>
+        <video id="hero-video-main" muted loop playsinline preload="none" data-src="{% static 'img/hero_main.mp4' %}" aria-hidden="true" class="hero-video-el absolute inset-0 w-full h-full object-cover pointer-events-none" style="opacity: 0; z-index: 1; transition: opacity 0.35s ease;"></video>
 
-    <div id="hero-video-mask" class="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-black/60 via-black/40 to-[#0A0F1D] backdrop-blur-[2px] z-10"></div>
-    <div id="hero-video-glow" class="absolute inset-0 z-10 bg-[radial-gradient(circle_at_20%_25%,rgba(16,185,129,0.16),transparent_28%),radial-gradient(circle_at_80%_18%,rgba(34,211,238,0.10),transparent_22%),radial-gradient(circle_at_50%_55%,transparent_0%,rgba(10,15,29,0.28)_68%,rgba(10,15,29,0.78)_100%)]"></div>
+        <div id="hero-video-mask" class="hero-cinematic-fade absolute inset-0 z-10 pointer-events-none"></div>
+        <div id="hero-video-glow" class="absolute inset-0 z-10 pointer-events-none bg-[radial-gradient(circle_at_20%_25%,rgba(36,158,150,0.22),transparent_34%),radial-gradient(circle_at_80%_18%,rgba(223,182,100,0.12),transparent_26%)]"></div>
+    </div>
 
-    <div class="relative z-20 w-full max-w-5xl mx-auto px-6 h-full flex flex-col items-center justify-center text-center space-y-8">
-        <div class="hero-kicker inline-flex items-center gap-3 bg-white/10 backdrop-blur-md border border-white/15 rounded-full px-5 py-2.5 shadow-xl">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.95)]"></span>
-            <span class="text-[10px] font-bold uppercase tracking-[0.28em] text-white/90">
-                Trợ lý du lịch Vi Vu đang hoạt động
-            </span>
-        </div>
+    <div class="relative z-20 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-16 flex-1 flex flex-col justify-between gap-8">
+        <div class="my-auto flex flex-col items-center text-center gap-6">
+            <div class="hero-copy space-y-3 max-w-4xl mx-auto">
+                <h1 class="font-hero text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold text-white tracking-tight leading-[1.08]">
+                    Khám phá Việt Nam<br>cùng Vi Vu AI
+                </h1>
+                <p class="text-base md:text-lg text-white/85 max-w-2xl mx-auto leading-relaxed">
+                    Lập lịch trình cá nhân hóa, tìm địa điểm phù hợp và tối ưu ngân sách cho mọi chuyến đi.
+                </p>
+            </div>
 
-        <div class="hero-copy space-y-5">
-            <h1 class="text-3xl md:text-5xl lg:text-6xl font-bold text-white tracking-tight leading-tight md:leading-none max-w-4xl mx-auto">
-                Khám phá Việt Nam cùng Vi Vu
-            </h1>
-            <p class="text-base md:text-lg text-white/80 max-w-2xl mx-auto leading-8">
-                Khám phá những vùng đất kỳ vĩ, nơi cảnh sắc, văn hóa và nhịp sống bản địa hòa quyện trong một giao diện dẫn đường thông minh, sâu sắc và giàu cảm xúc.
-            </p>
-        </div>
-
-        <div class="hero-actions flex flex-col sm:flex-row items-center justify-center gap-4">
-            <a
-                href="{% url 'travel-plan' %}"
-                class="inline-flex items-center justify-center rounded-xl bg-emerald-400 px-8 py-4 text-xs font-bold uppercase tracking-[0.2em] text-slate-950 shadow-2xl shadow-emerald-500/20 transition-all duration-300 hover:-translate-y-0.5 hover:bg-emerald-300"
-            >
-                Bắt đầu lập lịch trình
-            </a>
-            <a
-                href="{% url 'place_search' %}"
-                class="inline-flex items-center justify-center rounded-xl bg-white/10 backdrop-blur-md border border-white/20 px-8 py-4 text-xs font-bold uppercase tracking-[0.2em] text-white transition-all duration-300 hover:-translate-y-0.5 hover:bg-white/15"
-            >
-                Khám phá địa điểm
-            </a>
-        </div>
-
-        <form id="landing-command-form" class="hero-console-shell w-full max-w-3xl mx-auto">
-            <div class="hero-console-panel bg-white/10 backdrop-blur-md border border-white/20 rounded-xl p-2 shadow-2xl w-full">
-                <div class="flex flex-col md:flex-row md:items-center gap-2">
-                    <div class="flex-1 flex items-center gap-4 px-4">
-                        <span class="whitespace-nowrap text-[10px] font-black uppercase tracking-[0.24em] text-emerald-300">
-                            Hỏi Vi Vu
-                        </span>
-                        <input
-                            id="landing-command-input"
-                            type="text"
-                            autocomplete="off"
-                            placeholder="Ví dụ: Lên lịch trình 3 ngày ở Đà Nẵng cho 2 người, thích biển và ẩm thực..."
-                            class="w-full bg-transparent border-none px-0 py-4 text-sm md:text-base text-white placeholder:text-white/50 focus:outline-none focus:ring-0"
+            <form id="landing-command-form" class="hero-console-shell w-full max-w-3xl mx-auto">
+                <div class="hero-console-panel bg-[#0B1114]/75 backdrop-blur-xl border border-white/20 rounded-2xl p-2 shadow-2xl w-full transition-colors focus-within:border-[var(--brand-teal)]">
+                    <div class="flex flex-col md:flex-row md:items-center gap-2">
+                        <div class="flex-1 flex items-center gap-3 px-3 sm:px-4">
+                            <span class="hero-console-label whitespace-nowrap text-[11px] font-extrabold uppercase tracking-[0.2em] text-[var(--accent-gold)]">
+                                Hỏi Vi Vu AI
+                            </span>
+                            <input
+                                id="landing-command-input"
+                                type="text"
+                                autocomplete="off"
+                                placeholder="VD: Đà Nẵng 3 ngày cho 2 người, thích biển & ẩm thực..."
+                                class="hero-console-input w-full px-0 py-3.5 text-sm md:text-base focus:outline-none focus:ring-0"
+                            >
+                        </div>
+                        <button
+                            type="submit"
+                            class="vivu-btn-primary inline-flex w-full md:w-auto items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-xs font-bold uppercase tracking-[0.16em] min-h-[44px]"
                         >
+                            <svg class="w-4 h-4 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+                            Tạo lịch trình
+                        </button>
                     </div>
-                    <button
-                        type="submit"
-                        class="inline-flex w-full md:w-auto items-center justify-center rounded-lg bg-emerald-400 px-6 py-4 text-sm font-bold uppercase tracking-[0.16em] text-slate-950 transition-all duration-300 hover:bg-emerald-300"
-                    >
-                        Tạo lịch trình
+                </div>
+                <div class="mt-3 flex flex-wrap items-center justify-center gap-2" aria-label="Gợi ý nhanh">
+                    <button type="button" data-quick-prompt="Lên lịch trình Đà Nẵng 3 ngày cho 2 người, thích biển và ẩm thực" class="hero-quick-prompt rounded-[6px] border border-white/20 bg-[#0B1114]/65 px-3 py-1.5 text-xs font-medium text-white/90 transition-colors hover:border-[var(--brand-teal)] hover:text-white">
+                        Đà Nẵng 3 ngày · Biển &amp; Ẩm thực
+                    </button>
+                    <button type="button" data-quick-prompt="Gợi ý lịch trình Đà Lạt 2 ngày cuối tuần, thích cà phê và săn mây" class="hero-quick-prompt rounded-[6px] border border-white/20 bg-[#0B1114]/65 px-3 py-1.5 text-xs font-medium text-white/90 transition-colors hover:border-[var(--brand-teal)] hover:text-white">
+                        Đà Lạt 2 ngày · Cà phê &amp; Săn mây
+                    </button>
+                    <button type="button" data-quick-prompt="Tạo lịch trình Phú Quốc 4 ngày nghỉ dưỡng gia đình" class="hero-quick-prompt rounded-[6px] border border-white/20 bg-[#0B1114]/65 px-3 py-1.5 text-xs font-medium text-white/90 transition-colors hover:border-[var(--brand-teal)] hover:text-white">
+                        Phú Quốc 4 ngày · Nghỉ dưỡng
                     </button>
                 </div>
-            </div>
-        </form>
-    </div>
-</section>
+            </form>
+        </div>
 
-<section class="landing-section relative z-30 w-full bg-background pb-16 text-foreground transition-colors duration-300">
-    <div class="mx-auto w-full max-w-[1440px] px-6 lg:px-[80px]">
-        <div class="-mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
-            <article class="theme-surface-strong rounded-[2rem] p-8">
-                <div class="flex items-center gap-3 mb-4">
-                    <span class="text-2xl text-emerald-300">⌖</span>
-                    <h2 class="text-xs font-black uppercase tracking-[0.22em] text-foreground">Tìm địa điểm</h2>
+        <!-- 3-Column Frosted Glass Feature Cards -->
+        <div class="w-full grid grid-cols-1 gap-4 md:grid-cols-3 text-left">
+            <article class="hero-glass-card rounded-[8px] p-4 transition-colors">
+                <div class="flex items-center gap-2.5 mb-1.5">
+                    <span class="hero-glass-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px]">
+                        <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+                    </span>
+                    <h2 class="hero-glass-title text-xs font-extrabold uppercase tracking-[0.16em]">Tìm địa điểm</h2>
                 </div>
-                <p class="text-sm leading-7 text-muted-foreground">
-                    Khám phá địa danh, ẩm thực và trải nghiệm phù hợp với phong cách chuyến đi của bạn.
+                <p class="hero-glass-desc text-sm leading-snug">
+                    Khám phá địa danh, ẩm thực và trải nghiệm đúng phong cách của bạn.
                 </p>
             </article>
 
-            <article class="theme-surface-strong rounded-[2rem] p-8">
-                <div class="flex items-center gap-3 mb-4">
-                    <span class="text-2xl text-emerald-300">◎</span>
-                    <h2 class="text-xs font-black uppercase tracking-[0.22em] text-foreground">Tạo lịch trình AI</h2>
+            <article class="hero-glass-card rounded-[8px] p-4 transition-colors">
+                <div class="flex items-center gap-2.5 mb-1.5">
+                    <span class="hero-glass-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px]">
+                        <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
+                    </span>
+                    <h2 class="hero-glass-title text-xs font-extrabold uppercase tracking-[0.16em]">Tạo lịch trình AI</h2>
                 </div>
-                <p class="text-sm leading-7 text-muted-foreground">
-                    Vi Vu lập kế hoạch theo ngày, ngân sách, phương tiện và sở thích để chuyến đi trở nên rõ ràng hơn.
+                <p class="hero-glass-desc text-sm leading-snug">
+                    Lập kế hoạch theo ngày, ngân sách, phương tiện và sở thích rõ ràng.
                 </p>
             </article>
 
-            <article class="theme-surface-strong rounded-[2rem] p-8">
-                <div class="flex items-center gap-3 mb-4">
-                    <span class="text-2xl text-emerald-300">↗</span>
-                    <h2 class="text-xs font-black uppercase tracking-[0.22em] text-foreground">Tối ưu chuyến đi</h2>
+            <article class="hero-glass-card rounded-[8px] p-4 transition-colors">
+                <div class="flex items-center gap-2.5 mb-1.5">
+                    <span class="hero-glass-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px]">
+                        <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+                    </span>
+                    <h2 class="hero-glass-title text-xs font-extrabold uppercase tracking-[0.16em]">Tối ưu chuyến đi</h2>
                 </div>
-                <p class="text-sm leading-7 text-muted-foreground">
-                    So sánh chi phí, thời tiết, lộ trình và gợi ý thay đổi phù hợp hơn với nhịp điệu riêng của bạn.
+                <p class="hero-glass-desc text-sm leading-snug">
+                    Cân bằng chi phí, lộ trình và thời gian di chuyển phù hợp nhịp điệu riêng.
                 </p>
             </article>
         </div>
     </div>
 </section>
 
-<section class="landing-section relative z-30 w-full bg-background py-[120px] text-foreground transition-colors duration-300">
-    <div class="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,rgba(16,185,129,0.08),transparent_36%),radial-gradient(circle_at_80%_70%,rgba(34,211,238,0.08),transparent_30%)]"></div>
-    <div class="relative mx-auto w-full max-w-[1440px] px-6 lg:px-[80px]">
-        <div class="mx-auto mb-20 max-w-3xl space-y-4 text-center">
-            <p class="text-[12px] font-bold uppercase tracking-[0.3em] text-emerald-300">
+<!-- Why Vi Vu Section -->
+<section class="landing-section relative z-30 w-full bg-[var(--bg-page)] py-12 lg:py-14 text-[var(--text-primary)]">
+    <div class="relative mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-16">
+        <div class="mx-auto mb-10 max-w-3xl space-y-3 text-center">
+            <p class="text-xs font-bold uppercase tracking-[0.26em] text-[var(--brand-teal)]">
                 Trí tuệ lập lịch trình
             </p>
-            <h2 class="font-heading text-[40px] md:text-[52px] font-bold leading-[1.12] tracking-[-0.02em] text-foreground">
+            <h2 class="font-heading text-3xl md:text-5xl font-bold leading-tight tracking-tight text-[var(--text-primary)]">
                 Tại sao chọn Vi Vu?
             </h2>
-            <p class="text-[18px] leading-8 text-muted-foreground">
+            <p class="text-base md:text-lg leading-relaxed text-[var(--text-secondary)]">
                 Vi Vu giúp bạn chuyển một ý tưởng du lịch thành lịch trình rõ ràng, có ngân sách, có điểm đến và có lộ trình thực tế.
             </p>
         </div>
 
-        <div class="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
-            <article class="theme-surface-strong rounded-[2.5rem] p-8 lg:p-10">
-                <div class="mb-8 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-400/10 text-3xl text-emerald-300">◌</div>
-                <h3 class="text-[24px] font-semibold leading-9 text-foreground">Hiểu yêu cầu tự nhiên</h3>
-                <p class="mt-4 text-base leading-8 text-muted-foreground">
-                    Mô tả chuyến đi bằng ngôn ngữ thường ngày, Vi Vu sẽ chuyển thành kế hoạch cụ thể và dễ triển khai.
-                </p>
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+            <article class="vivu-surface rounded-2xl p-7 space-y-5 transition-colors hover:border-[var(--brand-teal)]">
+                <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--brand-teal-soft)] text-[var(--brand-teal)]">
+                    <svg class="w-6 h-6" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="text-lg font-bold text-[var(--text-primary)]">Hiểu yêu cầu tự nhiên</h3>
+                    <p class="text-sm leading-relaxed text-[var(--text-secondary)]">
+                        Mô tả chuyến đi bằng ngôn ngữ thường ngày, Vi Vu sẽ chuyển thành kế hoạch cụ thể và dễ triển khai.
+                    </p>
+                </div>
             </article>
 
-            <article class="theme-surface-strong rounded-[2.5rem] p-8 lg:translate-y-16 lg:p-10">
-                <div class="mb-8 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-400/10 text-3xl text-emerald-300">₫</div>
-                <h3 class="text-[24px] font-semibold leading-9 text-foreground">Tối ưu ngân sách</h3>
-                <p class="mt-4 text-base leading-8 text-muted-foreground">
-                    Cân bằng chi phí di chuyển, lưu trú, ăn uống và hoạt động trong cùng một nhịp điều phối.
-                </p>
+            <article class="vivu-surface rounded-2xl p-7 space-y-5 transition-colors hover:border-[var(--brand-teal)]">
+                <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--brand-teal-soft)] text-[var(--brand-teal)]">
+                    <svg class="w-6 h-6" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="text-lg font-bold text-[var(--text-primary)]">Tối ưu ngân sách</h3>
+                    <p class="text-sm leading-relaxed text-[var(--text-secondary)]">
+                        Cân bằng chi phí di chuyển, lưu trú, ăn uống và hoạt động trong cùng một nhịp điều phối.
+                    </p>
+                </div>
             </article>
 
-            <article class="theme-surface-strong rounded-[2.5rem] p-8 lg:p-10">
-                <div class="mb-8 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-400/10 text-3xl text-emerald-300">✦</div>
-                <h3 class="text-[24px] font-semibold leading-9 text-foreground">Đề xuất thông minh</h3>
-                <p class="mt-4 text-base leading-8 text-muted-foreground">
-                    Gợi ý địa điểm theo vị trí, thời gian, sở thích và phong cách du lịch để giảm những quyết định rời rạc.
-                </p>
+            <article class="vivu-surface rounded-2xl p-7 space-y-5 transition-colors hover:border-[var(--brand-teal)]">
+                <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--brand-teal-soft)] text-[var(--brand-teal)]">
+                    <svg class="w-6 h-6" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="text-lg font-bold text-[var(--text-primary)]">Đề xuất thông minh</h3>
+                    <p class="text-sm leading-relaxed text-[var(--text-secondary)]">
+                        Gợi ý địa điểm theo vị trí, thời gian, sở thích và phong cách du lịch để giảm những quyết định rời rạc.
+                    </p>
+                </div>
             </article>
 
-            <article class="theme-surface-strong rounded-[2.5rem] p-8 lg:translate-y-16 lg:p-10">
-                <div class="mb-8 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-400/10 text-3xl text-emerald-300">✓</div>
-                <h3 class="text-[24px] font-semibold leading-9 text-foreground">Trải nghiệm thực tế</h3>
-                <p class="mt-4 text-base leading-8 text-muted-foreground">
-                    Ưu tiên lịch trình dễ di chuyển, ít xung đột và phù hợp hơn với nhịp điệu thật của bạn.
-                </p>
+            <article class="vivu-surface rounded-2xl p-7 space-y-5 transition-colors hover:border-[var(--brand-teal)]">
+                <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--brand-teal-soft)] text-[var(--brand-teal)]">
+                    <svg class="w-6 h-6" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="text-lg font-bold text-[var(--text-primary)]">Trải nghiệm thực tế</h3>
+                    <p class="text-sm leading-relaxed text-[var(--text-secondary)]">
+                        Ưu tiên lịch trình dễ di chuyển, ít xung đột và phù hợp hơn với nhịp điệu thật của bạn.
+                    </p>
+                </div>
             </article>
         </div>
     </div>
 </section>
 
-<section class="relative w-full bg-background py-[120px] z-30">
-    <div class="mx-auto w-full max-w-[1440px] px-6 lg:px-[80px]">
-        <div class="mb-16 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-            <div class="space-y-4">
-                <p class="text-[12px] font-bold uppercase tracking-[0.3em] text-emerald-500">
+<!-- Featured Destinations Bento Grid -->
+<section class="landing-section relative z-30 w-full bg-[var(--bg-page)] py-12 lg:py-14">
+    <div class="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-16">
+        <div class="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div class="space-y-2">
+                <p class="text-xs font-bold uppercase tracking-[0.26em] text-[var(--brand-teal)]">
                     Gợi ý nổi bật
                 </p>
-                <h2 class="font-heading text-[40px] md:text-[52px] font-bold leading-[1.12] tracking-[-0.02em] text-foreground">
+                <h2 class="font-heading text-3xl md:text-5xl font-bold leading-tight tracking-tight text-[var(--text-primary)]">
                     Điểm đến nổi bật
                 </h2>
             </div>
-            <a href="{% url 'place_search' %}" class="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-emerald-600 transition-all duration-300 hover:gap-4">
+            <a href="{% url 'explore' %}" class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[var(--brand-teal)] transition-all duration-200 hover:gap-3">
                 Xem tất cả
-                <span>→</span>
+                <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </a>
         </div>
 
-        <div class="grid min-h-[760px] grid-cols-1 gap-8 md:grid-cols-12">
-            <button type="button" data-landing-destination="Sa Pa" class="text-left md:col-span-7">
-                <article class="landing-home-card-sapa relative flex min-h-[520px] overflow-hidden rounded-[3rem] bg-cover bg-center">
-                    <div class="absolute top-8 left-8">
-                        <span class="rounded-full bg-emerald-400 px-6 py-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white">
-                            Núi & mây
+        <div class="grid min-h-0 grid-cols-1 gap-6 md:grid-cols-12">
+            <button type="button" data-landing-destination="Sa Pa" class="group text-left md:col-span-7 focus-visible:outline-none">
+                <article class="landing-home-card-sapa relative flex min-h-[380px] h-full overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-cover bg-center transition-transform duration-300 group-hover:-translate-y-0.5">
+                    <div class="absolute top-6 left-6">
+                        <span class="vivu-badge-gold rounded-full px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em]">
+                            Núi &amp; mây
                         </span>
                     </div>
-                    <div class="relative mt-auto px-10 pb-10 pt-20 text-white">
-                        <h3 class="font-hero text-[56px] md:text-[64px] font-extrabold tracking-[-0.04em]">Sa Pa</h3>
-                        <p class="mt-4 max-w-md text-lg leading-8 text-white/80">
+                    <div class="relative mt-auto px-8 pb-8 pt-24 text-white">
+                        <h3 class="font-hero text-4xl md:text-5xl font-extrabold tracking-tight">Sa Pa</h3>
+                        <p class="mt-3 max-w-md text-base leading-relaxed text-white/85">
                             Vẻ đẹp hùng vĩ của rẻo cao Tây Bắc với những thửa ruộng bậc thang và làn mây trôi chậm theo sườn núi.
                         </p>
-                        <div class="mt-6 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">
+                        <div class="mt-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[var(--accent-gold)]">
                             Khám phá ngay
-                            <span>↗</span>
+                            <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>
                         </div>
                     </div>
                 </article>
             </button>
 
-            <div class="md:col-span-5 flex flex-col gap-8">
-                <button type="button" data-landing-destination="Hạ Long" class="flex-1 text-left">
-                    <article class="landing-home-card-halong relative flex min-h-[245px] overflow-hidden rounded-[2.5rem] bg-cover bg-center">
-                        <div class="absolute top-6 left-6">
-                            <span class="rounded-full border border-white/10 bg-white/10 px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-white backdrop-blur-md">
+            <div class="md:col-span-5 flex flex-col gap-6">
+                <button type="button" data-landing-destination="Hạ Long" class="group flex-1 text-left focus-visible:outline-none">
+                    <article class="landing-home-card-halong relative flex min-h-[190px] h-full overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-cover bg-center transition-transform duration-300 group-hover:-translate-y-0.5">
+                        <div class="absolute top-5 left-5">
+                            <span class="rounded-full border border-white/20 bg-[#0B1114]/70 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white backdrop-blur-md">
                                 Biển đảo
                             </span>
                         </div>
-                        <div class="relative mt-auto px-8 pb-8 pt-16 text-white">
-                            <h3 class="text-[30px] font-semibold">Hạ Long</h3>
-                            <p class="mt-2 text-[11px] font-bold uppercase tracking-[0.22em] text-white/70">
+                        <div class="relative mt-auto px-6 pb-6 pt-16 text-white">
+                            <h3 class="text-2xl font-bold">Hạ Long</h3>
+                            <p class="mt-1 text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">
                                 Kỳ quan thiên nhiên thế giới
                             </p>
                         </div>
                     </article>
                 </button>
 
-                <button type="button" data-landing-destination="Hội An" class="flex-1 text-left">
-                    <article class="landing-home-card-hoian relative flex min-h-[245px] overflow-hidden rounded-[2.5rem] bg-cover bg-center">
-                        <div class="absolute top-6 left-6">
-                            <span class="rounded-full border border-white/10 bg-white/10 px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-white backdrop-blur-md">
+                <button type="button" data-landing-destination="Hội An" class="group flex-1 text-left focus-visible:outline-none">
+                    <article class="landing-home-card-hoian relative flex min-h-[190px] h-full overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-cover bg-center transition-transform duration-300 group-hover:-translate-y-0.5">
+                        <div class="absolute top-5 left-5">
+                            <span class="rounded-full border border-white/20 bg-[#0B1114]/70 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white backdrop-blur-md">
                                 Văn hóa
                             </span>
                         </div>
-                        <div class="relative mt-auto px-8 pb-8 pt-16 text-white">
-                            <h3 class="text-[30px] font-semibold">Hội An</h3>
-                            <p class="mt-2 text-[11px] font-bold uppercase tracking-[0.22em] text-white/70">
+                        <div class="relative mt-auto px-6 pb-6 pt-16 text-white">
+                            <h3 class="text-2xl font-bold">Hội An</h3>
+                            <p class="mt-1 text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">
                                 Phố cổ lung linh sắc đèn lồng
                             </p>
                         </div>
@@ -259,85 +356,95 @@
     </div>
 </section>
 
-<section class="landing-section relative z-30 w-full bg-background py-[120px] text-foreground transition-colors duration-300">
-    <div class="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-16 px-6 lg:grid-cols-2 lg:gap-24 lg:px-[80px]">
-        <div class="space-y-8">
-            <p class="text-[12px] font-bold uppercase tracking-[0.3em] text-emerald-300">
-                Vi Vu Console
+<!-- Vi Vu Planner Console Preview Section -->
+<section class="landing-section relative z-30 w-full bg-[var(--bg-page)] py-12 lg:py-14 text-[var(--text-primary)]">
+    <div class="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:gap-16 lg:px-16">
+        <div class="space-y-6">
+            <p class="text-xs font-bold uppercase tracking-[0.26em] text-[var(--brand-teal)]">
+                Vi Vu Planner
             </p>
-            <h2 class="font-heading text-[40px] md:text-[56px] font-bold leading-[1.12] tracking-[-0.02em] text-foreground">
+            <h2 class="font-heading text-3xl md:text-5xl font-bold leading-tight tracking-tight text-[var(--text-primary)]">
                 Quản lý chuyến đi trong một giao diện thống nhất
             </h2>
-            <p class="text-[18px] md:text-[19px] leading-9 text-muted-foreground">
+            <p class="text-base md:text-lg leading-relaxed text-[var(--text-secondary)]">
                 Giao diện điều khiển AI của Vi Vu không chỉ là danh sách. Đó là một không gian điều hướng thông minh để theo dõi ngân sách, thay đổi điểm đến tức thời và nhận cảnh báo thời tiết.
             </p>
-            <ul class="space-y-5 pt-2">
-                <li class="flex items-center gap-4 text-lg text-foreground">
-                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-emerald-400/20 bg-emerald-400/10 text-emerald-300">✓</span>
+            <ul class="space-y-4 pt-2">
+                <li class="flex items-center gap-3.5 text-base text-[var(--text-primary)]">
+                    <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--brand-teal)]/30 bg-[var(--brand-teal-soft)] text-[var(--brand-teal)]">
+                        <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                    </span>
                     Lộ trình trực quan theo ngày với nhịp di chuyển hợp lý
                 </li>
-                <li class="flex items-center gap-4 text-lg text-foreground">
-                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-emerald-400/20 bg-emerald-400/10 text-emerald-300">✓</span>
+                <li class="flex items-center gap-3.5 text-base text-[var(--text-primary)]">
+                    <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--brand-teal)]/30 bg-[var(--brand-teal-soft)] text-[var(--brand-teal)]">
+                        <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                    </span>
                     Gợi ý lưu trú và trải nghiệm đồng bộ trong cùng một luồng
                 </li>
-                <li class="flex items-center gap-4 text-lg text-foreground">
-                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-emerald-400/20 bg-emerald-400/10 text-emerald-300">✓</span>
+                <li class="flex items-center gap-3.5 text-base text-[var(--text-primary)]">
+                    <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--brand-teal)]/30 bg-[var(--brand-teal-soft)] text-[var(--brand-teal)]">
+                        <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                    </span>
                     Cập nhật tức thời để điều chỉnh phương án ngay khi cần
                 </li>
             </ul>
         </div>
 
         <div class="relative">
-            <div class="absolute -top-16 -right-16 h-72 w-72 rounded-full bg-emerald-400/10 blur-[120px]"></div>
-            <div class="absolute -bottom-16 -left-16 h-72 w-72 rounded-full bg-cyan-400/10 blur-[120px]"></div>
-            <div class="theme-surface-strong relative rounded-[3rem] p-8 lg:p-10">
-                <div class="theme-divider mb-8 flex items-center justify-between border-b pb-8">
-                    <div class="flex items-center gap-4">
-                        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400 text-white shadow-[0_0_24px_rgba(16,185,129,0.3)]">
-                            ✦
+            <div class="vivu-surface relative rounded-2xl p-6 sm:p-8">
+                <div class="mb-6 flex items-center justify-between border-b border-[var(--border-subtle)] pb-5">
+                    <div class="flex items-center gap-3.5">
+                        <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--brand-teal)] text-[var(--on-brand-teal)]">
+                            <svg class="w-5 h-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
                         </div>
                         <div>
-                            <h3 class="text-sm font-bold uppercase tracking-[0.22em] text-foreground">Vi Vu Console v2.4</h3>
-                            <p class="mt-1 text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-300">
-                                System active
-                            </p>
+                            <h3 class="text-xs font-extrabold uppercase tracking-[0.18em] text-[var(--text-primary)]">Vi Vu AI Planner</h3>
+                            <div class="mt-1 flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-[var(--accent-gold)] animate-pulse"></span>
+                                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-gold)]">
+                                    System active
+                                </p>
+                            </div>
                         </div>
                     </div>
-                    <div class="flex gap-3">
-                        <span class="h-3 w-3 rounded-full border border-red-400/40 bg-red-400/25"></span>
-                        <span class="h-3 w-3 rounded-full border border-amber-400/40 bg-amber-400/25"></span>
-                        <span class="h-3 w-3 rounded-full border border-emerald-400/40 bg-emerald-400/25"></span>
+                    <div class="flex gap-2">
+                        <span class="h-3 w-3 rounded-full border border-[var(--status-error)]/40 bg-[var(--status-error-soft)]"></span>
+                        <span class="h-3 w-3 rounded-full border border-[var(--status-warning)]/40 bg-[var(--status-warning-soft)]"></span>
+                        <span class="h-3 w-3 rounded-full border border-[var(--brand-teal)]/40 bg-[var(--brand-teal-soft)]"></span>
                     </div>
                 </div>
 
-                <div class="space-y-6">
-                    <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                        <div class="theme-muted-surface rounded-[2rem] p-6">
-                            <p class="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-300">Budget fit</p>
-                            <div class="mt-3 flex items-end gap-2">
-                                <span class="text-3xl font-black text-foreground">92.5%</span>
-                                <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Optimal</span>
+                <div class="space-y-4">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div class="vivu-elevated rounded-xl p-5">
+                            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--brand-teal)]">Budget fit</p>
+                            <div class="mt-2.5 flex items-baseline gap-2">
+                                <span class="font-mono tabular-nums text-3xl font-extrabold text-[var(--text-primary)]">92.5%</span>
+                                <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--text-secondary)]">Optimal</span>
                             </div>
-                            <div class="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10">
-                                <div class="h-full w-[92%] bg-emerald-400"></div>
+                            <div class="mt-3.5 h-1.5 overflow-hidden rounded-full bg-[var(--border-subtle)]">
+                                <div class="h-full w-[92%] bg-[var(--brand-teal)]"></div>
                             </div>
                         </div>
 
-                        <div class="theme-muted-surface rounded-[2rem] p-6">
-                            <p class="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-300">Active route</p>
-                            <p class="mt-3 text-base font-bold text-foreground">Hà Nội → Sa Pa</p>
-                            <p class="mt-2 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">324 km remaining</p>
+                        <div class="vivu-elevated rounded-xl p-5">
+                            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--brand-teal)]">Active route</p>
+                            <p class="mt-2.5 text-base font-bold text-[var(--text-primary)]">Hà Nội → Sa Pa</p>
+                            <p class="mt-1.5 font-mono tabular-nums text-xs font-semibold text-[var(--text-secondary)]">324 km remaining</p>
                         </div>
                     </div>
 
-                    <div class="theme-muted-surface rounded-[2rem] p-6">
+                    <div class="vivu-elevated rounded-xl p-5">
                         <div class="flex items-start justify-between">
-                            <p class="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-300">Weather insight</p>
-                            <span class="text-xl text-emerald-300">☁</span>
+                            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--brand-teal)]">Weather insight</p>
+                            <span class="text-[var(--brand-teal)]">
+                                <svg class="w-5 h-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M20 12h2"/><path d="m19.07 4.93-1.41 1.41"/><path d="M15.947 12.65a4 4 0 0 0-5.925-4.128"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/></svg>
+                            </span>
                         </div>
-                        <div class="mt-6">
-                            <h4 class="text-xl font-bold text-foreground">Sa Pa forecast</h4>
-                            <p class="mt-3 text-sm leading-7 text-muted-foreground">
+                        <div class="mt-4">
+                            <h4 class="text-lg font-bold text-[var(--text-primary)]">Sa Pa forecast</h4>
+                            <p class="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
                                 Sương mù nhẹ buổi sáng, thuận lợi cho trekking qua các thung lũng và lịch trình ngắm cảnh.
                             </p>
                         </div>
@@ -348,27 +455,28 @@
     </div>
 </section>
 
-<section class="landing-section relative z-30 w-full bg-background py-[120px] text-foreground transition-colors duration-300">
-    <div class="mx-auto w-full max-w-[1440px] px-6 lg:px-[80px]">
-        <div class="theme-surface-strong relative overflow-hidden rounded-[4rem] px-8 py-16 text-center lg:px-20 lg:py-24">
-            <div class="absolute left-1/2 top-1/2 h-[420px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400/10 blur-[160px]"></div>
-            <div class="relative z-10 mx-auto max-w-4xl space-y-10">
-                <h2 class="font-hero text-[42px] md:text-[64px] font-extrabold leading-[1.08] tracking-[-0.04em] text-foreground">
+<!-- Final CTA Section -->
+<section class="landing-section relative z-30 w-full bg-[var(--bg-page)] py-12 lg:py-14 text-[var(--text-primary)]">
+    <div class="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-16">
+        <div class="vivu-surface relative overflow-hidden rounded-2xl px-6 py-12 text-center sm:px-12 lg:py-14">
+            <div class="pointer-events-none absolute left-1/2 top-1/2 h-72 w-[720px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--brand-teal-soft)] blur-[120px]"></div>
+            <div class="relative z-10 mx-auto max-w-3xl space-y-6">
+                <h2 class="font-hero text-3xl md:text-5xl font-extrabold leading-tight tracking-tight text-[var(--text-primary)]">
                     Dữ liệu du lịch đã sẵn sàng. Hãy để Vi Vu mở lối.
                 </h2>
-                <p class="mx-auto max-w-2xl text-[18px] md:text-[19px] leading-9 text-muted-foreground">
+                <p class="mx-auto max-w-2xl text-base md:text-lg leading-relaxed text-[var(--text-secondary)]">
                     Bắt đầu hành trình được cá nhân hóa theo sở thích, ngân sách và nhịp điệu riêng của bạn.
                 </p>
-                <div class="flex flex-col items-center justify-center gap-6 md:flex-row">
+                <div class="flex flex-col items-center justify-center gap-4 pt-2 sm:flex-row">
                     <a
-                        href="{% url 'travel-plan' %}"
-                        class="inline-flex w-full md:w-auto items-center justify-center rounded-[1.75rem] bg-emerald-400 px-12 py-5 text-lg font-bold uppercase tracking-[0.18em] text-slate-950 transition-all duration-300 hover:scale-[1.03] hover:bg-emerald-300"
+                        href="{% url 'planner' %}"
+                        class="vivu-btn-primary inline-flex w-full sm:w-auto items-center justify-center rounded-xl px-8 py-3.5 text-sm font-bold uppercase tracking-[0.16em] min-h-[44px]"
                     >
                         Trải nghiệm ngay
                     </a>
                     <a
-                        href="{% url 'place_search' %}"
-                        class="theme-btn-secondary inline-flex w-full items-center justify-center rounded-[1.75rem] px-12 py-5 text-lg font-bold uppercase tracking-[0.18em] md:w-auto"
+                        href="{% url 'explore' %}"
+                        class="vivu-btn-secondary inline-flex w-full sm:w-auto items-center justify-center rounded-xl px-8 py-3.5 text-sm font-bold uppercase tracking-[0.16em] min-h-[44px]"
                     >
                         Xem bản demo
                     </a>
@@ -380,15 +488,15 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script src="{% static 'js/vivu-intent-parser.js' %}"></script>
 <script>
     (function () {
         const LANDING_INTENT_KEY = "vivu-landing-intent";
         const commandForm = document.getElementById("landing-command-form");
         const commandInput = document.getElementById("landing-command-input");
         const destinationButtons = document.querySelectorAll("[data-landing-destination]");
-        const navbar = document.getElementById("navbar");
-        const heroVideo = document.getElementById("hero-video-layer");
-        const heroKicker = document.querySelector(".hero-kicker");
+        const heroIntro = document.getElementById("hero-video-intro");
+        const heroMain = document.getElementById("hero-video-main");
         const heroConsoleShell = document.querySelector(".hero-console-shell");
         const heroConsolePanel = document.querySelector(".hero-console-panel");
         const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -403,7 +511,7 @@
             }
 
             sessionStorage.setItem(LANDING_INTENT_KEY, JSON.stringify(payload));
-            window.location.href = "{% url 'travel-plan' %}" + (params.toString() ? `?${params.toString()}` : "");
+            window.location.href = "{% url 'planner' %}" + (params.toString() ? `?${params.toString()}` : "");
         }
 
         if (commandForm) {
@@ -415,9 +523,13 @@
                     return;
                 }
 
+                const parsed = typeof window.parseTravelPrompt === "function"
+                    ? window.parseTravelPrompt(prompt)
+                    : { prompt, destination: "" };
+
                 navigateToWizard({
+                    ...parsed,
                     prompt,
-                    destination: "",
                     source: "landing-command"
                 });
             });
@@ -438,80 +550,106 @@
             });
         });
 
-        if (navbar) {
-            const syncNavbar = () => {
-                if (window.scrollY > 48) {
-                    navbar.classList.add("nav-scrolled");
-                } else {
-                    navbar.classList.remove("nav-scrolled");
+        if (heroIntro && heroMain) {
+            let mainLoadStarted = false;
+            let handedOver = false;
+            let waitingForMain = false;
+
+            const startMainPreload = () => {
+                if (mainLoadStarted) {
+                    return;
+                }
+                mainLoadStarted = true;
+                const mainSrc = heroMain.dataset.src;
+                if (mainSrc) {
+                    heroMain.src = mainSrc;
+                    heroMain.load();
                 }
             };
 
-            syncNavbar();
-            window.addEventListener("scroll", syncNavbar, { passive: true });
-        }
+            const performHandover = () => {
+                if (handedOver) {
+                    return;
+                }
+                handedOver = true;
+                waitingForMain = false;
 
-        if (heroVideo && typeof heroVideo.play === "function") {
-            const playAttempt = heroVideo.play();
-            if (playAttempt && typeof playAttempt.catch === "function") {
-                playAttempt.catch(() => {});
+                const mainPlay = heroMain.play();
+                if (mainPlay && typeof mainPlay.catch === "function") {
+                    mainPlay.catch(() => {});
+                }
+
+                heroMain.style.opacity = "1";
+                heroIntro.style.opacity = "0";
+
+                window.setTimeout(() => {
+                    heroIntro.pause();
+                }, 350);
+            };
+
+            heroIntro.addEventListener("playing", startMainPreload, { once: true });
+            window.setTimeout(startMainPreload, 300);
+
+            heroIntro.addEventListener("timeupdate", () => {
+                if (!handedOver && heroIntro.currentTime >= 7.85 && heroMain.readyState >= 3) {
+                    performHandover();
+                }
+            });
+
+            heroIntro.addEventListener("ended", () => {
+                if (handedOver) {
+                    return;
+                }
+                if (heroMain.readyState >= 3) {
+                    performHandover();
+                } else {
+                    waitingForMain = true;
+                    heroIntro.currentTime = 0;
+                    const replayAttempt = heroIntro.play();
+                    if (replayAttempt && typeof replayAttempt.catch === "function") {
+                        replayAttempt.catch(() => {});
+                    }
+                }
+            });
+
+            heroMain.addEventListener("canplay", () => {
+                if (!handedOver && waitingForMain) {
+                    performHandover();
+                }
+            });
+
+            if (typeof heroIntro.play === "function") {
+                const playAttempt = heroIntro.play();
+                if (playAttempt && typeof playAttempt.catch === "function") {
+                    playAttempt.catch(() => {});
+                }
             }
         }
 
-        if (window.gsap && !prefersReducedMotion) {
-            const heroCopyItems = document.querySelectorAll(".hero-copy > *");
-            const heroActionItems = document.querySelectorAll(".hero-actions > *");
-            gsap.set([heroKicker, ...heroCopyItems, ...heroActionItems, heroConsoleShell].filter(Boolean), {
-                opacity: 0,
-                y: 30,
+        document.querySelectorAll("[data-quick-prompt]").forEach((chip) => {
+            chip.addEventListener("click", function () {
+                const promptText = this.dataset.quickPrompt || "";
+                if (commandInput && promptText) {
+                    commandInput.value = promptText;
+                    commandInput.focus();
+                }
             });
+        });
 
-            const introTimeline = gsap.timeline({
-                defaults: {
-                    ease: "power3.out",
+        if (window.gsap && !prefersReducedMotion && heroConsolePanel) {
+            gsap.fromTo(
+                heroConsolePanel,
+                {
+                    borderColor: "rgba(255,255,255,0.14)",
+                    boxShadow: "0 0 0 rgba(36,158,150,0)",
                 },
-            });
-
-            introTimeline
-                .to(".hero-kicker", {
-                    opacity: 1,
-                    y: 0,
-                    duration: 0.9,
-                })
-                .to(heroCopyItems, {
-                    opacity: 1,
-                    y: 0,
-                    duration: 1.2,
-                    stagger: 0.2,
-                }, "-=0.45")
-                .to(heroActionItems, {
-                    opacity: 1,
-                    y: 0,
-                    duration: 0.9,
-                    stagger: 0.12,
-                }, "-=0.75")
-                .to(heroConsoleShell, {
-                    opacity: 1,
-                    y: 0,
-                    duration: 1.05,
-                }, "-=0.65");
-
-            if (heroConsolePanel) {
-                introTimeline.fromTo(
-                    heroConsolePanel,
-                    {
-                        borderColor: "rgba(255,255,255,0.08)",
-                        boxShadow: "0 0 0 rgba(16,185,129,0)",
-                    },
-                    {
-                        borderColor: "rgba(255,255,255,0.24)",
-                        boxShadow: "0 30px 80px rgba(15,23,42,0.35), 0 0 28px rgba(16,185,129,0.18)",
-                        duration: 0.9,
-                    },
-                    "<"
-                );
-            }
-
+                {
+                    borderColor: "rgba(255,255,255,0.22)",
+                    boxShadow: "0 24px 60px rgba(11,17,20,0.35), 0 0 24px rgba(36,158,150,0.16)",
+                    duration: 0.8,
+                    ease: "power2.out",
+                }
+            );
         }
     })();
 </script>

@@ -2,27 +2,123 @@
 {% load static %}
 {% block title %}Khám phá | Vi Vu{% endblock %}
 {% block extra_styles %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block layout %}workspace{% endblock %}
+{% block body_class %}explore-body{% endblock %}
+{% block footer %}{% endblock %}
 {% block content %}
-<div class="vivu-workspace">
-<h1>Khám phá Việt Nam</h1><p>{{ poi_count }} địa điểm · {{ province_count }} tỉnh thành</p>
-<div class="vivu-grid">
-<details class="vivu-panel vivu-stack" open><summary>Tìm kiếm và bộ lọc</summary>
-<form id="explore-filter" class="vivu-stack">{% csrf_token %}
-<label>Tên địa điểm, tỉnh hoặc khu vực<input name="q" value="{{ request.GET.q }}"></label>
-<div class="vivu-controls" aria-label="Lọc nhanh"><button type="button" data-explore-category="nha_hang">Nhà hàng</button><button type="button" data-explore-category="khach_san">Khách sạn</button><button type="button" data-explore-category="giai_tri">Khu vui chơi</button><button type="button" data-explore-category="dia_danh">Danh lam thắng cảnh</button></div>
-<label>Tỉnh thành<select name="province"><option value="">Tất cả</option>{% for province in provinces %}<option value="{{ province.pk }}">{{ province.tenTinhThanh }}</option>{% endfor %}</select></label>
-<label>Loại địa điểm<select name="category"><option value="">Tất cả</option><option value="nha_hang">Nhà hàng</option><option value="khach_san">Khách sạn</option><option value="giai_tri">Khu vui chơi</option><option value="dia_danh">Danh lam thắng cảnh</option></select></label>
-<details><summary>Bộ lọc nâng cao</summary><label>Đánh giá tối thiểu<input name="rating" type="number" min="0" max="5" step=".5"></label><label>Giá tối đa (₫)<input name="price" type="number" min="0"></label><label>Bán kính từ tâm bản đồ (km)<input name="radius" type="number" min="1" max="500"></label></details>
-<button>Tìm địa điểm</button></form>
-<p id="explore-status" role="status"></p><div id="explore-results" class="vivu-stack" style="max-height:45vh;overflow:auto"></div>
-</details>
-<div class="vivu-map-wrap"><div id="explore-map" class="vivu-map" aria-label="Bản đồ địa điểm"></div>
-<section id="explore-detail" class="vivu-panel vivu-place-drawer vivu-stack" hidden aria-label="Chi tiết địa điểm">
-<button type="button" id="explore-close">Đóng</button><div id="explore-details" class="vivu-stack"></div>
-{% if user.is_authenticated %}<button id="explore-favorite" type="button">Lưu yêu thích</button>
-<form id="explore-add" class="vivu-stack"><label>Thêm vào lịch trình<select name="trip"><option value="">Chọn chuyến đi</option>{% for trip in trips %}<option value="{{ trip.pk }}">{{ trip.tieuDe }}</option>{% endfor %}</select></label><button>Thêm</button></form><a id="explore-new" class="vivu-action">Tạo bản nháp mới</a>
-{% else %}<a href="{% url 'login' %}?next={{ request.path|urlencode }}">Đăng nhập để lưu địa điểm</a>{% endif %}
-<p id="explore-action-status" role="status"></p></section></div>
-</div></div>
+<div class="explore-shell">
+    <h1 class="sr-only">Khám phá Việt Nam</h1>
+
+    <div class="vivu-map-wrap">
+        <div id="explore-map" class="vivu-map" aria-label="Bản đồ địa điểm"></div>
+    </div>
+
+    <aside id="explore-sidebar" class="explore-floating-panel" aria-label="Tìm kiếm và kết quả địa điểm">
+        <form id="explore-filter" class="explore-filter-form">
+            {% csrf_token %}
+            <div class="explore-search-row">
+                <label for="explore-query-input" class="sr-only">Tên địa điểm, tỉnh hoặc khu vực</label>
+                <input id="explore-query-input" name="q" value="{{ request.GET.q }}" placeholder="Tìm địa điểm, tỉnh hoặc khu vực..." autocomplete="off">
+                <button type="button" id="explore-filter-toggle" class="explore-icon-btn" aria-expanded="false" aria-controls="explore-filter-drawer" title="Bộ lọc">
+                    Bộ lọc
+                </button>
+                <button type="button" id="explore-panel-toggle" class="explore-icon-btn" aria-expanded="true" aria-label="Thu gọn hoặc mở rộng bảng kết quả" title="Thu gọn / Mở rộng">
+                    <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+                </button>
+            </div>
+
+            <div class="explore-cat-row" aria-label="Lọc nhanh">
+                <button type="button" class="explore-cat-pill is-active" data-explore-category="">Tất cả</button>
+                <button type="button" class="explore-cat-pill" data-explore-category="nha_hang">Nhà hàng</button>
+                <button type="button" class="explore-cat-pill" data-explore-category="khach_san">Khách sạn</button>
+                <button type="button" class="explore-cat-pill" data-explore-category="giai_tri">Khu vui chơi</button>
+                <button type="button" class="explore-cat-pill" data-explore-category="dia_danh">Danh lam thắng cảnh</button>
+            </div>
+
+            <div id="explore-filter-drawer" class="explore-filter-drawer" hidden>
+                <div class="explore-filter-grid-2">
+                    <label>
+                        <span>Tỉnh thành</span>
+                        <select name="province">
+                            <option value="">Tất cả</option>
+                            {% for province in provinces %}
+                            <option value="{{ province.pk }}">{{ province.tenTinhThanh }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>
+                        <span>Loại địa điểm</span>
+                        <select name="category">
+                            <option value="">Tất cả</option>
+                            <option value="nha_hang">Nhà hàng</option>
+                            <option value="khach_san">Khách sạn</option>
+                            <option value="giai_tri">Khu vui chơi</option>
+                            <option value="dia_danh">Danh lam thắng cảnh</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="explore-filter-grid-3">
+                    <label>
+                        <span>Đánh giá >=</span>
+                        <input name="rating" type="number" min="0" max="5" step=".5" placeholder="0–5">
+                    </label>
+                    <label>
+                        <span>Giá tối đa (₫)</span>
+                        <input name="price" type="number" min="0" placeholder="VNĐ">
+                    </label>
+                    <label>
+                        <span>Bán kính (km)</span>
+                        <input name="radius" type="number" min="1" max="500" placeholder="km">
+                    </label>
+                </div>
+                <button type="submit" class="vivu-btn-primary explore-submit-btn">Tìm địa điểm</button>
+            </div>
+        </form>
+
+        <p id="explore-status" class="explore-status-line" role="status"></p>
+        {% include 'includes/workspace_state.html' with kind='loading' title='Đang tải địa điểm…' state_id='explore-loading' initially_hidden=True %}
+        {% include 'includes/workspace_state.html' with kind='empty' title='Không tìm thấy địa điểm phù hợp' message='Thử đổi từ khóa hoặc bộ lọc.' state_id='explore-empty' initially_hidden=True %}
+        {% include 'includes/workspace_state.html' with kind='error' title='Không tải được địa điểm' retry_id='explore-retry' state_id='explore-error' initially_hidden=True %}
+        <div id="explore-results" class="explore-results-rail"></div>
+    </aside>
+
+    <section id="explore-detail" class="explore-detail-panel" hidden role="dialog" aria-modal="true" aria-label="Chi tiết địa điểm">
+        <div class="explore-detail-head">
+            <strong>Chi tiết địa điểm</strong>
+            <button type="button" id="explore-close" class="explore-icon-btn">Đóng</button>
+        </div>
+        <div id="explore-details" class="explore-detail-body"></div>
+        <div class="explore-detail-actions">
+            {% if user.is_authenticated %}
+            <button id="explore-favorite" type="button" class="explore-action-btn vivu-heart-btn" aria-pressed="false">
+                <svg class="vivu-heart-icon" aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                </svg>
+                <span class="vivu-heart-label">Lưu yêu thích</span>
+            </button>
+            <form id="explore-add" class="explore-add-form">
+                <label>
+                    <span>Thêm vào lịch trình</span>
+                    <select name="trip">
+                        <option value="">Chọn chuyến đi</option>
+                        {% for trip in trips %}
+                        <option value="{{ trip.pk }}">{{ trip.tieuDe }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <button type="submit" class="vivu-btn-primary explore-submit-btn">Thêm vào chuyến đi</button>
+            </form>
+            <a id="explore-new" class="vivu-action">Tạo bản nháp mới</a>
+            {% else %}
+            {% url 'login' as login_url %}{% with next_path=request.path|urlencode %}{% with login_url|add:'?next='|add:next_path as guest_url %}
+            {% include 'includes/workspace_state.html' with kind='guest' title='Lưu địa điểm vào chuyến đi' action_url=guest_url action_label='Đăng nhập' %}
+            {% endwith %}{% endwith %}
+            {% endif %}
+            <button id="explore-report-issue" type="button" class="explore-report-btn">Báo sai địa chỉ / Đã đóng cửa</button>
+            <p id="explore-action-status" class="explore-action-status" role="status"></p>
+        </div>
+    </section>
+</div>
 {% endblock %}
-{% block extra_scripts %}<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="{% static 'js/vivu-explore.js' %}"></script>{% endblock %}
+{% block map_dependencies %}<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>{% endblock %}
+{% block extra_scripts %}<script src="{% static 'js/vivu-explore.js' %}"></script>{% endblock %}

@@ -1,8 +1,58 @@
-{% extends "base.html" %}{% block title %}Chuyến đi | Vi Vu{% endblock %}
-{% block content %}<div class="vivu-workspace vivu-stack"><h1>Chuyến đi</h1>
-<div class="vivu-controls"><a class="vivu-action" href="{% url 'travel-plan' %}">Tạo bằng AI</a><a class="vivu-action" href="{% url 'manual-trip' %}">Lập thủ công</a></div>
-<div class="vivu-controls"><button data-trip-tab="draft">Bản nháp</button><button data-trip-tab="upcoming">Sắp tới</button><button data-trip-tab="active">Đang diễn ra</button><button data-trip-tab="completed">Đã hoàn thành</button></div>
-{% for status, trips in groups.items %}<section class="vivu-panel vivu-stack" data-trip-group="{{ status }}" {% if not forloop.first %}hidden{% endif %}>
-{% for trip in trips %}<article class="vivu-panel"><h2><a href="{% url 'trip-detail' trip.pk %}">{{ trip.tieuDe }}</a></h2><p>{{ trip.ngayBatDau|date:"d/m/Y" }} – {{ trip.ngayKetThuc|date:"d/m/Y" }}</p><a href="{% url 'trip-edit' trip.pk %}">Chỉnh sửa</a></article>
-{% empty %}<p>Chưa có chuyến đi ở trạng thái này.</p>{% endfor %}</section>{% endfor %}</div>
-<script>const tabs = [...document.querySelectorAll('[data-trip-tab]')]; function showTrips(key) {tabs.forEach(t => t.setAttribute('aria-pressed', String(t.dataset.tripTab === key))); document.querySelectorAll('[data-trip-group]').forEach(g => g.hidden = g.dataset.tripGroup !== key);} tabs.forEach(t => t.addEventListener('click', () => showTrips(t.dataset.tripTab))); showTrips('draft');</script>{% endblock %}
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Chuyến đi | Vi Vu{% endblock %}
+{% block content %}
+<div class="vivu-workspace vivu-stack trips-dashboard">
+  <header class="vivu-workspace-heading">
+    <h1>Chuyến đi của tôi</h1>
+    <div class="vivu-controls"><a class="vivu-action vivu-primary" href="{% url 'planner' %}">Tạo bằng AI</a><a class="vivu-action" href="{% url 'manual-trip' %}">Lập thủ công</a></div>
+  </header>
+  <div class="vivu-controls trips-tabs" aria-label="Trạng thái chuyến đi">
+    <button type="button" data-trip-tab="draft">Bản nháp</button>
+    <button type="button" data-trip-tab="upcoming">Sắp tới</button>
+    <button type="button" data-trip-tab="active">Đang diễn ra</button>
+    <button type="button" data-trip-tab="completed">Đã hoàn thành</button>
+  </div>
+  {% for status, trips in groups.items %}
+    <section class="trip-cards" data-trip-group="{{ status }}" {% if not forloop.first %}hidden{% endif %}>
+    {% for trip in trips %}
+      <article class="vivu-panel vivu-stack trip-card">
+        <div><h2><a href="{% url 'trip-detail' trip.pk %}">{{ trip.tieuDe }}</a></h2>
+        <p class="vivu-muted">{{ trip.ngayBatDau|date:"d/m/Y" }} – {{ trip.ngayKetThuc|date:"d/m/Y" }}</p></div>
+        <div class="vivu-stack">
+          {% if trip.nganSach > 0 %}
+            <p>Chi phí dự kiến · {{ trip.chiPhiUocTinh|default_if_none:0|floatformat:"0g" }} ₫ / {{ trip.nganSach|floatformat:"0g" }} ₫</p>
+            {% widthratio trip.chiPhiUocTinh|default_if_none:0 trip.nganSach 100 as budget_percent %}
+            <progress aria-label="Tỷ lệ chi phí dự kiến trên ngân sách" max="100" value="{{ budget_percent }}">{{ budget_percent }}%</progress>
+          {% else %}
+            <p class="vivu-muted">Chưa đặt ngân sách</p>
+          {% endif %}
+        </div>
+        <div class="vivu-controls trip-card-actions">
+          <a class="vivu-action" href="{% url 'trip-detail' trip.pk %}">Xem</a>
+          <a class="vivu-action" href="{% url 'trip-edit' trip.pk %}">Chỉnh sửa</a>
+          <form method="post" action="{% url 'trip-action' trip.pk 'duplicate' %}">{% csrf_token %}<button>Sao chép</button></form>
+          <form method="post" action="{% url 'trip-action' trip.pk 'delete' %}" data-confirm-message="Xóa chuyến đi {{ trip.tieuDe }}?">{% csrf_token %}<button class="vivu-danger">Xóa</button></form>
+        </div>
+      </article>
+    {% empty %}
+      {% url 'planner' as planner_url %}
+      {% include 'includes/workspace_state.html' with kind='empty' title='Chưa có chuyến đi ở trạng thái này.' action_url=planner_url action_label='Tạo lịch trình' %}
+    {% endfor %}
+    </section>
+  {% endfor %}
+</div>
+{% include 'includes/workspace_confirmation.html' %}
+{% endblock %}
+{% block extra_scripts %}
+<script src="{% static 'js/vivu-confirmation.js' %}"></script>
+<script>
+  const tabs = [...document.querySelectorAll('[data-trip-tab]')];
+  function showTrips(key) {
+    tabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.tripTab === key)));
+    document.querySelectorAll('[data-trip-group]').forEach(group => { group.hidden = group.dataset.tripGroup !== key; });
+  }
+  tabs.forEach(tab => tab.addEventListener('click', () => showTrips(tab.dataset.tripTab)));
+  showTrips('draft');
+</script>
+{% endblock %}

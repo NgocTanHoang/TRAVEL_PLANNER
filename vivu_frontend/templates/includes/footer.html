@@ -1,6 +1,42 @@
 <footer class="vivu-footer">
-  <section><a class="vivu-brand" href="{% url 'home' %}">{% include 'includes/brand_mark.html' %}Vi Vu</a><p>Du lịch Việt Nam theo cách của bạn.</p></section>
-  <section><h2>Vi Vu</h2>{% include 'includes/module_links.html' %}</section>
-  <section><h2>Hỗ trợ</h2><a href="{% url 'hub' 'support' %}">Trợ giúp &amp; hỗ trợ</a><a href="{% url 'hub' 'privacy' %}">Quyền riêng tư &amp; bảo mật</a></section>
-  <section><h2>Nguồn dữ liệu mở</h2><a href="https://www.openstreetmap.org/copyright">OpenStreetMap · ODbL</a><a href="https://download.geofabrik.de/asia/vietnam.html">Geofabrik</a><a href="https://vi.wikipedia.org/">Wikipedia · CC BY-SA</a></section>
+  <div class="vivu-footer-grid">
+    <section aria-label="Giới thiệu ngắn">
+      <a class="vivu-brand" href="{% url 'home' %}">{% include 'includes/brand_mark.html' %}Vi Vu</a>
+      <p>Du lịch Việt Nam theo cách của bạn.</p>
+      <p>Khám phá, lên kế hoạch và trải nghiệm cùng trợ lý du lịch thông minh.</p>
+    </section>
+    <nav aria-labelledby="footer-vivu">
+      <h2 id="footer-vivu">Vi Vu</h2>
+      <div class="vivu-footer-links">
+        <a href="{% url 'site-about' %}">Giới thiệu</a>
+        {% include 'includes/module_links.html' %}
+      </div>
+    </nav>
+    <nav aria-labelledby="footer-support">
+      <h2 id="footer-support">Hỗ trợ</h2>
+      <div class="vivu-footer-links">
+        <a href="{% url 'hub' 'support' %}">Trung tâm trợ giúp</a>
+        <a href="{% url 'site-feedback' %}">Liên hệ &amp; góp ý</a>
+        <a href="{% url 'site-terms' %}">Điều khoản sử dụng</a>
+        <a href="{% url 'site-privacy' %}">Chính sách quyền riêng tư</a>
+        <a href="{% url 'site-feedback' %}#report">Báo cáo sự cố</a>
+      </div>
+    </nav>
+    <nav aria-labelledby="footer-data">
+      <h2 id="footer-data">Nguồn dữ liệu mở</h2>
+      <div class="vivu-footer-links">
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+        <a href="https://download.geofabrik.de/asia/vietnam.html">Geofabrik</a>
+        <a href="https://vi.wikipedia.org/">Wikipedia · CC BY-SA</a>
+        <a href="{% url 'site-data-licenses' %}">Giấy phép &amp; nguồn dữ liệu</a>
+      </div>
+    </nav>
+  </div>
+  <div class="vivu-footer-bottom">
+    <div class="vivu-footer-meta">
+      <small>© {% now 'Y' %} Vi Vu. All rights reserved.</small>
+      <span lang="vi" class="inline-flex items-center gap-1.5"><svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg> Tiếng Việt</span>
+    </div>
+    <p>Thông tin và lịch trình do AI đề xuất mang tính tham khảo. Vui lòng kiểm tra thông tin thực tế trước chuyến đi.</p>
+  </div>
 </footer>

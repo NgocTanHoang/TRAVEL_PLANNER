@@ -78,11 +78,11 @@
             return;
         }
 
-        const scrolled = window.pageYOffset > 16;
+        const scrolled = window.pageYOffset >= 24;
         navbar.classList.toggle("nav-scrolled", scrolled || navMode !== "floating");
         navbar.classList.toggle("nav-solid", scrolled || navMode !== "floating");
         navbar.classList.toggle("nav-floating", navMode === "floating" && !scrolled);
-        navbar.style.boxShadow = "none";
+        navbar.classList.toggle("nav-compact", scrolled);
     }
 
     function openDrawer() {
@@ -142,6 +142,9 @@
         logoutModal.classList.add("flex");
         toggleUserDropdown(false);
         closeDrawer();
+        if (logoutModalCancel) {
+            logoutModalCancel.focus();
+        }
     }
 
     function hideLogoutModal() {
@@ -158,7 +161,7 @@
 
     applyTheme(currentTheme(), { persist: false });
     setNavbarState();
-    window.addEventListener("scroll", setNavbarState);
+    window.addEventListener("scroll", setNavbarState, { passive: true });
 
     themeToggleButtons.forEach((button) => {
         button.addEventListener("click", toggleTheme);

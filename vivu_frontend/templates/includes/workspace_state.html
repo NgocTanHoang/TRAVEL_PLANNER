@@ -1,0 +1,12 @@
+<div class="vivu-state vivu-state--{{ kind }}" {% if state_id %}id="{{ state_id }}"{% endif %} {% if initially_hidden %}hidden{% endif %}>
+  {% if kind == 'loading' %}
+    <p role="status">{{ title }}</p>
+    <span class="vivu-skeleton" aria-hidden="true"></span>
+    <span class="vivu-skeleton" aria-hidden="true"></span>
+  {% else %}
+    <strong>{{ title }}</strong>
+    {% if message %}<p {% if kind == 'error' %}role="alert"{% endif %}>{{ message }}</p>{% endif %}
+    {% if action_url %}<a class="vivu-action" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
+    {% if retry_id %}<button type="button" id="{{ retry_id }}" class="vivu-action">Thử lại</button>{% endif %}
+  {% endif %}
+</div>

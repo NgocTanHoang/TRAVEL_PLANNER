@@ -1,11 +1,119 @@
-{% extends "base.html" %}{% load static %}{% block title %}Lịch trình thủ công | Vi Vu{% endblock %}
+{% extends "base.html" %}
+{% load static l10n %}
+
+{% block title %}{% if trip %}{{ trip.tieuDe }} | Chỉnh sửa lịch trình{% else %}Lịch trình thủ công{% endif %} | Vi Vu{% endblock %}
+
 {% block extra_styles %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
-{% block content %}<div class="vivu-workspace"><h1>Lịch trình thủ công</h1><div class="vivu-grid">
-<form id="manual-trip" class="vivu-panel vivu-stack">{% csrf_token %}<label>Tên chuyến đi<input name="title" required value="{{ trip.tieuDe }}"></label>
-<label>Điểm đi<input name="origin" value="{{ initial.origin }}"></label><label>Điểm đến<input name="destination" value="{{ initial.destination }}"></label>
-<div class="vivu-controls"><label>Bắt đầu<input name="start" required type="date" value="{{ trip.ngayBatDau|date:'Y-m-d' }}"></label><label>Kết thúc<input name="end" required type="date" value="{{ trip.ngayKetThuc|date:'Y-m-d' }}"></label></div>
-<label>Ngân sách (₫)<input name="budget" type="number" min="0" value="{{ trip.nganSach|default_if_none:'' }}"></label><label>Sở thích và phong cách<input name="style" value="{{ initial.style }}"></label>
-<div id="manual-days" class="vivu-stack"></div><button type="button" id="add-day">Thêm ngày</button><p id="manual-total"></p><button>Lưu chuyến đi</button><p id="manual-feedback" role="status"></p></form>
-<div id="manual-map" class="vivu-map"></div></div></div>
-{{ initial|json_script:"manual-initial" }}{% if place %}<span id="manual-place" hidden data-id="{{ place.pk }}" data-name="{{ place.tenDiaDiem }}" data-cost="{{ place.giaVe|default_if_none:0 }}" data-lat="{{ place.viDo|default_if_none:'' }}" data-lng="{{ place.kinhDo|default_if_none:'' }}"></span>{% endif %}
-{% endblock %}{% block extra_scripts %}<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="{% static 'js/vivu-manual.js' %}"></script>{% endblock %}
+{% block layout %}workspace{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="editor-workspace">
+    <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
+                {{ trip.tieuDe|default:"Lịch trình thủ công" }}
+            </h1>
+            <p class="mt-0.5 text-xs sm:text-sm text-[var(--text-secondary)]">
+                Tạo hoặc sắp xếp điểm dừng theo ngày và xem trực tiếp tuyến đường trên bản đồ.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            {% if trip %}
+            <a class="inline-flex min-h-[40px] items-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--brand-teal)]" href="{% url 'trip-detail' trip.pk %}">
+                Xem chi tiết
+            </a>
+            {% endif %}
+            <a class="inline-flex min-h-[40px] items-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-semibold text-[var(--brand-teal)] transition-colors hover:border-[var(--brand-teal)]" href="{% url 'trips' %}">
+                Chuyến đi của tôi
+            </a>
+        </div>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <form id="manual-trip" data-trip-id="{{ trip.pk|default:'' }}" class="editor-panel lg:col-span-5">
+            {% csrf_token %}
+            <div class="space-y-3">
+                <label>
+                    <span>Tên chuyến đi</span>
+                    <input name="title" required placeholder="Ví dụ: Khám phá Đà Nẵng - Hội An 3N2Đ" value="{{ trip.tieuDe }}">
+                </label>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label>
+                        <span>Điểm đi</span>
+                        <input name="origin" placeholder="TP. Hồ Chí Minh / Hà Nội..." value="{{ initial.origin }}">
+                    </label>
+                    <label>
+                        <span>Điểm đến</span>
+                        <input name="destination" placeholder="Đà Nẵng / Hội An..." value="{{ initial.destination }}">
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <label>
+                        <span>Bắt đầu</span>
+                        <input name="start" required type="date" value="{{ trip.ngayBatDau|date:'Y-m-d' }}">
+                    </label>
+                    <label>
+                        <span>Kết thúc</span>
+                        <input name="end" required type="date" value="{{ trip.ngayKetThuc|date:'Y-m-d' }}">
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label>
+                        <span>Ngân sách (₫)</span>
+                        <input name="budget" type="number" min="0" placeholder="5000000" value="{{ trip.nganSach|unlocalize|default_if_none:'' }}">
+                    </label>
+                    <label>
+                        <span>Sở thích và phong cách</span>
+                        <input name="style" placeholder="Ẩm thực, văn hóa, nghỉ dưỡng..." value="{{ initial.style }}">
+                    </label>
+                </div>
+            </div>
+
+            <div id="manual-days" class="space-y-4 pt-2 border-t border-[var(--border-subtle)]"></div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <button type="button" id="add-day" class="manual-ghost-btn inline-flex min-h-[40px] items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-transparent px-3 py-2 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--brand-teal)] hover:text-[var(--brand-teal)]">
+                    + Thêm ngày
+                </button>
+                <button type="button" id="optimize-route-btn" class="manual-ghost-btn inline-flex min-h-[40px] items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-transparent px-3 py-2 text-sm font-semibold text-[var(--brand-teal)] transition-colors hover:border-[var(--brand-teal)] disabled:opacity-55 disabled:cursor-not-allowed">
+                    Tối ưu lại tuyến
+                </button>
+            </div>
+
+            <p id="optimize-route-hint" class="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]" role="note" hidden></p>
+            <p id="manual-total" class="font-mono tabular-nums text-sm font-bold text-[var(--text-primary)]"></p>
+            <div id="manual-warnings" class="rounded-[6px] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-[var(--text-primary)] space-y-1" role="status" aria-live="polite" hidden></div>
+
+            <button type="submit" class="vivu-primary vivu-btn-primary inline-flex min-h-[44px] w-full items-center justify-center rounded-[6px] px-4 py-2.5 text-sm font-semibold">
+                Lưu chuyến đi
+            </button>
+            <p id="manual-feedback" role="status" class="text-xs font-semibold text-[var(--brand-teal)]"></p>
+        </form>
+
+        <div class="lg:col-span-7 lg:sticky lg:top-[84px] space-y-2">
+            <p id="manual-map-helper" class="flex items-center gap-2 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+                <svg class="h-3.5 w-3.5 shrink-0 text-[var(--brand-teal)]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span>Gõ tên địa điểm để chọn từ dữ liệu Vi Vu hoặc bấm trực tiếp lên bản đồ để ghim điểm dừng.</span>
+            </p>
+            <div id="manual-map" class="vivu-map" aria-label="Bản đồ tuyến hành trình"></div>
+        </div>
+    </div>
+</div>
+
+{{ initial|json_script:"manual-initial" }}
+{% if place %}
+<span id="manual-place" hidden
+      data-id="{{ place.pk }}"
+      data-name="{{ place.tenDiaDiem }}"
+      data-cost="{{ place.giaVe|unlocalize|default_if_none:0 }}"
+      data-lat="{{ place.viDo|unlocalize|default_if_none:'' }}"
+      data-lng="{{ place.kinhDo|unlocalize|default_if_none:'' }}"></span>
+{% endif %}
+{% endblock %}
+
+{% block map_dependencies %}<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>{% endblock %}
+{% block extra_scripts %}<script src="{% static 'js/vivu-manual.js' %}"></script>{% endblock %}

@@ -1,24 +1,24 @@
 :root {
-  --background: 255 255 255;
+  --background: 247 250 249;
   --foreground: 15 23 42;
-  --muted: 248 250 252;
-  --muted-foreground: 100 116 139;
+  --muted: 247 250 249;
+  --muted-foreground: 71 85 105;
   --card: 255 255 255;
   --card-foreground: 15 23 42;
-  --border: 226 232 240;
-  --input: 226 232 240;
-  --primary: 15 118 110;
-  --primary-hover: 13 148 136;
+  --border: 226 236 234;
+  --input: 226 236 234;
+  --primary: 27 127 121;
+  --primary-hover: 19 94 89;
   --primary-foreground: 255 255 255;
   --secondary: 224 242 254;
   --secondary-foreground: 7 89 133;
-  --accent: 5 150 105;
-  --accent-hover: 4 120 87;
+  --accent: 27 127 121;
+  --accent-hover: 19 94 89;
   --accent-foreground: 255 255 255;
   --ocean: 15 23 42;
   --ocean-soft: 22 78 99;
   --emerald-soft: 236 253 245;
-  --warning: 245 158 11;
+  --warning: 212 168 83;
   --warning-soft: 255 251 235;
   --warning-foreground: 120 53 15;
 
@@ -61,26 +61,26 @@
 
 html.dark,
 html[data-theme="dark"] {
-  --background: 2 6 23;
-  --foreground: 248 250 252;
-  --muted: 15 23 42;
+  --background: 11 17 20;
+  --foreground: 241 245 249;
+  --muted: 11 17 20;
   --muted-foreground: 148 163 184;
-  --card: 15 23 42;
-  --card-foreground: 248 250 252;
-  --border: 30 41 59;
-  --input: 51 65 85;
-  --primary: 20 184 166;
-  --primary-hover: 45 212 191;
-  --primary-foreground: 4 47 46;
+  --card: 18 28 33;
+  --card-foreground: 241 245 249;
+  --border: 30 46 53;
+  --input: 30 46 53;
+  --primary: 36 158 150;
+  --primary-hover: 27 127 121;
+  --primary-foreground: 11 17 20;
   --secondary: 8 47 73;
   --secondary-foreground: 186 230 253;
-  --accent: 16 185 129;
-  --accent-hover: 52 211 153;
-  --accent-foreground: 2 44 34;
+  --accent: 36 158 150;
+  --accent-hover: 27 127 121;
+  --accent-foreground: 11 17 20;
   --ocean: 2 6 23;
   --ocean-soft: 14 116 144;
   --emerald-soft: 5 46 43;
-  --warning: 251 191 36;
+  --warning: 223 182 100;
   --warning-soft: 69 26 3;
   --warning-foreground: 254 243 199;
 

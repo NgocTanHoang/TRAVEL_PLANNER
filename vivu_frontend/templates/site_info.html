@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | Vi Vu{% endblock %}
+{% block content %}
+<article class="vivu-workspace vivu-info">
+  <h1>{{ title }}</h1>
+  {% if info == 'about' %}
+    <p>Vi Vu là công cụ khám phá địa điểm và lập kế hoạch du lịch Việt Nam. Bạn có thể tìm địa điểm trên bản đồ, tự tạo lịch trình, dùng Vivu AI để lấy gợi ý và lưu chuyến đi trong tài khoản.</p>
+    <p><a href="{% url 'planner' %}">Bắt đầu tạo lịch trình</a> · <a href="{% url 'site-data-licenses' %}">Xem nguồn dữ liệu</a></p>
+  {% elif info == 'terms' %}
+    <h2>Phạm vi dịch vụ</h2>
+    <p>Vi Vu cung cấp thông tin địa điểm và công cụ lập kế hoạch. Các đề xuất không phải xác nhận đặt chỗ hay cam kết về giá, lịch hoạt động hoặc tình trạng tuyến đường.</p>
+    <h2>Trách nhiệm của người dùng</h2>
+    <p>Bảo vệ thông tin đăng nhập, chỉ chia sẻ dữ liệu bạn có quyền sử dụng và kiểm tra nội dung trước khi công khai lịch trình.</p>
+    <h2>Giới hạn của đề xuất AI</h2>
+    <p>Vi Vu không bảo đảm mọi đề xuất đều chính xác, đầy đủ hoặc cập nhật. Hãy xác nhận thông tin với đơn vị cung cấp dịch vụ và tự quyết định việc đặt chỗ, di chuyển và các phương án an toàn.</p>
+  {% elif info == 'privacy' %}
+    <h2>Tài khoản và chuyến đi</h2>
+    <p>Vi Vu lưu thông tin bạn nhập khi tạo tài khoản hoặc cập nhật hồ sơ, cùng chuyến đi và địa điểm yêu thích bạn chọn lưu. Người có liên kết có thể xem chuyến đi nếu bạn bật chia sẻ công khai.</p>
+    <h2>Vị trí và sở thích</h2>
+    <p>Khi bạn chọn dùng vị trí hiện tại và cấp quyền, trình duyệt lấy tọa độ và gửi đến Vi Vu để tra cứu địa chỉ. Bạn có thể nhập địa điểm thủ công. Tùy chọn du lịch có thể được lưu trong phiên hoặc xuất hiện trong lịch trình bạn lưu.</p>
+    <h2>Hội thoại với Vivu AI</h2>
+    <p>Lịch sử hiển thị được lưu trong bộ nhớ cục bộ của trình duyệt. Máy chủ giữ một phần lịch sử gần đây trong bộ nhớ đệm với thời hạn 6 giờ kể từ lần cập nhật. Nội dung bạn gửi và ngữ cảnh đi kèm có thể được chuyển tới dịch vụ AI đã cấu hình để tạo phản hồi. Tránh nhập thông tin nhạy cảm vào hội thoại.</p>
+  {% elif info == 'feedback' %}
+    <p>Gửi góp ý về dữ liệu địa điểm, lịch trình, hệ thống hoặc Vivu AI qua GitHub Issues của dự án. Bạn cần tài khoản GitHub để gửi.</p>
+    <h2 id="report">Báo cáo sự cố</h2>
+    <p>Hãy nêu trang hoặc tên địa điểm liên quan, các bước dẫn đến lỗi và kết quả mong đợi. Báo cáo trên GitHub được công khai, nên hãy bỏ thông tin tài khoản, vị trí cá nhân và nội dung chuyến đi riêng tư.</p>
+    <p><a href="https://github.com/NgocTanHoang/TRAVEL_PLANNER/issues/new">Mở biểu mẫu trên GitHub</a></p>
+  {% elif info == 'licenses' %}
+    <h2>OpenStreetMap và Geofabrik</h2>
+    <p>Dữ liệu địa điểm có nguồn từ © OpenStreetMap contributors và được cấp theo <a href="https://www.openstreetmap.org/copyright">ODbL 1.0</a>. <a href="https://download.geofabrik.de/asia/vietnam.html">Geofabrik</a> phân phối bản trích xuất dữ liệu Việt Nam. Giao diện bản đồ hiển thị ghi công OpenStreetMap và nhà cung cấp bản đồ nền.</p>
+    <h2>Wikipedia</h2>
+    <p>Các đoạn trích nhập từ Wikipedia giữ liên kết tới bài nguồn và ghi công theo CC BY-SA. Xem bài gốc để xác định điều kiện áp dụng khi tái sử dụng. <a href="https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use">Điều khoản Wikimedia</a></p>
+    <h2>Ảnh du lịch</h2>
+    <p>Tác giả và giấy phép theo từng ảnh được liệt kê trong <a href="https://github.com/NgocTanHoang/TRAVEL_PLANNER/blob/main/DESIGN.md#travel-photographs">tài liệu thiết kế của dự án</a>.</p>
+  {% endif %}
+</article>
+{% endblock %}

@@ -7,136 +7,127 @@
 <style>
     .auth-shell {
         position: relative;
-        overflow: hidden;
-    }
-
-    .auth-shell::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
+        overflow-x: clip;
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<section class="auth-shell auth-page-shell px-4 pb-12 pt-28 sm:px-6 sm:pt-32 lg:px-8 lg:pb-16 lg:pt-36">
-    <div class="relative mx-auto flex min-h-[calc(100svh-10rem)] max-w-6xl items-start justify-center lg:min-h-[calc(100svh-12rem)] lg:items-center">
-        <div class="auth-card-surface grid items-center gap-8 overflow-hidden rounded-[2rem] lg:grid-cols-[0.95fr_1.05fr]">
-            <div class="p-6 sm:p-8 lg:p-10">
-                <div class="mx-auto max-w-md">
-                    <span class="inline-flex items-center gap-2 rounded-full bg-emerald-soft px-4 py-2 text-sm font-semibold text-primary dark:bg-ocean-soft/30 dark:text-emerald-300">
-                        <i class="fa-solid fa-user-plus text-xs"></i>
-                        Tạo tài khoản Vi Vu
-                    </span>
-                    <h2 class="mt-6 font-heading text-3xl font-bold text-foreground">Đăng ký</h2>
-                    <p class="mt-3 text-sm leading-6 text-muted-foreground">
-                        Tạo tài khoản để lưu lịch trình, theo dõi các gợi ý AI và đồng bộ hành trình của bạn trên nhiều thiết bị.
+<section class="auth-shell auth-page-shell px-4 sm:px-6 lg:px-8">
+    <div class="relative mx-auto flex max-w-[1040px] justify-center">
+        <div class="auth-card-surface grid items-stretch overflow-hidden rounded-[8px] lg:grid-cols-2">
+            <div class="auth-hero-panel relative hidden h-full overflow-hidden p-6 xl:p-7 text-white lg:flex lg:flex-col lg:justify-between lg:gap-4">
+                <div class="space-y-2.5">
+                    <h1 class="auth-hero-title font-heading font-bold tracking-tight text-white">
+                        Bắt đầu lên kế hoạch chuyến đi cùng Vi Vu.
+                    </h1>
+                    <p class="auth-hero-copy max-w-md text-sm leading-relaxed text-white/85">
+                        Lưu lịch trình theo ngày, ước tính ngân sách rõ ràng và đồng bộ các địa điểm yêu thích ở một nơi.
+                    </p>
+                </div>
+
+                <img
+                    src="{% static 'img/vivu-halong.jpg' %}"
+                    alt="Vịnh Hạ Long - Vi Vu"
+                    class="w-full rounded-[6px] border border-white/10 object-cover"
+                    onerror="this.onerror=null;this.src='{% static 'img/stitch-deep-ocean-landing.png' %}';"
+                >
+            </div>
+
+            <div class="flex flex-col justify-center px-6 py-5 sm:px-7 sm:py-5 xl:px-8 xl:py-6">
+                <div class="mx-auto w-full max-w-md">
+                    <h2 class="font-heading text-2xl font-bold text-[var(--text-primary)]">Đăng ký</h2>
+                    <p class="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+                        Tạo tài khoản miễn phí để lưu và quản lý kế hoạch chuyến đi.
                     </p>
 
-                    <form method="post" class="mt-8 space-y-5" novalidate>
+                    <form method="post" class="mt-3.5 space-y-2.5" novalidate>
                         {% csrf_token %}
+                        {% if next %}
+                        <input type="hidden" name="next" value="{{ next }}">
+                        {% endif %}
 
-                        <div class="space-y-2">
-                            <label for="id_username" class="text-sm font-semibold text-foreground">Tên đăng nhập</label>
-                            <div class="relative">
-                                {{ form.username }}
-                                <span class="pointer-events-none absolute inset-y-0 right-4 inline-flex items-center text-muted-foreground">
-                                    <i class="fa-regular fa-user"></i>
-                                </span>
+                        <div class="space-y-1">
+                            <label for="id_username" class="block text-sm font-semibold text-[var(--text-primary)]">Tên đăng nhập</label>
+                            {{ form.username }}
+                            {% if form.username.errors %}
+                            <div id="error-username" role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">
+                                <p>{{ form.username.errors.0 }}</p>
                             </div>
+                            {% endif %}
                         </div>
 
-                        <div class="space-y-2">
-                            <label for="id_email" class="text-sm font-semibold text-foreground">Email</label>
-                            <div class="relative">
-                                {{ form.email }}
-                                <span class="pointer-events-none absolute inset-y-0 right-4 inline-flex items-center text-muted-foreground">
-                                    <i class="fa-regular fa-envelope"></i>
-                                </span>
+                        <div class="space-y-1">
+                            <label for="id_email" class="block text-sm font-semibold text-[var(--text-primary)]">Email</label>
+                            {{ form.email }}
+                            {% if form.email.errors %}
+                            <div id="error-email" role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">
+                                <p>{{ form.email.errors.0 }}</p>
                             </div>
+                            {% endif %}
                         </div>
 
-                        <div class="space-y-2">
-                            <label for="id_password1" class="text-sm font-semibold text-foreground">Mật khẩu</label>
+                        <div class="space-y-1">
+                            <label for="id_password1" class="block text-sm font-semibold text-[var(--text-primary)]">Mật khẩu</label>
                             <div class="relative">
                                 {{ form.password1 }}
-                                <button type="button" class="auth-link-secondary absolute inset-y-0 right-3 inline-flex items-center rounded-full px-2 theme-text-muted" onclick="togglePassword('id_password1', 'toggle-icon-password1')" aria-label="Hiện hoặc ẩn mật khẩu">
-                                    <i class="fa-solid fa-eye-slash" id="toggle-icon-password1"></i>
+                                <button
+                                    type="button"
+                                    id="toggle-btn-password1"
+                                    class="absolute inset-y-0 right-0 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-teal)]"
+                                    onclick="togglePassword('id_password1', 'toggle-btn-password1')"
+                                    aria-label="Hiện mật khẩu"
+                                    aria-pressed="false"
+                                >
+                                    <svg data-eye-open class="hidden h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg data-eye-closed class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
                                 </button>
                             </div>
+                            {% if form.password1.errors %}
+                            <div id="error-password1" role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">
+                                <p>{{ form.password1.errors.0 }}</p>
+                            </div>
+                            {% endif %}
                         </div>
 
-                        <div class="space-y-2">
-                            <label for="id_password2" class="text-sm font-semibold text-foreground">Xác nhận mật khẩu</label>
+                        <div class="space-y-1">
+                            <label for="id_password2" class="block text-sm font-semibold text-[var(--text-primary)]">Xác nhận mật khẩu</label>
                             <div class="relative">
                                 {{ form.password2 }}
-                                <button type="button" class="auth-link-secondary absolute inset-y-0 right-3 inline-flex items-center rounded-full px-2 theme-text-muted" onclick="togglePassword('id_password2', 'toggle-icon-password2')" aria-label="Hiện hoặc ẩn mật khẩu">
-                                    <i class="fa-solid fa-eye-slash" id="toggle-icon-password2"></i>
+                                <button
+                                    type="button"
+                                    id="toggle-btn-password2"
+                                    class="absolute inset-y-0 right-0 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-teal)]"
+                                    onclick="togglePassword('id_password2', 'toggle-btn-password2')"
+                                    aria-label="Hiện mật khẩu"
+                                    aria-pressed="false"
+                                >
+                                    <svg data-eye-open class="hidden h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg data-eye-closed class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
                                 </button>
                             </div>
+                            {% if form.password2.errors %}
+                            <div id="error-password2" role="alert" class="mt-1 text-xs font-medium text-[var(--status-error)]">
+                                <p>{{ form.password2.errors.0 }}</p>
+                            </div>
+                            {% endif %}
                         </div>
 
-                        {% if form.errors %}
-                        <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/40 dark:text-rose-200">
-                            {% for error in form.non_field_errors %}
-                                <div>{{ error }}</div>
-                            {% empty %}
-                                <div>Thông tin đăng ký chưa hợp lệ. Vui lòng kiểm tra lại các trường đã nhập.</div>
-                            {% endfor %}
+                        {% if form.non_field_errors %}
+                        <div role="alert" class="rounded-[6px] border border-[var(--status-error)] bg-[var(--status-error-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-error)]">
+                            <div>{{ form.non_field_errors.0 }}</div>
                         </div>
                         {% endif %}
 
-                        <div class="flex flex-col gap-3 pt-2 sm:flex-row">
-                            <a href="{% url 'home' %}" class="auth-link-secondary inline-flex items-center justify-center rounded-2xl border px-5 py-3.5 text-base font-semibold sm:flex-1" style="border-color: var(--color-border-glass);">
-                                Quay lại
-                            </a>
-                            <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-primary px-5 py-3.5 text-base font-semibold text-primary-foreground transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-lg sm:flex-1">
-                                Đăng ký
-                            </button>
-                        </div>
+                        <button type="submit" class="vivu-btn-primary inline-flex min-h-[44px] w-full items-center justify-center rounded-[6px] px-5 py-2.5 text-sm font-semibold">
+                            Đăng ký
+                        </button>
                     </form>
 
-                    <div class="mt-6 space-y-3 text-center text-sm text-muted-foreground">
-                        <p>
-                            Đã có tài khoản?
-                            <a href="{% url 'login' %}" class="font-semibold text-primary transition-colors hover:text-accent">Đăng nhập</a>
-                        </p>
-                        <p>Đăng ký để lưu lịch trình, xem lại lịch sử và đồng bộ hóa chuyến đi của bạn.</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="auth-hero-panel relative hidden h-full min-h-[700px] overflow-hidden bg-gradient-to-br from-primary via-ocean-soft to-ocean p-10 text-white lg:flex lg:flex-col lg:justify-between">
-                <div class="absolute inset-0 opacity-20" style="background-image: radial-gradient(circle at top left, rgba(255,255,255,0.8), transparent 24%), radial-gradient(circle at bottom right, rgba(255,255,255,0.5), transparent 34%);"></div>
-                <div class="relative z-10">
-                    <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold">
-                        <i class="fa-solid fa-map-location-dot text-xs"></i>
-                        Đồng bộ hành trình
-                    </span>
-                    <h1 class="auth-hero-title mt-8 font-heading text-4xl font-extrabold leading-tight">
-                        Bắt đầu hành trình thông minh cùng Vi Vu chỉ trong vài bước.
-                    </h1>
-                    <p class="auth-hero-copy mt-5 max-w-xl text-base leading-7">
-                        Sau khi đăng ký, bạn có thể lưu itinerary, quản lý ngân sách, theo dõi thời tiết tại điểm đến và tái sử dụng các gợi ý AI hiệu quả hơn.
+                    <p class="mt-3 text-center text-sm text-[var(--text-secondary)]">
+                        Đã có tài khoản?
+                        <a href="{% url 'login' %}" class="font-semibold text-[var(--brand-teal)] hover:underline">Đăng nhập</a>
                     </p>
-                </div>
-
-                <div class="relative z-10 space-y-4">
-                    <img
-                        src="{% static 'img/signup-image.jpg' %}"
-                        alt="Minh họa đăng ký Vi Vu"
-                        class="h-60 w-full rounded-[1.5rem] object-cover"
-                        onerror="this.onerror=null;this.src='{% static 'img/stitch-deep-ocean-landing.png' %}';"
-                    >
-                    <div class="auth-hero-glass rounded-[1.5rem] p-5">
-                        <p class="auth-hero-heading text-sm font-semibold">Những gì bạn sẽ nhận được</p>
-                        <ul class="auth-hero-subcopy mt-3 space-y-2 text-sm leading-6">
-                            <li>• Lưu và xem lại lịch trình AI đã tạo</li>
-                            <li>• Đồng bộ ngân sách, khách sạn và các điểm ghé thăm</li>
-                            <li>• Trải nghiệm đồng nhất trên trang chủ, tìm kiếm và travel plan</li>
-                        </ul>
-                    </div>
                 </div>
             </div>
         </div>
@@ -146,37 +137,48 @@
 
 {% block extra_scripts %}
 <script>
-    function decorateAuthInput(input, placeholder) {
+    function decorateAuthInput(input, placeholder, autocompleteValue, errorId, isPassword) {
         if (!input) {
             return;
         }
         input.classList.add('aether-input');
+        if (isPassword) {
+            input.classList.add('auth-input-password', 'pr-11');
+        }
         if (placeholder && !input.placeholder) {
             input.placeholder = placeholder;
+        }
+        if (autocompleteValue && !input.getAttribute('autocomplete')) {
+            input.setAttribute('autocomplete', autocompleteValue);
+        }
+        if (errorId && document.getElementById(errorId)) {
+            input.setAttribute('aria-invalid', 'true');
+            input.setAttribute('aria-describedby', errorId);
+            input.style.borderColor = 'var(--status-error)';
         }
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-        decorateAuthInput(document.getElementById('id_username'), 'Nhập tên đăng nhập');
-        decorateAuthInput(document.getElementById('id_email'), 'Nhập email của bạn');
-        decorateAuthInput(document.getElementById('id_password1'), 'Tạo mật khẩu');
-        decorateAuthInput(document.getElementById('id_password2'), 'Nhập lại mật khẩu');
+        decorateAuthInput(document.getElementById('id_username'), 'Nhập tên đăng nhập', 'username', 'error-username', false);
+        decorateAuthInput(document.getElementById('id_email'), 'Nhập email của bạn', 'email', 'error-email', false);
+        decorateAuthInput(document.getElementById('id_password1'), 'Tạo mật khẩu', 'new-password', 'error-password1', true);
+        decorateAuthInput(document.getElementById('id_password2'), 'Nhập lại mật khẩu', 'new-password', 'error-password2', true);
     });
 
-    function togglePassword(fieldId, iconId) {
+    function togglePassword(fieldId, buttonId) {
         const passwordInput = document.getElementById(fieldId);
-        const toggleIcon = document.getElementById(iconId);
-        if (!passwordInput || !toggleIcon) {
+        const toggleBtn = document.getElementById(buttonId);
+        if (!passwordInput || !toggleBtn) {
             return;
         }
-
-        if (passwordInput.type === 'password') {
-            passwordInput.type = 'text';
-            toggleIcon.className = 'fa-solid fa-eye';
-        } else {
-            passwordInput.type = 'password';
-            toggleIcon.className = 'fa-solid fa-eye-slash';
-        }
+        const eyeOpen = toggleBtn.querySelector('[data-eye-open]');
+        const eyeClosed = toggleBtn.querySelector('[data-eye-closed]');
+        const show = passwordInput.type === 'password';
+        passwordInput.type = show ? 'text' : 'password';
+        toggleBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+        if (eyeOpen) eyeOpen.classList.toggle('hidden', !show);
+        if (eyeClosed) eyeClosed.classList.toggle('hidden', show);
     }
 </script>
 {% endblock %}

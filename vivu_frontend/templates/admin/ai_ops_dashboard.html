@@ -1,0 +1,275 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Vi Vu — AI Operations | Quản trị AI{% endblock %}
+
+{% block layout %}standard{% endblock %}
+
+{% block extra_styles %}
+<style>
+  #navbar {
+    z-index: 40;
+  }
+  .ai-ops-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    box-shadow: none;
+  }
+  .ai-ops-kpi {
+    padding: 14px 16px;
+  }
+  .ai-ops-kpi-teal {
+    border-top: 2px solid var(--brand-teal);
+  }
+  .ai-ops-kpi-gold {
+    border-top: 2px solid var(--accent-gold);
+  }
+  .ai-ops-kpi-error {
+    border-top: 2px solid var(--status-error);
+  }
+  .ai-ops-pill {
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    border-radius: 6px;
+    min-height: 44px;
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+  }
+  .ai-ops-pill[aria-pressed="true"],
+  .ai-ops-tab[aria-selected="true"] {
+    background: var(--brand-teal-soft);
+    border-color: var(--brand-teal);
+    color: var(--text-primary);
+    font-weight: 700;
+  }
+  .ai-ops-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .ai-ops-status-success {
+    background: var(--status-success-soft);
+    color: var(--status-success);
+  }
+  .ai-ops-status-fallback {
+    background: var(--status-warning-soft);
+    color: var(--status-warning);
+  }
+  .ai-ops-status-error {
+    background: var(--status-error-soft);
+    color: var(--status-error);
+  }
+  .ai-ops-table thead {
+    position: relative;
+    z-index: 1;
+  }
+  .ai-ops-table th {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .ai-ops-table td {
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .ai-ops-table tbody tr:hover {
+    background: var(--state-hover);
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10 py-8 space-y-6">
+  <!-- Header Bar -->
+  <header class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div>
+      <p class="text-xs font-bold uppercase tracking-[0.2em] text-[var(--brand-teal)]">Observability &amp; Evaluation</p>
+      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)] mt-1">
+        Vi Vu — AI Operations
+      </h1>
+      <p class="text-sm text-[var(--text-secondary)] mt-1">
+        Theo dõi hiệu năng, độ trễ, chi phí LLM, tỷ lệ grounding POI và kết quả benchmark truy xuất.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="inline-flex items-center gap-1" role="group" aria-label="Khoảng thời gian">
+        <button type="button" data-days="1" aria-pressed="false" class="ai-ops-pill px-3.5 py-2 text-xs font-semibold">24 giờ</button>
+        <button type="button" data-days="7" aria-pressed="true" class="ai-ops-pill px-3.5 py-2 text-xs font-semibold">7 ngày</button>
+        <button type="button" data-days="30" aria-pressed="false" class="ai-ops-pill px-3.5 py-2 text-xs font-semibold">30 ngày</button>
+      </div>
+      <button id="ai-ops-refresh" type="button" class="vivu-btn-primary inline-flex items-center gap-2 rounded-[6px] px-4 py-2 text-xs font-bold min-h-[44px]">
+        <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        Làm mới dữ liệu
+      </button>
+    </div>
+  </header>
+
+  <p id="ai-ops-status-banner" class="text-xs text-[var(--text-secondary)]" role="status"></p>
+
+  <!-- Section 1: 6 Operational KPI Cards -->
+  <section aria-label="Chỉ số vận hành AI" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+    <article class="ai-ops-card ai-ops-kpi ai-ops-kpi-teal">
+      <p class="text-xs font-semibold text-[var(--text-secondary)]">Tổng lượt gọi AI</p>
+      <p id="kpi-total-requests" class="font-mono tabular-nums text-2xl font-extrabold text-[var(--text-primary)] mt-1.5">—</p>
+      <p id="kpi-grounding-sub" class="font-mono tabular-nums text-xs text-[var(--text-secondary)] mt-1">Grounding: —</p>
+    </article>
+
+    <article class="ai-ops-card ai-ops-kpi ai-ops-kpi-teal">
+      <p class="text-xs font-semibold text-[var(--text-secondary)]">Tỷ lệ thành công</p>
+      <p id="kpi-success-rate" class="font-mono tabular-nums text-2xl font-extrabold text-[var(--brand-teal)] mt-1.5">—</p>
+      <p id="kpi-fallback-sub" class="font-mono tabular-nums text-xs text-[var(--text-secondary)] mt-1">Fallback: —</p>
+    </article>
+
+    <article class="ai-ops-card ai-ops-kpi">
+      <p class="text-xs font-semibold text-[var(--text-secondary)]">Độ trễ P95</p>
+      <p id="kpi-p95-latency" class="font-mono tabular-nums text-2xl font-extrabold text-[var(--text-primary)] mt-1.5">—</p>
+      <p id="kpi-p50-sub" class="font-mono tabular-nums text-xs text-[var(--text-secondary)] mt-1">P50: —</p>
+    </article>
+
+    <article class="ai-ops-card ai-ops-kpi ai-ops-kpi-gold">
+      <p class="text-xs font-semibold text-[var(--text-secondary)]">Chi phí ước tính</p>
+      <p id="kpi-cost-usd" class="font-mono tabular-nums text-2xl font-extrabold text-[var(--accent-gold)] mt-1.5">—</p>
+      <p id="kpi-tokens-sub" class="font-mono tabular-nums text-xs text-[var(--text-secondary)] mt-1">Tokens: —</p>
+    </article>
+
+    <article class="ai-ops-card ai-ops-kpi ai-ops-kpi-teal">
+      <p class="text-xs font-semibold text-[var(--text-secondary)]">Tool thành công</p>
+      <p id="kpi-tool-rate" class="font-mono tabular-nums text-2xl font-extrabold text-[var(--brand-teal)] mt-1.5">—</p>
+      <p id="kpi-tool-sub" class="font-mono tabular-nums text-xs text-[var(--text-secondary)] mt-1">0 / 0 calls</p>
+    </article>
+
+    <article class="ai-ops-card ai-ops-kpi ai-ops-kpi-error">
+      <p class="text-xs font-semibold text-[var(--text-secondary)]">Tỷ lệ lỗi</p>
+      <p id="kpi-error-rate" class="font-mono tabular-nums text-2xl font-extrabold text-[var(--status-error)] mt-1.5">—</p>
+      <p class="text-xs text-[var(--text-secondary)] mt-1">Lỗi / Quá thời gian</p>
+    </article>
+  </section>
+
+  <!-- Section 2: 2-Column Charts -->
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <article class="ai-ops-card p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-[var(--text-primary)]">Lưu lượng yêu cầu AI</h2>
+          <p class="text-xs text-[var(--text-secondary)]">Số lượt gọi theo ngày (Thành công / Fallback / Lỗi)</p>
+        </div>
+        <div class="flex items-center gap-3 text-xs text-[var(--text-secondary)]">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-[var(--brand-teal)] inline-block"></span>Thành công</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-[var(--accent-gold)] inline-block"></span>Fallback</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-[var(--status-error)] inline-block"></span>Lỗi</span>
+        </div>
+      </div>
+      <div id="ai-ops-volume-chart" class="w-full min-h-[220px] flex items-center justify-center"></div>
+    </article>
+
+    <article class="ai-ops-card p-5 space-y-4">
+      <div>
+        <h2 class="text-base font-bold text-[var(--text-primary)]">Phân bố lỗi &amp; Trạng thái</h2>
+        <p class="text-xs text-[var(--text-secondary)]">Theo module, loại lỗi và model đang phục vụ</p>
+      </div>
+      <div id="ai-ops-distribution" class="space-y-4 text-sm"></div>
+    </article>
+  </section>
+
+  <!-- Section 3: Tabbed Detail Area -->
+  <section class="ai-ops-card overflow-hidden">
+    <div class="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] px-5 py-3" role="tablist" aria-label="Chi tiết AI Operations">
+      <button type="button" role="tab" id="tab-btn-logs" aria-selected="true" aria-controls="tab-panel-logs" class="ai-ops-pill ai-ops-tab px-4 py-2 text-xs font-semibold">
+        Nhật ký thực thi (Execution Logs)
+      </button>
+      <button type="button" role="tab" id="tab-btn-benchmark" aria-selected="false" aria-controls="tab-panel-benchmark" class="ai-ops-pill ai-ops-tab px-4 py-2 text-xs font-semibold">
+        Kết quả Benchmark đánh giá
+      </button>
+    </div>
+
+    <!-- Tab 1: Execution Logs -->
+    <div id="tab-panel-logs" role="tabpanel" aria-labelledby="tab-btn-logs" class="p-5 space-y-4">
+      <form id="logs-filter-form" class="flex flex-wrap items-end gap-3">
+        <label class="flex flex-col gap-1 text-xs font-semibold text-[var(--text-secondary)]">
+          Module
+          <select name="module" class="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)] min-h-[44px]">
+            <option value="">Tất cả</option>
+            <option value="planner">Planner</option>
+            <option value="explore_rag">Explore RAG</option>
+            <option value="assistant">Assistant</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-semibold text-[var(--text-secondary)]">
+          Trạng thái
+          <select name="status" class="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)] min-h-[44px]">
+            <option value="">Tất cả</option>
+            <option value="success">Success</option>
+            <option value="fallback">Fallback</option>
+            <option value="error">Error</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-semibold text-[var(--text-secondary)]">
+          Model
+          <input name="model_name" type="text" placeholder="vd: gemini, bm25..." class="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)] min-h-[44px]">
+        </label>
+        <button type="submit" class="vivu-btn-secondary rounded-[6px] px-4 py-2 text-xs font-bold min-h-[44px]">Lọc nhật ký</button>
+      </form>
+
+      <div id="logs-empty" hidden class="rounded-[8px] border border-dashed border-[var(--border-subtle)] p-8 text-center text-sm text-[var(--text-secondary)]">
+        Chưa có bản ghi thực thi AI nào trong khoảng thời gian đã chọn. Hãy thử tìm kiếm trên Khám phá hoặc trò chuyện với Vivu AI.
+      </div>
+
+      <div id="logs-table-wrap" class="overflow-x-auto">
+        <table class="ai-ops-table w-full text-left text-sm">
+          <thead>
+            <tr>
+              <th class="py-3 px-3">Thời gian</th>
+              <th class="py-3 px-3">Module</th>
+              <th class="py-3 px-3">Model</th>
+              <th class="py-3 px-3">Chế độ truy xuất</th>
+              <th class="py-3 px-3 text-right">Độ trễ</th>
+              <th class="py-3 px-3 text-right">Token / Chi phí</th>
+              <th class="py-3 px-3">Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody id="logs-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 text-xs text-[var(--text-secondary)]">
+        <span id="logs-pagination-info"></span>
+        <div class="flex items-center gap-2">
+          <button id="logs-prev" type="button" class="ai-ops-pill px-3 py-1.5 text-xs font-semibold">Trước</button>
+          <button id="logs-next" type="button" class="ai-ops-pill px-3 py-1.5 text-xs font-semibold">Sau</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Benchmark Results -->
+    <div id="tab-panel-benchmark" role="tabpanel" aria-labelledby="tab-btn-benchmark" hidden class="p-5 space-y-5">
+      <div id="benchmark-container" class="space-y-4"></div>
+    </div>
+  </section>
+</div>
+
+<!-- Trace Inspection Modal -->
+<div id="trace-modal" hidden class="fixed inset-0 z-[1300] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="trace-modal-title">
+  <div class="ai-ops-card w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+    <div class="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+      <div>
+        <h3 id="trace-modal-title" class="text-base font-bold text-[var(--text-primary)]">Chi tiết Trace Thực thi</h3>
+        <p id="trace-modal-subtitle" class="text-xs text-[var(--text-secondary)] mt-0.5"></p>
+      </div>
+      <button id="trace-modal-close" type="button" class="ai-ops-pill px-3 py-1.5 text-xs font-semibold" aria-label="Đóng chi tiết trace">Đóng</button>
+    </div>
+    <div id="trace-modal-body" class="p-5 overflow-y-auto space-y-4 text-sm"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/ai-ops-dashboard.js' %}"></script>
+{% endblock %}

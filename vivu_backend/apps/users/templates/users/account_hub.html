@@ -1,8 +1,315 @@
-{% extends "base.html" %}{% block title %}{{ title }} | Vi Vu{% endblock %}
-{% block content %}<div class="vivu-workspace vivu-stack"><h1>{{ title }}</h1><section class="vivu-panel vivu-stack">
-{% if section == 'favorites' %}{% for favorite in favorites %}<a href="{% url 'place_detail' favorite.maDiaDiem_id %}">{{ favorite.maDiaDiem.tenDiaDiem }}</a>{% empty %}<p>Bạn chưa lưu địa điểm nào.</p>{% endfor %}<a href="{% url 'place_search' %}">Khám phá</a>
-{% elif section == 'collections' %}{% for trip in collections %}<a href="{% url 'trip-detail' trip.pk %}">{{ trip.tieuDe }}</a>{% empty %}<p>Bạn chưa có chuyến đi đã lưu.</p>{% endfor %}
-{% elif section == 'preferences' %}<form method="post" class="vivu-stack">{% csrf_token %}<label>Sở thích<textarea name="preferences" maxlength="500">{{ preferences }}</textarea></label><button>Lưu sở thích trong phiên</button></form>
-{% elif section == 'notifications' %}<p>Bạn chưa có thông báo.</p>
-{% elif section == 'privacy' %}<p>Bạn có thể bật hoặc tắt quyền chia sẻ trong trang chi tiết chuyến đi.</p>{% if user.is_authenticated %}<a href="{% url 'change_password' %}">Đổi mật khẩu</a>{% endif %}
-{% else %}<p>Dùng Khám phá để tìm địa điểm, hoặc mở công cụ lập lịch trình để bắt đầu chuyến đi.</p><a href="{% url 'travel-plan' %}">Tạo lịch trình</a>{% endif %}</section></div>{% endblock %}
+{% extends "base.html" %}
+
+{% block title %}{{ title }} | Vi Vu{% endblock %}
+
+{% block content %}
+<section class="vivu-account-page w-full max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 pt-6 pb-10 space-y-5">
+    <header>
+        <h1 class="font-heading text-2xl font-bold tracking-tight text-[var(--text-primary)]">{{ title }}</h1>
+        <p class="mt-1 text-sm text-[var(--text-secondary)]">
+            {% if section == 'favorites' %}Các địa điểm bạn đã đánh dấu để xem lại hoặc thêm vào lịch trình.
+            {% elif section == 'collections' %}Các bộ sưu tập và lịch trình đang lưu trong tài khoản của bạn.
+            {% elif section == 'preferences' %}Thiết lập phong cách, ngân sách và nhịp độ ưu tiên cho phiên làm việc.
+            {% elif section == 'notifications' %}Cập nhật trạng thái chuyến đi và phản hồi từ hệ thống.
+            {% elif section == 'privacy' %}Quản lý mật khẩu, quyền chia sẻ chuyến đi và chính sách dữ liệu.
+            {% else %}Tài nguyên hỗ trợ, hướng dẫn lập kế hoạch và kênh tiếp nhận góp ý.{% endif %}
+        </p>
+    </header>
+
+    <nav aria-label="Điều hướng tài khoản" class="flex flex-wrap gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
+        <a href="{% url 'profile' %}" class="inline-flex min-h-[40px] items-center rounded-[6px] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]">
+            Hồ sơ cá nhân
+        </a>
+        <a href="{% url 'hub' 'favorites' %}" {% if section == 'favorites' %}aria-current="page"{% endif %} class="inline-flex min-h-[40px] items-center rounded-[6px] px-3 py-2 text-sm font-medium transition-colors {% if section == 'favorites' %}bg-[var(--brand-teal)] text-white{% else %}text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]{% endif %}">
+            Yêu thích
+        </a>
+        <a href="{% url 'hub' 'collections' %}" {% if section == 'collections' %}aria-current="page"{% endif %} class="inline-flex min-h-[40px] items-center rounded-[6px] px-3 py-2 text-sm font-medium transition-colors {% if section == 'collections' %}bg-[var(--brand-teal)] text-white{% else %}text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]{% endif %}">
+            Bộ sưu tập
+        </a>
+        <a href="{% url 'hub' 'preferences' %}" {% if section == 'preferences' %}aria-current="page"{% endif %} class="inline-flex min-h-[40px] items-center rounded-[6px] px-3 py-2 text-sm font-medium transition-colors {% if section == 'preferences' %}bg-[var(--brand-teal)] text-white{% else %}text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]{% endif %}">
+            Sở thích du lịch
+        </a>
+        <a href="{% url 'hub' 'notifications' %}" {% if section == 'notifications' %}aria-current="page"{% endif %} class="inline-flex min-h-[40px] items-center rounded-[6px] px-3 py-2 text-sm font-medium transition-colors {% if section == 'notifications' %}bg-[var(--brand-teal)] text-white{% else %}text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]{% endif %}">
+            Thông báo
+        </a>
+        <a href="{% url 'hub' 'privacy' %}" {% if section == 'privacy' %}aria-current="page"{% endif %} class="inline-flex min-h-[40px] items-center rounded-[6px] px-3 py-2 text-sm font-medium transition-colors {% if section == 'privacy' %}bg-[var(--brand-teal)] text-white{% else %}text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]{% endif %}">
+            Bảo mật
+        </a>
+        <a href="{% url 'hub' 'support' %}" {% if section == 'support' %}aria-current="page"{% endif %} class="inline-flex min-h-[40px] items-center rounded-[6px] px-3 py-2 text-sm font-medium transition-colors {% if section == 'support' %}bg-[var(--brand-teal)] text-white{% else %}text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]{% endif %}">
+            Hỗ trợ
+        </a>
+    </nav>
+
+    {% if messages %}
+    <div role="status" class="space-y-2">
+        {% for message in messages %}
+        <div class="rounded-[6px] border border-[var(--brand-teal)] bg-[var(--brand-teal-soft)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)]">
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">
+        {% if section == 'favorites' %}
+            {% if favorites %}
+            <div data-favorites-grid data-csrf-token="{{ csrf_token }}" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {% for favorite in favorites %}
+                <article class="relative rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 transition-all hover:border-[var(--brand-teal)]">
+                    <a href="{% url 'explore' %}?place={{ favorite.maDiaDiem_id }}" class="flex items-start gap-3 pr-11">
+                        <img src="{{ favorite.image_url }}"
+                             alt="{{ favorite.maDiaDiem.tenDiaDiem }}"
+                             loading="lazy"
+                             onerror="this.onerror=null;this.src='/static/img/vivu-hoian.jpg';"
+                             class="h-16 w-16 shrink-0 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] object-cover">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="text-base font-bold text-[var(--text-primary)]">{{ favorite.maDiaDiem.tenDiaDiem }}</h2>
+                                <span class="shrink-0 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--brand-teal)]">
+                                    {{ favorite.maDiaDiem.get_loaiDiaDiem_display }}
+                                </span>
+                            </div>
+                            <p class="mt-1 text-xs font-medium text-[var(--text-secondary)]">{{ favorite.display_province|default:favorite.maDiaDiem.maTinhThanh.tenTinhThanh }}</p>
+                            {% if favorite.maDiaDiem.diaChi %}
+                            <p class="mt-0.5 truncate text-xs text-[var(--text-muted)]">{{ favorite.maDiaDiem.diaChi }}</p>
+                            {% endif %}
+                        </div>
+                    </a>
+                    <button type="button"
+                            class="vivu-heart-btn vivu-heart-btn--icon is-saved absolute top-3 right-3"
+                            data-hub-favorite-btn
+                            data-action-url="{% url 'place-action' favorite.maDiaDiem_id 'favorite' %}"
+                            aria-pressed="true"
+                            aria-label="Bỏ yêu thích {{ favorite.maDiaDiem.tenDiaDiem }}"
+                            title="Bỏ yêu thích">
+                        <svg class="vivu-heart-icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                        </svg>
+                    </button>
+                </article>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="rounded-[8px] border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-8 text-center space-y-3">
+                <p class="text-sm font-medium text-[var(--text-secondary)]">Bạn chưa lưu địa điểm nào.</p>
+                <a href="{% url 'explore' %}" class="vivu-btn-primary inline-flex min-h-[44px] items-center justify-center rounded-[6px] px-5 py-2.5 text-sm font-semibold">
+                    Khám phá địa điểm
+                </a>
+            </div>
+            {% endif %}
+
+        {% elif section == 'collections' %}
+            {% if collections %}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {% for trip in collections %}
+                <a href="{% url 'trip-detail' trip.pk %}" class="block rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 transition-colors hover:border-[var(--brand-teal)]">
+                    <div class="flex items-start justify-between gap-3">
+                        <h2 class="text-base font-bold text-[var(--text-primary)]">{{ trip.tieuDe }}</h2>
+                        <span class="shrink-0 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono tabular-nums text-[11px] font-medium text-[var(--brand-teal)]">
+                            {{ trip.soNgay }} ngày
+                        </span>
+                    </div>
+                    <p class="mt-1.5 font-mono tabular-nums text-xs text-[var(--text-secondary)]">
+                        {{ trip.ngayBatDau|date:"d/m/Y" }} → {{ trip.ngayKetThuc|date:"d/m/Y" }}
+                    </p>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="rounded-[8px] border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-8 text-center space-y-3">
+                <p class="text-sm font-medium text-[var(--text-secondary)]">Bạn chưa có bộ sưu tập địa điểm nào.</p>
+                <div class="flex flex-wrap items-center justify-center gap-3">
+                    <a href="{% url 'explore' %}" class="vivu-btn-primary inline-flex min-h-[44px] items-center justify-center rounded-[6px] px-5 py-2.5 text-sm font-semibold">
+                        Khám phá địa điểm
+                    </a>
+                    <a href="{% url 'trips' %}" class="inline-flex min-h-[44px] items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--brand-teal)]">
+                        Xem chuyến đi
+                    </a>
+                </div>
+            </div>
+            {% endif %}
+
+        {% elif section == 'preferences' %}
+            <form method="post" class="space-y-4">
+                {% csrf_token %}
+                <div class="space-y-2.5">
+                    <p class="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Gợi ý nhanh</p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" data-pref-chip="Ẩm thực địa phương" class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-teal)] hover:text-[var(--text-primary)]">Ẩm thực địa phương</button>
+                        <button type="button" data-pref-chip="Nghỉ dưỡng yên tĩnh" class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-teal)] hover:text-[var(--text-primary)]">Nghỉ dưỡng yên tĩnh</button>
+                        <button type="button" data-pref-chip="Khám phá thiên nhiên" class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-teal)] hover:text-[var(--text-primary)]">Khám phá thiên nhiên</button>
+                        <button type="button" data-pref-chip="Văn hóa &amp; di sản" class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-teal)] hover:text-[var(--text-primary)]">Văn hóa &amp; di sản</button>
+                        <button type="button" data-pref-chip="Ngân sách tiết kiệm" class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-teal)] hover:text-[var(--text-primary)]">Ngân sách tiết kiệm</button>
+                        <button type="button" data-pref-chip="Ngân sách cân bằng" class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-teal)] hover:text-[var(--text-primary)]">Ngân sách cân bằng</button>
+                        <button type="button" data-pref-chip="Nhịp độ thong thả" class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-teal)] hover:text-[var(--text-primary)]">Nhịp độ thong thả</button>
+                        <button type="button" data-pref-chip="Nhịp độ năng động" class="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-teal)] hover:text-[var(--text-primary)]">Nhịp độ năng động</button>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="hub-preferences-input" class="block text-sm font-semibold text-[var(--text-primary)]">Sở thích</label>
+                    <textarea id="hub-preferences-input" name="preferences" maxlength="500" rows="4" class="vivu-account-input" placeholder="Ví dụ: Ẩm thực địa phương, ưu tiên quán cà phê yên tĩnh và di chuyển nhẹ nhàng...">{{ preferences }}</textarea>
+                    <p class="text-xs text-[var(--text-muted)]">Tối đa 500 ký tự, lưu trong phiên làm việc hiện tại.</p>
+                </div>
+
+                <div class="flex justify-end pt-2 border-t border-[var(--border-subtle)]">
+                    <button type="submit" class="vivu-btn-primary inline-flex min-h-[44px] items-center justify-center rounded-[6px] px-5 py-2.5 text-sm font-semibold">
+                        Lưu sở thích trong phiên
+                    </button>
+                </div>
+            </form>
+
+        {% elif section == 'notifications' %}
+            <div class="rounded-[8px] border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-8 text-center space-y-3">
+                <p class="text-sm font-medium text-[var(--text-secondary)]">Bạn chưa có thông báo.</p>
+                <a href="{% url 'trips' %}" class="inline-flex min-h-[44px] items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--brand-teal)]">
+                    Xem chuyến đi của tôi
+                </a>
+            </div>
+
+        {% elif section == 'privacy' %}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <article class="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-1.5">
+                        <h2 class="text-base font-bold text-[var(--text-primary)]">Mật khẩu &amp; truy cập</h2>
+                        <p class="text-sm leading-relaxed text-[var(--text-secondary)]">Cập nhật mật khẩu định kỳ để bảo vệ tài khoản và lịch trình đã lưu.</p>
+                    </div>
+                    {% if user.is_authenticated %}
+                    <a href="{% url 'change_password' %}" class="vivu-btn-primary inline-flex min-h-[44px] items-center justify-center rounded-[6px] px-4 py-2 text-sm font-semibold">
+                        Đổi mật khẩu
+                    </a>
+                    {% else %}
+                    <a href="{% url 'login' %}" class="vivu-btn-primary inline-flex min-h-[44px] items-center justify-center rounded-[6px] px-4 py-2 text-sm font-semibold">
+                        Đăng nhập
+                    </a>
+                    {% endif %}
+                </article>
+
+                <article class="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-1.5">
+                        <h2 class="text-base font-bold text-[var(--text-primary)]">Quyền chia sẻ chuyến đi</h2>
+                        <p class="text-sm leading-relaxed text-[var(--text-secondary)]">Bạn có thể bật hoặc tắt quyền chia sẻ trong trang chi tiết chuyến đi.</p>
+                    </div>
+                    <a href="{% url 'trips' %}" class="inline-flex min-h-[44px] items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--brand-teal)]">
+                        Quản lý chuyến đi
+                    </a>
+                </article>
+
+                <article class="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-1.5">
+                        <h2 class="text-base font-bold text-[var(--text-primary)]">Chính sách quyền riêng tư</h2>
+                        <p class="text-sm leading-relaxed text-[var(--text-secondary)]">Tìm hiểu cách Vi Vu lưu trữ và bảo vệ thông tin tài khoản của bạn.</p>
+                    </div>
+                    <a href="{% url 'site-privacy' %}" class="inline-flex min-h-[44px] items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--brand-teal)]">
+                        Đọc chính sách quyền riêng tư
+                    </a>
+                </article>
+            </div>
+
+        {% else %}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <article class="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-1.5">
+                        <h2 class="text-base font-bold text-[var(--text-primary)]">Lập lịch trình mới</h2>
+                        <p class="text-sm leading-relaxed text-[var(--text-secondary)]">Mở công cụ lập lịch trình 4 bước theo điểm đến, thời gian và ngân sách.</p>
+                    </div>
+                    <a href="{% url 'planner' %}" class="vivu-btn-primary inline-flex min-h-[44px] items-center justify-center rounded-[6px] px-4 py-2 text-sm font-semibold">
+                        Tạo lịch trình
+                    </a>
+                </article>
+
+                <article class="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-1.5">
+                        <h2 class="text-base font-bold text-[var(--text-primary)]">Tìm kiếm địa điểm</h2>
+                        <p class="text-sm leading-relaxed text-[var(--text-secondary)]">Dùng Khám phá để lọc địa danh, nhà hàng và khách sạn trên bản đồ.</p>
+                    </div>
+                    <a href="{% url 'explore' %}" class="inline-flex min-h-[44px] items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--brand-teal)]">
+                        Khám phá địa điểm
+                    </a>
+                </article>
+
+                <article class="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-1.5">
+                        <h2 class="text-base font-bold text-[var(--text-primary)]">Phản hồi &amp; góp ý</h2>
+                        <p class="text-sm leading-relaxed text-[var(--text-secondary)]">Gửi góp ý hoặc báo cáo sự cố dữ liệu để đội ngũ Vi Vu cải thiện.</p>
+                    </div>
+                    <a href="{% url 'site-feedback' %}" class="inline-flex min-h-[44px] items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--brand-teal)]">
+                        Liên hệ &amp; góp ý
+                    </a>
+                </article>
+            </div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+{% if section == 'favorites' %}
+<script>
+    (function () {
+        const grid = document.querySelector('[data-favorites-grid]');
+        if (!grid) return;
+        const csrfToken = grid.dataset.csrfToken || '';
+        grid.querySelectorAll('[data-hub-favorite-btn]').forEach((btn) => {
+            let popTimer = null;
+            btn.addEventListener('click', async () => {
+                const actionUrl = btn.dataset.actionUrl;
+                if (!actionUrl) return;
+                btn.disabled = true;
+                try {
+                    const resp = await fetch(actionUrl, {
+                        method: 'POST',
+                        headers: { 'X-CSRFToken': csrfToken },
+                    });
+                    if (!resp.ok || resp.redirected) throw new Error();
+                    const data = await resp.json();
+                    const saved = Boolean(data.saved);
+                    btn.classList.toggle('is-saved', saved);
+                    btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+                    btn.setAttribute('title', saved ? 'Bỏ yêu thích' : 'Lưu yêu thích');
+                    const card = btn.closest('article');
+                    if (card) card.style.opacity = saved ? '' : '0.68';
+                    if (saved) {
+                        btn.classList.remove('is-popping');
+                        void btn.offsetWidth;
+                        btn.classList.add('is-popping');
+                        clearTimeout(popTimer);
+                        popTimer = setTimeout(() => btn.classList.remove('is-popping'), 380);
+                    }
+                } catch {}
+                finally {
+                    btn.disabled = false;
+                }
+            });
+        });
+    })();
+</script>
+{% elif section == 'preferences' %}
+<script>
+    (function () {
+        const input = document.getElementById('hub-preferences-input');
+        if (!input) return;
+        document.querySelectorAll('[data-pref-chip]').forEach((chip) => {
+            chip.addEventListener('click', () => {
+                const phrase = (chip.dataset.prefChip || '').trim();
+                if (!phrase) return;
+                const current = input.value.trim();
+                const parts = current ? current.split(',').map((s) => s.trim()).filter(Boolean) : [];
+                const idx = parts.findIndex((item) => item.toLowerCase() === phrase.toLowerCase());
+                if (idx >= 0) {
+                    parts.splice(idx, 1);
+                    chip.style.borderColor = '';
+                    chip.style.color = '';
+                } else {
+                    parts.push(phrase);
+                    chip.style.borderColor = 'var(--brand-teal)';
+                    chip.style.color = 'var(--brand-teal)';
+                }
+                input.value = parts.join(', ').slice(0, 500);
+                input.focus();
+            });
+        });
+    })();
+</script>
+{% endif %}
+{% endblock %}

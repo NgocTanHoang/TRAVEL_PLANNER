@@ -1,0 +1,14 @@
+<div id="error-modal-overlay" class="error-modal-overlay" onclick="closeErrorModal(event)">
+    <div class="error-modal" onclick="event.stopPropagation()">
+        <div class="error-modal-header">
+            <span class="error-icon">⚠️</span>
+            <h3>Thông báo</h3>
+        </div>
+        <div class="error-modal-body">
+            <div class="error-modal-message" id="error-modal-message"></div>
+        </div>
+        <div class="error-modal-footer">
+            <button class="error-modal-btn" onclick="closeErrorModal()">Đã hiểu</button>
+        </div>
+    </div>
+</div>

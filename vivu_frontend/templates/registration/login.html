@@ -7,103 +7,84 @@
 <style>
     .auth-shell {
         position: relative;
-        overflow: hidden;
-    }
-
-    .auth-shell::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
+        overflow-x: clip;
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<section class="auth-shell auth-page-shell px-4 pb-12 pt-28 sm:px-6 sm:pt-32 lg:px-8 lg:pb-16 lg:pt-36">
-    <div class="relative mx-auto flex min-h-[calc(100svh-10rem)] max-w-6xl items-start justify-center lg:min-h-[calc(100svh-12rem)] lg:items-center">
-        <div class="auth-card-surface grid items-center gap-8 overflow-hidden rounded-[2rem] lg:grid-cols-[1.1fr_0.9fr]">
-            <div class="auth-hero-panel relative hidden h-full min-h-[680px] overflow-hidden bg-gradient-to-br from-ocean via-ocean-soft to-primary p-10 text-white lg:flex lg:flex-col lg:justify-between">
-                <div class="absolute inset-0 opacity-25" style="background-image: radial-gradient(circle at top right, rgba(255,255,255,0.9), transparent 25%), radial-gradient(circle at bottom left, rgba(255,255,255,0.5), transparent 35%);"></div>
-                <div class="relative z-10">
-                    <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold">
-                        <i class="fa-solid fa-sparkles text-xs"></i>
-                        Vi Vu AI Concierge
-                    </span>
-                    <h1 class="auth-hero-title mt-8 font-heading text-4xl font-extrabold leading-tight">
-                        Đăng nhập để tiếp tục xây lịch trình thông minh cho chuyến đi của bạn.
+<section class="auth-shell auth-page-shell px-4 sm:px-6 lg:px-8">
+    <div class="relative mx-auto flex max-w-[1040px] justify-center">
+        <div class="auth-card-surface grid items-stretch overflow-hidden rounded-[8px] lg:grid-cols-2">
+            <div class="auth-hero-panel relative hidden h-full overflow-hidden p-7 xl:p-8 text-white lg:flex lg:flex-col lg:justify-between lg:gap-5">
+                <div class="space-y-2.5">
+                    <h1 class="auth-hero-title font-heading font-bold tracking-tight text-white">
+                        Tiếp tục hành trình khám phá Việt Nam cùng Vi Vu.
                     </h1>
-                    <p class="auth-hero-copy mt-5 max-w-xl text-base leading-7">
-                        Đồng bộ hành trình, lưu lịch sử gợi ý AI, quản lý ngân sách và tiếp tục những kế hoạch dở dang trên mọi thiết bị.
+                    <p class="auth-hero-copy max-w-md text-sm leading-relaxed text-white/85">
+                        Đồng bộ lịch trình đã lưu, theo dõi ngân sách và tiếp tục các kế hoạch chuyến đi trên mọi thiết bị.
                     </p>
                 </div>
 
-                <div class="relative z-10 grid gap-4">
-                    <div class="auth-hero-glass rounded-[1.5rem] p-5">
-                        <p class="auth-hero-heading text-sm font-semibold">Lịch trình 4 bước</p>
-                        <p class="auth-hero-subcopy mt-2 text-sm leading-6">Chọn điểm đi, cấu hình chuyến đi, xem ngân sách và sinh itinerary hoàn chỉnh từ dữ liệu thật.</p>
-                    </div>
-                    <img
-                        src="{% static 'img/vivu-hoian.jpg' %}"
-                        alt="Minh họa đăng nhập Vi Vu"
-                        class="h-56 w-full rounded-[1.5rem] object-cover"
-                        onerror="this.onerror=null;this.src='{% static 'img/stitch-deep-ocean-landing.png' %}';"
-                    >
-                </div>
+                <img
+                    src="{% static 'img/vivu-hoian.jpg' %}"
+                    alt="Phố cổ Hội An - Vi Vu"
+                    class="w-full rounded-[6px] border border-white/10 object-cover"
+                    onerror="this.onerror=null;this.src='{% static 'img/stitch-deep-ocean-landing.png' %}';"
+                >
             </div>
 
-            <div class="p-6 sm:p-8 lg:p-10">
-                <div class="mx-auto max-w-md">
-                    <span class="inline-flex items-center gap-2 rounded-full bg-emerald-soft px-4 py-2 text-sm font-semibold text-primary dark:bg-ocean-soft/30 dark:text-emerald-300">
-                        <i class="fa-solid fa-right-to-bracket text-xs"></i>
-                        Truy cập tài khoản
-                    </span>
-                    <h2 class="mt-6 font-heading text-3xl font-bold text-foreground">Đăng nhập</h2>
-                    <p class="mt-3 text-sm leading-6 text-muted-foreground">
-                        Tiếp tục với hành trình đã lưu hoặc mở khóa đầy đủ các tính năng AI của Vi Vu.
+            <div class="flex flex-col justify-center p-6 sm:p-7 xl:p-8">
+                <div class="mx-auto w-full max-w-md">
+                    <h2 class="font-heading text-2xl font-bold text-[var(--text-primary)]">Đăng nhập</h2>
+                    <p class="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+                        Nhập thông tin tài khoản để truy cập các lịch trình của bạn.
                     </p>
 
-                    <form id="login-form" method="post" action="{% url 'login' %}" class="mt-8 space-y-5">
+                    <form id="login-form" method="post" action="{% url 'login' %}" class="mt-5 space-y-3.5">
                         {% csrf_token %}
+                        {% if next %}
+                        <input type="hidden" name="next" value="{{ next }}">
+                        {% endif %}
 
-                        <div class="space-y-2">
-                            <label for="id_username" class="text-sm font-semibold text-foreground">Tên đăng nhập hoặc email</label>
-                            <div class="relative">
-                                <input type="text" name="username" id="id_username" class="aether-input" autocomplete="username" required autofocus>
-                                <span class="pointer-events-none absolute inset-y-0 right-4 inline-flex items-center text-muted-foreground">
-                                    <i class="fa-regular fa-user"></i>
-                                </span>
-                            </div>
+                        <div class="space-y-1.5">
+                            <label for="id_username" class="block text-sm font-semibold text-[var(--text-primary)]">Tên đăng nhập hoặc email</label>
+                            <input type="text" name="username" id="id_username" class="aether-input" autocomplete="username" required autofocus>
                         </div>
 
-                        <div class="space-y-2">
-                            <label for="id_password" class="text-sm font-semibold text-foreground">Mật khẩu</label>
+                        <div class="space-y-1.5">
+                            <label for="id_password" class="block text-sm font-semibold text-[var(--text-primary)]">Mật khẩu</label>
                             <div class="relative">
-                                <input type="password" name="password" id="id_password" class="aether-input" autocomplete="current-password" required>
-                                <button type="button" class="auth-link-secondary absolute inset-y-0 right-3 inline-flex items-center rounded-full px-2 theme-text-muted" onclick="togglePassword()" aria-label="Hiện hoặc ẩn mật khẩu">
-                                    <i class="fa-solid fa-eye-slash" id="toggle-icon"></i>
+                                <input type="password" name="password" id="id_password" class="aether-input auth-input-password pr-11" autocomplete="current-password" required>
+                                <button
+                                    type="button"
+                                    id="toggle-password-btn"
+                                    class="absolute inset-y-0 right-0 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-teal)]"
+                                    onclick="togglePassword()"
+                                    aria-label="Hiện mật khẩu"
+                                    aria-pressed="false"
+                                >
+                                    <svg id="toggle-icon-eye" class="hidden h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg id="toggle-icon-eye-off" class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
                                 </button>
                             </div>
                         </div>
 
                         {% if form.errors %}
-                        <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/40 dark:text-rose-200">
+                        <div role="alert" class="rounded-[6px] border border-[var(--status-error)] bg-[var(--status-error-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-error)]">
                             Tên đăng nhập hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại và thử một lần nữa.
                         </div>
                         {% endif %}
 
-                        <button type="submit" class="inline-flex w-full items-center justify-center rounded-2xl bg-primary px-5 py-3.5 text-base font-semibold text-primary-foreground transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-lg">
+                        <button type="submit" class="vivu-btn-primary inline-flex min-h-[44px] w-full items-center justify-center rounded-[6px] px-5 py-2.5 text-sm font-semibold">
                             Đăng nhập
                         </button>
                     </form>
 
-                    <div class="mt-6 space-y-3 text-center text-sm text-muted-foreground">
-                        <p>
-                            Chưa có tài khoản?
-                            <a href="{% url 'signup' %}" class="font-semibold text-primary transition-colors hover:text-accent">Đăng ký</a>
-                        </p>
-                        <p>Không đăng nhập vẫn có thể khám phá địa điểm và thử lập kế hoạch cơ bản trên hệ thống.</p>
-                    </div>
+                    <p class="mt-4 text-center text-sm text-[var(--text-secondary)]">
+                        Chưa có tài khoản?
+                        <a href="{% url 'signup' %}" class="font-semibold text-[var(--brand-teal)] hover:underline">Đăng ký</a>
+                    </p>
                 </div>
             </div>
         </div>
@@ -126,18 +107,19 @@
 
     function togglePassword() {
         const passwordInput = document.getElementById('id_password');
-        const toggleIcon = document.getElementById('toggle-icon');
-        if (!passwordInput || !toggleIcon) {
+        const toggleBtn = document.getElementById('toggle-password-btn');
+        const eyeIcon = document.getElementById('toggle-icon-eye');
+        const eyeOffIcon = document.getElementById('toggle-icon-eye-off');
+        if (!passwordInput || !toggleBtn || !eyeIcon || !eyeOffIcon) {
             return;
         }
 
-        if (passwordInput.type === 'password') {
-            passwordInput.type = 'text';
-            toggleIcon.className = 'fa-solid fa-eye';
-        } else {
-            passwordInput.type = 'password';
-            toggleIcon.className = 'fa-solid fa-eye-slash';
-        }
+        const show = passwordInput.type === 'password';
+        passwordInput.type = show ? 'text' : 'password';
+        toggleBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+        eyeIcon.classList.toggle('hidden', !show);
+        eyeOffIcon.classList.toggle('hidden', show);
     }
 </script>
 {% endblock %}
