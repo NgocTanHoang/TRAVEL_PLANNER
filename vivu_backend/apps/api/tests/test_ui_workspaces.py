@@ -209,3 +209,55 @@ class WorkspaceTests(TestCase):
         self.assertEqual(trip.chiPhiUocTinh, 400)
         self.assertEqual(trip.lich_trinh_dia_diems.get().maDiaDiem_id, self.place.pk)
 
+    def test_trip_detail_formats_integer_vnd_parses_legacy_dict_and_renders_map(self):
+        today = timezone.localdate()
+        legacy_chi_tiet = repr({
+            'destination': 'Thành phố Vũng Tàu',
+            'itinerary': [
+                {
+                    'day': 1,
+                    'theme': 'Khám phá biển',
+                    'timeline': [
+                        {
+                            'time': '08:30',
+                            'type': 'activity',
+                            'activity': 'Sample landmark',
+                            'activity_details': {
+                                'name': 'Sample landmark',
+                                'category': 'dia_danh',
+                                'price': 150000,
+                                'duration_hours': 2.0,
+                                'address': 'Số 1 Đường Biển, Vũng Tàu',
+                                'latitude': 10.346,
+                                'longitude': 107.084,
+                                'maDiaDiem': self.place.pk,
+                            },
+                        }
+                    ],
+                }
+            ],
+            'vivu_tracker': {'expense': '1250000.0', 'done': ['0']},
+        })
+        rich_trip = LichTrinh.objects.create(
+            maNguoiDung=self.owner,
+            tieuDe='Vũng Tàu 1 ngày',
+            ngayBatDau=today,
+            ngayKetThuc=today,
+            soNgay=1,
+            nganSach=25079302.0,
+            chiPhiUocTinh=25079302.0,
+            chiTiet=legacy_chi_tiet,
+            trangThai='published',
+        )
+        self.client.force_login(self.owner)
+        resp = self.client.get(reverse('trip-detail', args=[rich_trip.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '25.079.302 ₫')
+        self.assertNotContains(resp, '25079302.0')
+        self.assertContains(resp, '150.000 ₫')
+        self.assertContains(resp, '08:30 – 10:30')
+        self.assertContains(resp, 'Tham quan')
+        self.assertContains(resp, 'td-check-pill')
+        self.assertContains(resp, 'id="trip-detail-map"')
+        self.assertContains(resp, 'id="trip-days-data"')
+
