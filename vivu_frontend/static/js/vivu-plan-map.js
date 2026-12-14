@@ -253,3 +253,111 @@ window.vivuSyncStep4DayMap = async (holder, dayPlan, dayIndex = 0, onMetrics = n
     }
     return { points, metrics };
 };
+
+let tripDetailMap = null;
+let tripDetailHolder = null;
+let tripDetailLayerGroup = null;
+
+window.vivuSyncTripDetailMap = async (holder, daysList, dayFilter = 'all', onMetrics = null) => {
+    if (!holder || !Array.isArray(daysList)) return null;
+
+    const selectedDays = dayFilter === 'all'
+        ? daysList
+        : daysList.filter((d, idx) => String(d?.index ?? idx) === String(dayFilter));
+
+    const combinedStops = [];
+    selectedDays.forEach((d, idx) => {
+        const dayNum = d?.day || (idx + 1);
+        const tl = Array.isArray(d?.timeline) ? d.timeline : [];
+        tl.forEach((stop) => {
+            combinedStops.push({ ...stop, _dayNum: dayNum });
+        });
+    });
+
+    if (typeof L === 'undefined') {
+        if (typeof onMetrics === 'function') {
+            onMetrics({ stopCount: combinedStops.length, mappedCount: 0, totalDistanceKm: 0, totalTravelMins: 0 });
+        }
+        return null;
+    }
+
+    if (!tripDetailMap || tripDetailHolder !== holder || !holder.isConnected) {
+        if (tripDetailMap) {
+            try { tripDetailMap.remove(); } catch {}
+        }
+        tripDetailMap = L.map(holder).setView([16.1, 107.8], 6);
+        tripDetailHolder = holder;
+        window.vivuTiles?.(tripDetailMap);
+        tripDetailLayerGroup = L.layerGroup().addTo(tripDetailMap);
+    }
+
+    tripDetailLayerGroup.clearLayers();
+    const bounds = [];
+    const byDayCoords = new Map();
+    const dayColors = ['#1B7F79', '#3B82F6', '#D97706', '#8B5CF6'];
+    let markerNum = 0;
+    let totalDistanceKm = 0;
+    let totalTravelMins = 0;
+
+    combinedStops.forEach((stop) => {
+        const lat = Number(stop.lat ?? stop.latitude ?? stop.viDo);
+        const lng = Number(stop.lng ?? stop.longitude ?? stop.kinhDo);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        markerNum += 1;
+        const pt = [lat, lng];
+        const dayNum = stop._dayNum || 1;
+        if (!byDayCoords.has(dayNum)) byDayCoords.set(dayNum, []);
+        byDayCoords.get(dayNum).push(pt);
+        bounds.push(pt);
+
+        const travel = stop.transport_to_next || {};
+        if (Number.isFinite(Number(travel.distance_km))) {
+            totalDistanceKm += Math.max(0, Number(travel.distance_km));
+        }
+        if (Number.isFinite(Number(travel.duration_mins))) {
+            totalTravelMins += Math.max(0, Number(travel.duration_mins));
+        }
+
+        const label = `Ngày ${dayNum} · ${stop.name || 'Điểm dừng'}` +
+            (stop.time_window ? ` (${stop.time_window})` : '');
+        L.marker(pt, {
+            icon: L.divIcon({
+                className: 'vivu-map-number',
+                html: String(markerNum),
+                iconSize: [26, 26],
+            }),
+        }).bindTooltip(label).addTo(tripDetailLayerGroup);
+    });
+
+    byDayCoords.forEach((pts, dayNum) => {
+        if (pts.length < 2) return;
+        const color = dayColors[(Number(dayNum) - 1) % dayColors.length];
+        L.polyline(pts, { color, weight: 3, opacity: 0.88 }).addTo(tripDetailLayerGroup);
+        if (totalDistanceKm === 0) {
+            for (let i = 0; i < pts.length - 1; i += 1) {
+                const segKm = haversineKmJs(pts[i], pts[i + 1]) * 1.3;
+                totalDistanceKm += segKm;
+                totalTravelMins += Math.max(5, Math.round((segKm / 28) * 60));
+            }
+        }
+    });
+
+    if (bounds.length) {
+        tripDetailMap.fitBounds(bounds, { padding: [28, 28], maxZoom: 14 });
+    } else {
+        tripDetailMap.setView([16.1, 107.8], 6);
+    }
+    requestAnimationFrame(() => tripDetailMap?.invalidateSize());
+
+    const metrics = {
+        stopCount: combinedStops.length,
+        mappedCount: markerNum,
+        totalDistanceKm: Math.round(totalDistanceKm * 10) / 10,
+        totalTravelMins: Math.round(totalTravelMins),
+    };
+    if (typeof onMetrics === 'function') {
+        onMetrics(metrics);
+    }
+    return { metrics };
+};

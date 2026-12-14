@@ -1,5 +1,6 @@
+import ast
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
@@ -17,26 +18,306 @@ from apps.places.models import DiaDiem, DiaDiemYeuThich, TinhThanh
 
 
 def details(trip):
-    try:
-        value = json.loads(trip.chiTiet or '{}')
-    except (TypeError, ValueError):
+    raw = (trip.chiTiet or '').strip()
+    if not raw:
         return {}
-    return value if isinstance(value, dict) else {}
+    try:
+        value = json.loads(raw)
+        return value if isinstance(value, dict) else {}
+    except (TypeError, ValueError):
+        try:
+            value = ast.literal_eval(raw)
+            return value if isinstance(value, dict) else {}
+        except (ValueError, SyntaxError, TypeError):
+            return {}
+
+
+def _junction_days(trip):
+    by_date = {}
+    for stop in trip.lich_trinh_dia_diems.select_related('maDiaDiem').order_by('ngayThamQuan', 'thuTu'):
+        place = stop.maDiaDiem
+        by_date.setdefault(stop.ngayThamQuan, []).append({
+            'name': place.tenDiaDiem,
+            'place_id': place.pk,
+            'category': place.loaiDiaDiem or 'dia_danh',
+            'address': place.diaChi or '',
+            'cost': round(stop.chiPhiUocTinh or 0),
+            'lat': place.viDo,
+            'lng': place.kinhDo,
+        })
+    return [
+        {
+            'day': index + 1,
+            'date': visit_date.isoformat() if visit_date else '',
+            'theme': f'Ngày {index + 1}',
+            'timeline': timeline,
+        }
+        for index, (visit_date, timeline) in enumerate(by_date.items())
+    ]
 
 
 def trip_days(trip, data):
-    days = data.get('daily_itinerary') or data.get('days')
+    days = data.get('daily_itinerary') or data.get('days') or data.get('itinerary')
     if isinstance(days, list) and days:
-        return days
-    by_date = {}
-    for stop in trip.lich_trinh_dia_diems.select_related('maDiaDiem').all():
-        place = stop.maDiaDiem
-        by_date.setdefault(stop.ngayThamQuan, []).append({
-            'name': place.tenDiaDiem, 'place_id': place.pk, 'cost': round(stop.chiPhiUocTinh or 0),
-            'lat': place.viDo, 'lng': place.kinhDo,
+        has_any_stop = any(
+            isinstance(d, dict) and (d.get('timeline') or d.get('activities') or d.get('places') or d.get('meals'))
+            for d in days
+        )
+        if has_any_stop or not trip.lich_trinh_dia_diems.exists():
+            return days
+    return _junction_days(trip)
+
+
+def _format_vnd_int(amount):
+    if amount is None or amount == '':
+        return '0 ₫'
+    try:
+        val = int(round(float(amount)))
+    except (TypeError, ValueError):
+        return '0 ₫'
+    return f"{val:,} ₫".replace(',', '.')
+
+
+_CATEGORY_LABELS_VI = {
+    'dia_danh': 'Tham quan',
+    'sightseeing': 'Tham quan',
+    'attraction': 'Tham quan',
+    'nha_hang': 'Ẩm thực',
+    'restaurant': 'Ẩm thực',
+    'meal': 'Ẩm thực',
+    'dining': 'Ẩm thực',
+    'food': 'Ẩm thực',
+    'khach_san': 'Lưu trú',
+    'hotel': 'Lưu trú',
+    'accommodation': 'Lưu trú',
+    'giai_tri': 'Giải trí',
+    'entertainment': 'Giải trí',
+    'mua_sam': 'Mua sắm',
+    'shopping': 'Mua sắm',
+    'preparation': 'Chuẩn bị',
+    'free_time': 'Tự do',
+    'rest': 'Nghỉ ngơi',
+    'transport': 'Di chuyển',
+}
+
+
+def _compute_end_time(start_time: str, duration_mins: int) -> str:
+    if not start_time or ':' not in start_time or duration_mins <= 0:
+        return ''
+    try:
+        parts = start_time.strip().split(':')
+        total = int(parts[0]) * 60 + int(parts[1]) + int(duration_mins)
+        total = total % (24 * 60)
+        return f"{total // 60:02d}:{total % 60:02d}"
+    except (ValueError, IndexError):
+        return ''
+
+
+def _format_duration_vi(duration_mins: int) -> str:
+    if duration_mins <= 0:
+        return ''
+    if duration_mins >= 60 and duration_mins % 60 == 0:
+        return f"{duration_mins // 60} giờ"
+    if duration_mins > 60:
+        return f"{duration_mins // 60} giờ {duration_mins % 60} phút"
+    return f"{duration_mins} phút"
+
+
+def _build_normalized_days_and_map(trip, raw_days):
+    from services.admin_normalization import validate_coordinates
+    from services.assistant_grounding import clean_duplicate_address_prefix
+
+    candidate_ids = set()
+    for day in raw_days:
+        if not isinstance(day, dict):
+            continue
+        stops = day.get('timeline') or day.get('activities') or day.get('places') or []
+        for stop in stops:
+            if not isinstance(stop, dict):
+                continue
+            det = stop.get('activity_details') if isinstance(stop.get('activity_details'), dict) else {}
+            pid = stop.get('place_id') or stop.get('maDiaDiem') or det.get('maDiaDiem') or det.get('place_id')
+            if str(pid or '').isdigit() and len(str(pid)) < 12:
+                candidate_ids.add(int(pid))
+
+    poi_map = DiaDiem.objects.filter(pk__in=candidate_ids).in_bulk() if candidate_ids else {}
+
+    normalized_days = []
+    map_days = []
+    total_stops = 0
+    mapped_stops = 0
+
+    for day_idx, day in enumerate(raw_days):
+        if not isinstance(day, dict):
+            continue
+        day_num = day.get('day') or (day_idx + 1)
+        raw_theme = str(day.get('theme') or '').strip()
+        day_title = raw_theme if raw_theme and raw_theme.lower() != f'ngày {day_num}' else f'Ngày {day_num}'
+        if raw_theme and not raw_theme.lower().startswith('ngày'):
+            day_title = f'Ngày {day_num} · {raw_theme}'
+
+        raw_date = str(day.get('date') or '').strip()
+        date_display = ''
+        if raw_date:
+            try:
+                date_display = date.fromisoformat(raw_date[:10]).strftime('%d/%m/%Y')
+            except ValueError:
+                date_display = raw_date
+        elif trip.ngayBatDau:
+            date_display = (trip.ngayBatDau + timedelta(days=day_idx)).strftime('%d/%m/%Y')
+
+        raw_stops = list(day.get('timeline') or [])
+        if not raw_stops:
+            for key in ('activities', 'places', 'meals'):
+                extra = day.get(key)
+                if isinstance(extra, list):
+                    raw_stops.extend(extra)
+
+        stops_view = []
+        map_timeline = []
+        for s_idx, stop in enumerate(raw_stops):
+            if isinstance(stop, str):
+                stop = {'name': stop}
+            if not isinstance(stop, dict):
+                continue
+            det = stop.get('activity_details') if isinstance(stop.get('activity_details'), dict) else {}
+            meal_det = stop.get('meal_details') if isinstance(stop.get('meal_details'), dict) else {}
+
+            raw_type = str(stop.get('type') or '').strip().lower()
+            raw_cat = str(
+                stop.get('category') or det.get('category') or det.get('type') or meal_det.get('category') or raw_type or 'activity'
+            ).strip().lower()
+            cat_label = _CATEGORY_LABELS_VI.get(raw_cat, _CATEGORY_LABELS_VI.get(raw_type, 'Hoạt động'))
+
+            pid_raw = stop.get('place_id') or stop.get('maDiaDiem') or det.get('maDiaDiem') or det.get('place_id')
+            poi = poi_map.get(int(pid_raw)) if str(pid_raw or '').isdigit() and len(str(pid_raw)) < 12 else None
+
+            name = (
+                stop.get('activity_name')
+                or stop.get('name')
+                or stop.get('title')
+                or det.get('name')
+                or meal_det.get('name')
+                or stop.get('activity')
+                or (poi.tenDiaDiem if poi else '')
+                or 'Điểm dừng'
+            )
+            name = str(name).strip()
+
+            start_t = str(stop.get('start_time') or stop.get('time_start') or stop.get('time') or '').strip()
+            end_t = str(stop.get('end_time') or stop.get('time_end') or '').strip()
+            dur_mins = stop.get('duration_mins') or stop.get('duration_minutes')
+            if dur_mins is None and (stop.get('duration_hours') or det.get('duration_hours')):
+                try:
+                    dur_mins = int(round(float(stop.get('duration_hours') or det.get('duration_hours')) * 60))
+                except (TypeError, ValueError):
+                    dur_mins = 0
+            try:
+                dur_mins = max(0, int(round(float(dur_mins or 0))))
+            except (TypeError, ValueError):
+                dur_mins = 0
+
+            if start_t and not end_t and dur_mins > 0:
+                end_t = _compute_end_time(start_t, dur_mins)
+
+            if start_t and end_t:
+                time_window = f"{start_t} – {end_t}"
+            elif start_t:
+                time_window = start_t
+            else:
+                time_window = ''
+
+            raw_addr = str(stop.get('address') or det.get('address') or meal_det.get('address') or (poi.diaChi if poi else '') or '').strip()
+            address = clean_duplicate_address_prefix(name, raw_addr) if raw_addr else ''
+
+            lat = stop.get('lat') if stop.get('lat') is not None else (stop.get('latitude') if stop.get('latitude') is not None else (det.get('latitude') if det.get('latitude') is not None else (poi.viDo if poi else None)))
+            lng = stop.get('lng') if stop.get('lng') is not None else (stop.get('longitude') if stop.get('longitude') is not None else (det.get('longitude') if det.get('longitude') is not None else (poi.kinhDo if poi else None)))
+            coords_ok, _ = validate_coordinates(lat, lng)
+
+            # Price semantics (integer VND / Miễn phí / Chưa xác định)
+            raw_cost = stop.get('estimated_cost_vnd')
+            if raw_cost is None:
+                raw_cost = stop.get('cost')
+            if raw_cost is None:
+                raw_cost = det.get('price_per_person') if det.get('price_per_person') is not None else det.get('price')
+            if raw_cost is None:
+                raw_cost = meal_det.get('estimated_cost')
+            if raw_cost is None and poi and poi.giaVe is not None:
+                raw_cost = poi.giaVe
+
+            price_status = str(stop.get('price_status') or det.get('price_status') or '').strip().lower()
+            try:
+                cost_num = int(round(float(raw_cost))) if raw_cost is not None and raw_cost != '' else None
+            except (TypeError, ValueError):
+                cost_num = None
+
+            if raw_type in ('preparation', 'rest', 'free_time'):
+                cost_display = ''
+                cost_tone = 'none'
+            elif price_status == 'unknown':
+                cost_display = 'Chưa xác định'
+                cost_tone = 'unknown'
+            elif cost_num is not None and cost_num > 0:
+                cost_display = _format_vnd_int(cost_num)
+                cost_tone = 'paid'
+            elif price_status == 'verified_free' or (cost_num == 0 and raw_cat in ('dia_danh', 'sightseeing', 'attraction', 'giai_tri')):
+                cost_display = 'Miễn phí'
+                cost_tone = 'free'
+            elif cost_num == 0 and raw_cat not in ('nha_hang', 'meal', 'dining', 'khach_san', 'hotel', 'accommodation'):
+                cost_display = 'Miễn phí'
+                cost_tone = 'free'
+            else:
+                cost_display = 'Chưa xác định'
+                cost_tone = 'unknown'
+
+            total_stops += 1
+            map_num = None
+            if coords_ok:
+                mapped_stops += 1
+                map_num = len(map_timeline) + 1
+                map_timeline.append({
+                    'name': name,
+                    'lat': round(float(lat), 6),
+                    'lng': round(float(lng), 6),
+                    'time_window': time_window,
+                    'category': cat_label,
+                    'address': address,
+                    'place_id': int(pid_raw) if str(pid_raw or '').isdigit() else None,
+                    'transport_to_next': stop.get('transport_to_next') or (
+                        {'duration_mins': round(float(stop.get('travel_time_minutes')))}
+                        if stop.get('travel_time_minutes') else {}
+                    ),
+                })
+
+            stops_view.append({
+                'order': s_idx + 1,
+                'map_num': map_num,
+                'name': name,
+                'time_window': time_window,
+                'category_label': cat_label,
+                'address': address,
+                'duration_display': _format_duration_vi(dur_mins),
+                'cost_display': cost_display,
+                'cost_tone': cost_tone,
+                'is_meta_slot': raw_type in ('preparation', 'rest', 'free_time'),
+            })
+
+        normalized_days.append({
+            'day': day_num,
+            'index': day_idx,
+            'title': day_title,
+            'date_display': date_display,
+            'stops': stops_view,
+            'stop_count': len(stops_view),
         })
-    return [{'day': index + 1, 'theme': f'Ngày {index + 1}', 'timeline': timeline}
-            for index, timeline in enumerate(by_date.values())]
+        map_days.append({
+            'day': day_num,
+            'index': day_idx,
+            'title': f'Ngày {day_num}',
+            'timeline': map_timeline,
+        })
+
+    return normalized_days, map_days, total_stops, mapped_stops
 
 
 def sync_trip_places(trip, days):
@@ -87,13 +368,32 @@ def trip_detail(request, pk, shared=False):
     else:
         return redirect('login')
     data = details(trip)
-    tracker = data.get('vivu_tracker', {})
+    tracker = data.get('vivu_tracker', {}) if isinstance(data.get('vivu_tracker'), dict) else {}
     days = trip_days(trip, data)
+    normalized_days, map_days, total_stops, mapped_stops = _build_normalized_days_and_map(trip, days)
+    done_list = tracker.get('done', []) if isinstance(tracker.get('done'), list) else []
+    try:
+        actual_expense_int = max(0, int(round(float(tracker.get('expense') or 0))))
+    except (TypeError, ValueError):
+        actual_expense_int = 0
+
     return render(request, 'users/trip_workspace.html', {
-        'trip': trip, 'days': days, 'shared': shared, 'tracker': tracker,
-        'checklist': [(index, day.get('theme') or f'Ngày {index + 1}', str(index) in tracker.get('done', []))
-                      for index, day in enumerate(days) if isinstance(day, dict)],
-        'progress': round(100 * len(tracker.get('done', [])) / len(days)) if days else 0,
+        'trip': trip,
+        'days': normalized_days,
+        'map_days': map_days,
+        'shared': shared,
+        'tracker': tracker,
+        'estimated_cost_display': _format_vnd_int(trip.chiPhiUocTinh or 0),
+        'budget_display': _format_vnd_int(trip.nganSach or 0),
+        'actual_expense_int': actual_expense_int,
+        'actual_expense_display': _format_vnd_int(actual_expense_int),
+        'total_stops_count': total_stops,
+        'mapped_stops_count': mapped_stops,
+        'checklist': [
+            (index, f"Ngày {day.get('day') or (index + 1)}", str(index) in done_list)
+            for index, day in enumerate(days) if isinstance(day, dict)
+        ],
+        'progress': round(100 * len(done_list) / len(days)) if days else 0,
     })
 
 
