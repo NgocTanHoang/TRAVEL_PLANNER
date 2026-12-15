@@ -255,7 +255,7 @@
                             <i class="fa-solid fa-map-marker-alt pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-sm" style="color: rgb(var(--primary));"></i>
                             <input id="search-input"
                                    type="text"
-                                   class="h-14 w-full rounded-full border-0 bg-transparent px-6 pl-14 text-sm shadow-none focus:outline-none focus:ring-0"
+                                   class="h-14 w-full rounded-full border-0 bg-transparent px-6 pl-14 text-sm shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--state-focus-ring)] focus-visible:outline-offset-2"
                                    placeholder="Tìm theo tên địa điểm, khu vực, trải nghiệm..."
                                    value="{{ initial_query|default:'' }}"
                                    autocomplete="off">
@@ -265,7 +265,7 @@
                             <i class="fa-solid fa-filter pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-sm" style="color: rgb(var(--primary));"></i>
                             <input id="province-filter"
                                    type="text"
-                                   class="h-14 w-full rounded-full border-0 bg-transparent px-6 pl-14 text-sm shadow-none focus:outline-none focus:ring-0"
+                                   class="h-14 w-full rounded-full border-0 bg-transparent px-6 pl-14 text-sm shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--state-focus-ring)] focus-visible:outline-offset-2"
                                    placeholder="Tỉnh thành">
                         </div>
                         <label class="hidden search-input-shell h-14 items-center gap-3 rounded-2xl px-4 text-sm theme-text-muted">
@@ -290,19 +290,19 @@
                         </span>
                         <div class="filter-scrollbar flex gap-3 overflow-x-auto pb-1">
                             <button type="button" class="quick-filter-chip inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium" data-filter="weather">
-                                <span>⛅</span> Thời tiết
+                                <i class="fa-solid fa-cloud-sun" aria-hidden="true"></i> Thời tiết
                             </button>
                             <button type="button" class="quick-filter-chip inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium" data-filter="dia_danh">
-                                <span>🗺️</span> Địa danh
+                                <i class="fa-solid fa-landmark" aria-hidden="true"></i> Địa danh
                             </button>
                             <button type="button" class="quick-filter-chip inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium" data-filter="khach_san">
-                                <span>🏨</span> Khách sạn
+                                <i class="fa-solid fa-hotel" aria-hidden="true"></i> Khách sạn
                             </button>
                             <button type="button" class="quick-filter-chip inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium" data-filter="nha_hang">
-                                <span>🍽️</span> Ăn uống
+                                <i class="fa-solid fa-utensils" aria-hidden="true"></i> Ăn uống
                             </button>
                             <button type="button" class="quick-filter-chip inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium" data-filter="emergency">
-                                <span>⚠️</span> Lưu ý địa phương
+                                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Lưu ý địa phương
                             </button>
                         </div>
                     </div>

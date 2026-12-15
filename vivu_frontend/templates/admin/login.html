@@ -32,18 +32,15 @@
     }
 
     .login #site-name {
-        background: linear-gradient(135deg, #fff 0%, var(--vivu-accent-light) 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-        font-size: 2.5rem;
+        color: #FFFFFF;
+        font-size: 2.25rem;
         margin-bottom: 10px;
     }
 
     .login #content {
         background: rgba(255, 255, 255, 0.98);
         border: 2px solid var(--vivu-secondary);
-        border-radius: 16px;
+        border-radius: 8px;
         padding: 40px;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
         margin: 20px;
@@ -79,8 +76,8 @@
     .login form input[type="text"]:focus,
     .login form input[type="password"]:focus {
         border-color: var(--vivu-secondary);
-        outline: none;
-        box-shadow: 0 0 0 4px rgba(0, 131, 143, 0.1);
+        outline: 2px solid var(--vivu-secondary);
+        outline-offset: 2px;
     }
 
     .login .submit-row {
@@ -184,7 +181,7 @@
 {% block content %}
 <div id="content-main">
     <div class="login-welcome">
-        <h2>🎫 Welcome to Vi Vu Admin</h2>
+        <h2>Welcome to Vi Vu Admin</h2>
         <p>Hệ thống quản trị du lịch thông minh</p>
     </div>
 
@@ -211,17 +208,17 @@
         <input type="hidden" name="next" value="{{ next }}">
         
         <div class="form-row">
-            <label for="{{ form.username.id_for_label }}">👤 {{ form.username.label }}</label>
+            <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
             {{ form.username }}
         </div>
         
         <div class="form-row">
-            <label for="{{ form.password.id_for_label }}">🔒 {{ form.password.label }}</label>
+            <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
             {{ form.password }}
         </div>
         
         <div class="submit-row">
-            <input type="submit" value="🚀 Log in">
+            <input type="submit" value="Log in">
         </div>
     </form>
 

@@ -94,14 +94,11 @@
   }
 }
 
-/* Glow animation - Using Vi Vu secondary color (Teal) */
+/* Subtle border highlight for interactive cards */
 @keyframes glow {
   0%,
   100% {
-    box-shadow: 0 0 20px rgba(0, 131, 143, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 40px rgba(0, 131, 143, 0.5);
+    box-shadow: var(--card-shadow);
   }
 }
 
@@ -251,15 +248,9 @@
 }
 
 .place-bar:hover {
-  transform: translateY(-8px);
-  box-shadow: 0 12px 24px rgba(0, 131, 143, 0.25);
-}
-
-/* Glow effect on hover - desktop only */
-@media (min-width: 769px) {
-  .place-bar:hover {
-    animation: glow 2s ease-in-out infinite;
-  }
+  transform: translateY(-2px);
+  box-shadow: var(--card-shadow);
+  border-color: var(--border-strong);
 }
 
 .place-bar.selected {
@@ -496,8 +487,7 @@
 }
 
 .nearby-place-detail-image:hover {
-  transform: scale(1.02);
-  filter: brightness(1.05);
+  filter: brightness(1.03);
 }
 
 .nearby-place-detail h3 {
@@ -548,11 +538,11 @@
  * SCROLL TRIGGER ANIMATIONS
  * =================================== */
 
-/* For elements that animate on scroll - use with JS */
+/* For elements that animate on scroll - safe visible default without opacity trap */
 .scroll-animate {
-  opacity: 0;
-  transform: translateY(30px);
-  transition: all 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.35s ease-out, transform 0.35s ease-out;
 }
 
 .scroll-animate.animate {
@@ -567,11 +557,11 @@
 @media (max-width: 768px) {
   /* Reduce animation intensity on mobile */
   .place-bar:hover {
-    transform: translateY(-4px);
+    transform: translateY(-2px);
   }
 
   .feature-card:hover {
-    transform: scale(1.02);
+    border-color: var(--border-strong);
   }
 
   /* Disable float animations on mobile for better performance */
@@ -581,13 +571,10 @@
     animation: none;
   }
 
-  /* Simpler hover effects on mobile */
-  .logo:hover {
-    transform: scale(1.05);
-  }
-
+  /* Subtle hover opacity on mobile */
+  .logo:hover,
   .user-avatar-btn:hover {
-    transform: scale(1.1);
+    opacity: 0.92;
   }
 }
 

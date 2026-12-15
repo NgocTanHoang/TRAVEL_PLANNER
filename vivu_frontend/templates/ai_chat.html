@@ -222,9 +222,9 @@
                         </span>
                     </div>
                     <div class="flex flex-col gap-2.5 sm:flex-row">
-                        <div class="min-w-0 flex-1 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
+                        <div class="min-w-0 flex-1 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 focus-within:border-[var(--brand-teal)]">
                             <label for="chat-input" class="sr-only">Tin nhắn cho Vi Vu</label>
-                            <textarea id="chat-input" rows="2" class="w-full resize-none border-0 bg-transparent text-sm leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]" placeholder="Hỏi Vi Vu về lịch trình, địa điểm, ngân sách hoặc chuyến đi của bạn..."></textarea>
+                            <textarea id="chat-input" rows="2" class="w-full resize-none rounded-[4px] border-0 bg-transparent text-sm leading-6 text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--state-focus-ring)] focus-visible:outline-offset-2 placeholder:text-[var(--text-secondary)]" placeholder="Hỏi Vi Vu về lịch trình, địa điểm, ngân sách hoặc chuyến đi của bạn..."></textarea>
                         </div>
                         <button id="chat-send-btn" type="submit" class="vivu-btn-primary inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[6px] px-5 text-sm font-semibold">
                             <i class="fa-solid fa-paper-plane"></i>

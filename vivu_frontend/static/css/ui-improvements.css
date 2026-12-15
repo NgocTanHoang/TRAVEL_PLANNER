@@ -4,16 +4,16 @@
 
 /* Improved Navbar with gradient and better shadows */
 .navbar {
-    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%) !important;
-    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+    background: var(--bg-surface) !important;
+    box-shadow: none !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
 }
 
 .navbar.scrolled {
-    background: rgba(var(--color-primary-rgb), 0.98) !important;
-    backdrop-filter: blur(20px) saturate(180%) !important;
-    box-shadow: 0 6px 40px rgba(0, 0, 0, 0.3) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.15) !important;
+    background: var(--nav-backdrop) !important;
+    backdrop-filter: blur(14px) saturate(140%) !important;
+    box-shadow: var(--card-shadow) !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
 }
 
 .nav-container {
@@ -36,9 +36,9 @@
 
 .logo-badge {
     background: rgba(255, 255, 255, 0.12) !important;
-    border-radius: 14px !important;
+    border-radius: var(--radius-control, 6px) !important;
     padding: 10px !important;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2) !important;
+    box-shadow: none !important;
 }
 
 .logo-badge img {
@@ -89,19 +89,18 @@
 }
 
 .nav-menu a:hover {
-    background: rgba(255, 255, 255, 0.15) !important;
-    transform: scale(0.95) !important;
+    background: var(--state-hover) !important;
     animation: none !important;
 }
 
 .nav-menu a:active {
-    transform: scale(0.92) !important;
+    background: var(--brand-teal-soft) !important;
     animation: none !important;
 }
 
 .nav-menu a.active {
-    background: rgba(var(--color-accent-rgb), 0.3) !important;
-    box-shadow: 0 0 25px rgba(var(--color-accent-rgb), 0.4) !important;
+    background: var(--brand-teal-soft) !important;
+    box-shadow: none !important;
 }
 
 .nav-menu a.active::before {
@@ -110,16 +109,15 @@
 
 /* Enhanced Signup Button */
 .nav-link-signup {
-    background: linear-gradient(135deg, var(--color-secondary) 0%, var(--color-secondary-dark) 100%) !important;
-    box-shadow: 0 4px 20px rgba(var(--color-secondary-rgb), 0.5) !important;
+    background: var(--brand-teal) !important;
+    box-shadow: none !important;
     font-weight: 700 !important;
     padding: 0.7rem 1.5rem !important;
 }
 
 .nav-link-signup:hover {
-    background: linear-gradient(135deg, var(--color-secondary-light) 0%, var(--color-secondary) 100%) !important;
-    box-shadow: 0 6px 25px rgba(var(--color-secondary-rgb), 0.6) !important;
-    transform: translateY(-3px) !important;
+    background: var(--brand-teal-hover) !important;
+    box-shadow: none !important;
 }
 
 .nav-link-signup::before {
@@ -129,11 +127,11 @@
 /* Enhanced Search Dropdown */
 .search-dropdown-menu {
     min-width: 900px !important;
-    background: linear-gradient(135deg, #ffffff 0%, #f9fafb 100%) !important;
-    border-radius: 24px !important;
-    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
+    background: var(--bg-surface) !important;
+    border-radius: var(--radius-panel, 8px) !important;
+    box-shadow: var(--card-shadow) !important;
     padding: 2.5rem !important;
-    border: 2px solid rgba(var(--color-accent-rgb), 0.15) !important;
+    border: 1px solid var(--border-subtle) !important;
     left: 50% !important;
     transform: translateX(-50%) !important;
 }
@@ -146,10 +144,7 @@
     padding-bottom: 1.5rem !important;
     border-bottom: 3px solid var(--color-accent) !important;
     letter-spacing: 0.03em !important;
-    background: linear-gradient(90deg, var(--color-primary) 0%, var(--color-secondary) 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    color: var(--brand-teal);
 }
 
 .search-dropdown-category {
@@ -174,9 +169,9 @@
 
 .search-dropdown-item {
     padding: 1.25rem 1.5rem !important;
-    border-radius: 14px !important;
-    background: white !important;
-    border: 2px solid var(--color-gray-200) !important;
+    border-radius: var(--radius-card, 8px) !important;
+    background: var(--bg-surface) !important;
+    border: 1px solid var(--border-subtle) !important;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
     position: relative;
     overflow: hidden;
@@ -195,9 +190,9 @@
 }
 
 .search-dropdown-item:hover {
-    border-color: var(--color-accent) !important;
-    transform: translateY(-4px) !important;
-    box-shadow: 0 10px 30px rgba(var(--color-accent-rgb), 0.3) !important;
+    border-color: var(--border-strong) !important;
+    background: var(--state-hover) !important;
+    box-shadow: var(--card-shadow) !important;
 }
 
 .search-dropdown-item:hover::before {
@@ -228,9 +223,8 @@
 }
 
 .user-avatar-btn:hover {
-    transform: scale(1.12) !important;
-    box-shadow: 0 0 25px rgba(var(--color-accent-rgb), 0.6) !important;
-    border-color: var(--color-accent) !important;
+    box-shadow: none !important;
+    border-color: var(--border-strong) !important;
 }
 
 .user-avatar {
@@ -247,11 +241,11 @@
 
 .user-dropdown-menu {
     min-width: 260px !important;
-    background: linear-gradient(135deg, #ffffff 0%, #f9fafb 100%) !important;
-    border-radius: 18px !important;
-    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.3) !important;
+    background: var(--bg-surface) !important;
+    border-radius: var(--radius-panel, 8px) !important;
+    box-shadow: var(--card-shadow) !important;
     padding: 1rem !important;
-    border: 2px solid rgba(var(--color-accent-rgb), 0.15) !important;
+    border: 1px solid var(--border-subtle) !important;
     top: calc(100% + 1.25rem) !important;
 }
 
@@ -343,11 +337,7 @@
 }
 
 .home-hero-title-accent {
-    background: linear-gradient(90deg, var(--color-accent) 0%, var(--color-accent-light) 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-    filter: drop-shadow(0 4px 15px rgba(var(--color-accent-rgb), 0.5));
+    color: var(--brand-teal);
     display: block;
     margin-top: 0.5rem;
 }
@@ -371,8 +361,8 @@
     padding: 1rem 2.5rem !important;
     font-size: 1.05rem !important;
     font-weight: 700 !important;
-    border-radius: 14px !important;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    border-radius: var(--radius-control, 6px) !important;
+    transition: background-color 150ms ease, border-color 150ms ease !important;
     position: relative;
     overflow: hidden;
 }
@@ -393,13 +383,13 @@
 }
 
 .home-hero-btn-primary {
-    background: linear-gradient(135deg, var(--color-secondary) 0%, var(--color-secondary-dark) 100%) !important;
-    box-shadow: 0 6px 25px rgba(var(--color-secondary-rgb), 0.5) !important;
+    background: var(--brand-teal) !important;
+    box-shadow: none !important;
 }
 
 .home-hero-btn-primary:hover {
-    transform: translateY(-4px) !important;
-    box-shadow: 0 10px 35px rgba(var(--color-secondary-rgb), 0.6) !important;
+    background: var(--brand-teal-hover) !important;
+    box-shadow: none !important;
 }
 
 .home-hero-btn-secondary {
@@ -417,11 +407,11 @@
 
 /* Enhanced Feature Cards with beautiful hover effects */
 .feature-card {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, white 100%) !important;
-    border: 2px solid var(--color-gray-200) !important;
-    border-radius: 24px !important;
-    padding: 3rem 2.5rem !important;
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    background: var(--bg-surface) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-card, 8px) !important;
+    padding: 2rem !important;
+    transition: border-color 150ms ease, background-color 150ms ease !important;
     position: relative;
     overflow: hidden;
     display: flex;
@@ -443,9 +433,9 @@
 }
 
 .feature-card:hover {
-    transform: translateY(-12px) scale(1.02) !important;
-    box-shadow: 0 25px 60px rgba(var(--color-accent-rgb), 0.3) !important;
-    border-color: var(--color-accent) !important;
+    background: var(--state-hover) !important;
+    box-shadow: var(--card-shadow) !important;
+    border-color: var(--border-strong) !important;
 }
 
 .feature-card:hover::before {
@@ -467,9 +457,8 @@
 }
 
 .feature-card:hover .feature-icon-wrapper {
-    background: linear-gradient(135deg, rgba(var(--color-accent-rgb), 0.2) 0%, rgba(var(--color-secondary-rgb), 0.15) 100%);
-    transform: scale(1.1) rotate(10deg);
-    box-shadow: 0 10px 30px rgba(var(--color-accent-rgb), 0.3);
+    background: var(--brand-teal-soft);
+    box-shadow: none;
 }
 
 .feature-icon {
@@ -481,7 +470,7 @@
 }
 
 .feature-card:hover .feature-icon {
-    transform: scale(1.1) !important;
+    color: var(--brand-teal) !important;
 }
 
 .feature-card h3 {
@@ -503,18 +492,17 @@
 
 /* Enhanced Place Cards */
 .place-card {
-    background: white !important;
-    border-radius: 18px !important;
+    background: var(--bg-surface) !important;
+    border-radius: var(--radius-card, 8px) !important;
     overflow: hidden !important;
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1) !important;
-    border: 2px solid var(--color-gray-200) !important;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08) !important;
+    transition: border-color 150ms ease, box-shadow 150ms ease !important;
+    border: 1px solid var(--border-subtle) !important;
+    box-shadow: var(--card-shadow) !important;
 }
 
 .place-card:hover {
-    transform: translateY(-8px) scale(1.02) !important;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2) !important;
-    border-color: var(--color-accent) !important;
+    box-shadow: var(--card-shadow) !important;
+    border-color: var(--border-strong) !important;
 }
 
 .place-card-image {
@@ -532,7 +520,7 @@
 }
 
 .place-card:hover .place-card-image img {
-    transform: scale(1.1) !important;
+    opacity: 0.96 !important;
 }
 
 /* Placeholder for images - Beautiful minimal design */
@@ -661,10 +649,10 @@ select {
 .form-control:focus,
 .form-select:focus,
 input:focus,
-select:focus {
-    border-color: var(--color-accent) !important;
-    box-shadow: 0 0 0 4px rgba(var(--color-accent-rgb), 0.15) !important;
-    outline: none !important;
+select:focus-visible {
+    border-color: var(--brand-teal) !important;
+    outline: 2px solid var(--state-focus-ring) !important;
+    outline-offset: 2px !important;
 }
 
 /* Enhanced Buttons */
@@ -692,16 +680,15 @@ button[type="submit"]:hover {
 
 /* Enhanced Cards & Containers */
 .card {
-    border-radius: 18px !important;
-    border: 2px solid var(--color-gray-200) !important;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08) !important;
-    transition: all 0.3s ease !important;
+    border-radius: var(--radius-card, 8px) !important;
+    border: 1px solid var(--border-subtle) !important;
+    box-shadow: var(--card-shadow) !important;
+    transition: border-color 150ms ease, box-shadow 150ms ease !important;
 }
 
 .card:hover {
-    transform: translateY(-5px) !important;
-    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15) !important;
-    border-color: var(--color-accent) !important;
+    box-shadow: var(--card-shadow) !important;
+    border-color: var(--border-strong) !important;
 }
 
 /* Better spacing for sections */
@@ -800,10 +787,10 @@ html {
 }
 
 .pricing-card {
-    background: white !important;
-    border-radius: 24px !important;
-    padding: 3rem 2.5rem !important;
-    border: 2px solid var(--color-gray-200) !important;
+    background: var(--bg-surface) !important;
+    border-radius: var(--radius-card, 8px) !important;
+    padding: 2rem !important;
+    border: 1px solid var(--border-subtle) !important;
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1) !important;
     position: relative;
     overflow: hidden;
@@ -822,9 +809,8 @@ html {
 }
 
 .pricing-card:hover {
-    transform: translateY(-8px) !important;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.15) !important;
-    border-color: var(--color-accent) !important;
+    box-shadow: var(--card-shadow) !important;
+    border-color: var(--border-strong) !important;
 }
 
 .pricing-card:hover::before {
@@ -832,9 +818,8 @@ html {
 }
 
 .pricing-card-featured {
-    border-color: var(--color-accent) !important;
-    box-shadow: 0 10px 40px rgba(var(--color-accent-rgb), 0.2) !important;
-    transform: scale(1.05) !important;
+    border-color: var(--brand-teal) !important;
+    box-shadow: var(--card-shadow) !important;
 }
 
 .pricing-card-featured::before {
@@ -885,9 +870,9 @@ html {
 
 /* Enhanced Table Styles */
 .table {
-    border-radius: 16px !important;
+    border-radius: var(--radius-card, 8px) !important;
     overflow: hidden;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08) !important;
+    box-shadow: var(--card-shadow) !important;
 }
 
 .table thead {
@@ -908,8 +893,7 @@ html {
 }
 
 .table tbody tr:hover {
-    background: rgba(var(--color-accent-rgb), 0.05) !important;
-    transform: scale(1.01) !important;
+    background: var(--state-hover) !important;
 }
 
 .table tbody td {
@@ -987,18 +971,17 @@ html {
 /* Enhanced Summary/Stats Cards */
 .summary-card,
 .stats-card {
-    background: white !important;
-    border-radius: 18px !important;
-    padding: 2rem !important;
-    border: 2px solid var(--color-gray-200) !important;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08) !important;
-    transition: all 0.3s ease !important;
+    background: var(--bg-surface) !important;
+    border-radius: var(--radius-card, 8px) !important;
+    padding: 1.5rem !important;
+    border: 1px solid var(--border-subtle) !important;
+    box-shadow: var(--card-shadow) !important;
+    transition: border-color 150ms ease !important;
 }
 
 .summary-card:hover,
 .stats-card:hover {
-    transform: translateY(-5px) !important;
-    box-shadow: 0 15px 40px rgba(var(--color-accent-rgb), 0.2) !important;
-    border-color: var(--color-accent) !important;
+    box-shadow: var(--card-shadow) !important;
+    border-color: var(--border-strong) !important;
 }
 
