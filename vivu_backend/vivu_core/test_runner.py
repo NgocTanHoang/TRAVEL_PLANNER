@@ -31,6 +31,15 @@ class OfflineDiscoverRunner(DiscoverRunner):
                 stack.enter_context(patch("langsmith.utils.tracing_is_enabled", return_value=False))
             except Exception:
                 pass
+            try:
+                from chromadb.utils.embedding_functions.onnx_mini_lm_l6_v2 import ONNXMiniLM_L6_V2  # noqa: F401
+                stack.enter_context(patch.object(
+                    ONNXMiniLM_L6_V2,
+                    "_download",
+                    side_effect=RuntimeError("ChromaDB ONNX model download disabled in offline Django tests."),
+                ))
+            except Exception:
+                pass
 
             def _block_http(*args, **kwargs):
                 req = args[1] if len(args) > 1 else (args[0] if args else kwargs.get("request"))
