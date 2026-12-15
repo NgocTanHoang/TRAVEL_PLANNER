@@ -25,6 +25,11 @@ class OfflineDiscoverRunner(DiscoverRunner):
             ))
             stack.enter_context(patch.dict(os.environ, offline_env))
             stack.enter_context(patch("utils.cache.get_redis_client", return_value=None))
+            try:
+                import langsmith.utils  # noqa: F401
+                stack.enter_context(patch("langsmith.utils.tracing_is_enabled", return_value=False))
+            except Exception:
+                pass
             guards = [
                 stack.enter_context(patch(send, side_effect=AssertionError(
                     "Network calls are disabled in Django tests. Stub the client for this test."

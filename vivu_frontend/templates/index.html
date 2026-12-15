@@ -117,7 +117,7 @@
         <video id="hero-video-intro" autoplay muted playsinline preload="auto" poster="{% static 'img/hero_poster.jpg' %}" aria-hidden="true" class="hero-video-el absolute inset-0 w-full h-full object-cover pointer-events-none" style="opacity: 1; z-index: 2;">
             <source src="{% static 'img/hero_intro.mp4' %}" type="video/mp4">
         </video>
-        <video id="hero-video-main" muted loop playsinline preload="none" data-src="{% static 'img/hero_main.mp4' %}" aria-hidden="true" class="hero-video-el absolute inset-0 w-full h-full object-cover pointer-events-none" style="opacity: 0; z-index: 1; transition: opacity 0.35s ease;"></video>
+        <video id="hero-video-main" muted playsinline preload="none" data-src="{% static 'img/hero_main_1.mp4' %}" data-src-next="{% static 'img/hero_main_2.mp4' %}" aria-hidden="true" class="hero-video-el absolute inset-0 w-full h-full object-cover pointer-events-none" style="opacity: 0; z-index: 1; transition: opacity 0.35s ease;"></video>
 
         <div id="hero-video-mask" class="hero-cinematic-fade absolute inset-0 z-10 pointer-events-none"></div>
         <div id="hero-video-glow" class="absolute inset-0 z-10 pointer-events-none bg-[radial-gradient(circle_at_20%_25%,rgba(36,158,150,0.22),transparent_34%),radial-gradient(circle_at_80%_18%,rgba(223,182,100,0.12),transparent_26%)]"></div>
@@ -619,6 +619,18 @@
             heroMain.addEventListener("canplay", () => {
                 if (!handedOver && waitingForMain) {
                     performHandover();
+                }
+            });
+
+            const mainClips = [heroMain.dataset.src, heroMain.dataset.srcNext].filter(Boolean);
+            let mainClipIndex = 0;
+            heroMain.addEventListener("ended", () => {
+                if (mainClips.length === 0) return;
+                mainClipIndex = (mainClipIndex + 1) % mainClips.length;
+                heroMain.src = mainClips[mainClipIndex];
+                const nextPlay = heroMain.play();
+                if (nextPlay && typeof nextPlay.catch === "function") {
+                    nextPlay.catch(() => {});
                 }
             });
 
