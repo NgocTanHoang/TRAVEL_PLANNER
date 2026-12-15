@@ -301,6 +301,12 @@ TAVILY_API_KEY = os.getenv('TAVILY_API_KEY', '')
 # SerpAPI (Optional - for Google Flights, Hotels, Restaurants search)
 SERPAPI_API_KEY = os.getenv('SERPAPI_API_KEY', '')
 
+# Search Quota & Live Search Guardrails
+TAVILY_DAILY_CAP = int(os.getenv('TAVILY_DAILY_CAP', '25'))
+SERPAPI_DAILY_CAP = int(os.getenv('SERPAPI_DAILY_CAP', '6'))
+SERPAPI_RESERVED_PRICING_CALLS = int(os.getenv('SERPAPI_RESERVED_PRICING_CALLS', '2'))
+VIVU_DISABLE_LIVE_SEARCH = os.getenv('VIVU_DISABLE_LIVE_SEARCH', '').strip() == '1'
+
 # Vector DB (Optional - for RAG)
 VECTOR_DB_PATH = CHROMA_PERSIST_DIRECTORY
 

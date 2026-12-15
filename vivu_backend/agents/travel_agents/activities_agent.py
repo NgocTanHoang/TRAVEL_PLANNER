@@ -409,11 +409,14 @@ class ActivitiesAgent(BaseAgent):
                         module='planner',
                         endpoint='/api/v1/travel-plans/',
                         timeout_seconds=4.0,
-                        max_results=3,
+                        max_results=4,
                     )
                     if web_hits:
                         state['web_grounding_results'] = web_hits
                         state['web_grounding_reason'] = web_reason
+                        state['web_grounding_source'] = web_hits[0].get('search_source', 'tavily')
+                    else:
+                        state['web_grounding_source'] = 'internal_fallback'
             except Exception as web_exc:
                 logger.debug("Conditional Tavily web grounding skipped: %s", web_exc)
 
@@ -437,7 +440,7 @@ class ActivitiesAgent(BaseAgent):
             # Tìm kiếm nhà hàng - Ưu tiên SQLite DiaDiem thật (có tọa độ), sau đó SerpApi / Vector DB
             restaurants = await self._query_restaurants_from_db(destination, resolved_province)
 
-            if len(restaurants) < 6:
+            if len(restaurants) < 3:
                 tools_restaurants = self.activities_tools.search_restaurants(
                     destination=destination
                 )

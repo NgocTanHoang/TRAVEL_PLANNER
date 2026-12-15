@@ -86,7 +86,7 @@ class AccommodationTools:
         api_chain = []
         
         # Ưu tiên 1: SerpAPI (Google Hotels) - chính xác nhất
-        if self.serpapi and self.serpapi.api_key:
+        if self.serpapi and self.serpapi._get_api_key():
             api_chain.append(('serpapi', self._search_via_serpapi))
         
         # Ưu tiên 2: Travelpayouts API
@@ -160,8 +160,8 @@ class AccommodationTools:
         Raises:
             Exception: Nếu API call thất bại
         """
-        if not self.serpapi or not self.serpapi.api_key:
-            raise Exception("SerpAPI not configured")
+        if not self.serpapi or not self.serpapi._get_api_key():
+            return []
         
         serpapi_result = self.serpapi.search_hotels(
             city, check_in, check_out, guests
@@ -189,11 +189,14 @@ class AccommodationTools:
                     'hotel_class': hotel.get('hotel_class', ''),
                     'latitude': hotel.get('latitude'),
                     'longitude': hotel.get('longitude'),
-                    'source': 'serpapi'
+                    'source': 'serpapi',
+                    'price_source': 'live',
+                    'search_source': 'serpapi',
                 })
             return hotels
         
-        raise Exception(f"SerpAPI returned no hotels: {serpapi_result.get('error', 'Unknown error')}")
+        logger.info("SerpAPI hotels unavailable (%s); falling back to local data.", serpapi_result.get('error', 'no_results'))
+        return []
     
     def _search_via_api(
         self,
@@ -236,7 +239,9 @@ class AccommodationTools:
                 'stars': hotel.get('stars', 0),
                 'rating': hotel.get('rating', 0),
                 'address': hotel.get('address', ''),
-                'source': 'fallback'
+                'source': 'fallback',
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
             }
             result.append(hotel_data)
         

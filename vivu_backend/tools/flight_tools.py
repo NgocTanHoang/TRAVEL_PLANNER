@@ -158,7 +158,7 @@ class FlightTools:
             api_chain.append(('flightapi', self._search_via_flightapi))
         
         # Ưu tiên 3: SerpAPI (Google Flights) - fallback nếu FlightAPI không khả dụng
-        if self.serpapi and self.serpapi.api_key:
+        if self.serpapi and self.serpapi._get_api_key():
             api_chain.append(('serpapi', self._search_via_serpapi))
         
         # Ưu tiên 4: Travelpayouts API
@@ -246,8 +246,8 @@ class FlightTools:
         """
         Tìm kiếm qua SerpAPI (Google Flights)
         """
-        if not self.serpapi or not self.serpapi.api_key:
-            raise Exception("SerpAPI not configured")
+        if not self.serpapi or not self.serpapi._get_api_key():
+            return {}
         
         serpapi_result = self.serpapi.search_flights(
             origin_iata, dest_iata, departure_date, return_date
@@ -270,6 +270,7 @@ class FlightTools:
                 'passengers': passengers,
                 'source': 'serpapi',
                 'price_source': normalize_price_source('serpapi'),
+                'search_source': 'serpapi',
                 'airline': best_flight.get('airline', 'Unknown'),
                 'flight_number': best_flight.get('flight_number', ''),
                 'duration': best_flight.get('duration', 0),
@@ -280,7 +281,8 @@ class FlightTools:
                 ]
             }
         
-        raise Exception(f"SerpAPI returned no valid flights: {serpapi_result.get('error', 'Unknown error')}")
+        logger.info("SerpAPI flights unavailable (%s); falling back to estimate.", serpapi_result.get('error', 'no_results'))
+        return {}
     
     def _search_via_flightapi(
         self,
@@ -638,6 +640,7 @@ class FlightTools:
             'passengers': passengers,
             'source': 'estimated',
             'price_source': 'estimated',
+            'search_source': 'internal_fallback',
             'base_price_per_person': base_price
         }
 

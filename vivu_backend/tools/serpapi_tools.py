@@ -8,12 +8,92 @@ SerpAPI Tools - Công cụ search Google qua SerpAPI
 
 import os
 import logging
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Tuple
 from datetime import datetime, timedelta
 import concurrent.futures
+from unittest.mock import NonCallableMock
+
+from services.search_quota_guard import (
+    get_search_quota_guard,
+    normalize_canonical_location,
+    normalize_search_cache_text,
+)
 
 logger = logging.getLogger(__name__)
 EXTERNAL_API_TIMEOUT_SECONDS = 5.0
+SERPAPI_CACHE_TTL_SECONDS = 86400  # 24 hours
+SERPAPI_NOISE_KEYS = frozenset(
+    {"immersive_products", "related_questions", "refine_search_filters", "pagination", "perspectives"}
+)
+_CANONICAL_CATEGORIES = frozenset({"dia_danh", "nha_hang", "khach_san", "giai_tri", "mua_sam"})
+
+_HOTEL_KEYWORDS = (
+    "hotel", "resort", "homestay", "hostel", "motel", "villa", "lodging",
+    "guest house", "apartment", "khach san", "nha nghi", "luu tru",
+)
+_RESTAURANT_KEYWORDS = (
+    "restaurant", "cafe", "coffee", "bistro", "bakery", "bar", "pub", "seafood",
+    "dining", "food", "eatery", "bbq", "buffet", "nha hang", "quan an", "ca phe",
+    "am thuc", "hai san", "pho", "bun", "com", "lau", "nuong",
+)
+_SHOPPING_KEYWORDS = (
+    "mall", "market", "shopping", "store", "boutique", "supermarket", "souvenir",
+    "cho", "trung tam thuong mai", "mua sam", "cua hang",
+)
+_ENTERTAINMENT_KEYWORDS = (
+    "amusement", "theme park", "water park", "cinema", "theater", "zoo",
+    "aquarium", "club", "karaoke", "spa", "wellness", "giai tri", "cong vien nuoc",
+    "khu vui choi", "cap treo", "sun world", "vinwonders",
+)
+_LANDMARK_KEYWORDS = (
+    "landmark", "tourist attraction", "museum", "temple", "pagoda", "beach",
+    "mountain", "park", "historical", "monument", "bridge", "waterfall", "cave",
+    "bay", "island", "bao tang", "chua", "den", "bai bien", "nui", "thac",
+    "di tich", "danh lam", "cau",
+)
+
+
+def validate_vietnam_coordinates(lat: Any, lon: Any) -> Tuple[Optional[float], Optional[float]]:
+    """Return validated (lat, lon) within Vietnam bounds, else (None, None)."""
+    try:
+        if lat is None or lon is None or lat == "" or lon == "":
+            return None, None
+        lat_f = float(lat)
+        lon_f = float(lon)
+    except (TypeError, ValueError):
+        return None, None
+    if 8.0 <= lat_f <= 24.0 and 102.0 <= lon_f <= 110.5:
+        return lat_f, lon_f
+    return None, None
+
+
+def map_serpapi_type_to_category(
+    raw_type: Any,
+    title: Any = "",
+    description: Any = "",
+    default_category: str = "dia_danh",
+) -> str:
+    """Deterministically map SerpAPI place type/metadata into Vi Vu's 5 canonical categories."""
+    fallback = default_category if default_category in _CANONICAL_CATEGORIES else "dia_danh"
+    candidates = [
+        normalize_search_cache_text(raw_type),
+        normalize_search_cache_text(f"{title or ''} {description or ''}"),
+    ]
+    for text in candidates:
+        if not text:
+            continue
+        padded = f" {text} "
+        if any(f" {kw} " in padded or kw in text for kw in _HOTEL_KEYWORDS):
+            return "khach_san"
+        if any(f" {kw} " in padded or kw in text for kw in _SHOPPING_KEYWORDS):
+            return "mua_sam"
+        if any(f" {kw} " in padded or kw in text for kw in _RESTAURANT_KEYWORDS):
+            return "nha_hang"
+        if any(f" {kw} " in padded or kw in text for kw in _ENTERTAINMENT_KEYWORDS):
+            return "giai_tri"
+        if any(f" {kw} " in padded or kw in text for kw in _LANDMARK_KEYWORDS):
+            return "dia_danh"
+    return fallback
 
 # Lazy import để tránh lỗi nếu chưa cài đặt
 try:
@@ -36,13 +116,148 @@ class SerpAPITools:
     """Công cụ sử dụng SerpAPI để search Google"""
     
     def __init__(self):
-        self.api_key = os.getenv('SERPAPI_API_KEY', '')
+        self.api_key = os.getenv('SERPAPI_API_KEY', '').strip()
         
         if not self.api_key:
             logger.warning("SERPAPI_API_KEY not set. SerpAPI tools will be disabled.")
         
         if not SERPAPI_AVAILABLE:
             logger.warning("serpapi package not installed. SerpAPI tools will be disabled.")
+
+    def _get_api_key(self) -> str:
+        return (self.api_key or os.getenv('SERPAPI_API_KEY', '')).strip()
+
+    def _get_live_target(self) -> Any:
+        if isinstance(self._run_search_with_timeout, NonCallableMock):
+            return self._run_search_with_timeout
+        return GoogleSearch if SERPAPI_AVAILABLE else None
+
+    @staticmethod
+    def extract_local_places(
+        payload: Dict[str, Any],
+        target_location: str = "",
+        default_category: str = "dia_danh",
+    ) -> List[Dict[str, Any]]:
+        """Extract local_results.places into Vi Vu DIADIEM-compatible dicts without crawling."""
+        if not isinstance(payload, dict):
+            return []
+        raw_local = payload.get("local_results")
+        if isinstance(raw_local, dict):
+            places_raw = raw_local.get("places") or []
+        elif isinstance(raw_local, list):
+            places_raw = raw_local
+        else:
+            places_raw = []
+
+        target_clean = str(target_location or "").strip()
+        target_canon = normalize_canonical_location(target_clean)
+        extracted: List[Dict[str, Any]] = []
+
+        for place in places_raw:
+            if not isinstance(place, dict):
+                continue
+            title = str(place.get("title") or "").strip()
+            if not title:
+                continue
+
+            description = str(place.get("description") or place.get("snippet") or "").strip()
+            raw_addr = str(place.get("address") or "").strip()
+            if raw_addr and target_clean and target_canon and target_canon not in normalize_search_cache_text(raw_addr):
+                full_addr = f"{raw_addr}, {target_clean}"
+            else:
+                full_addr = raw_addr or target_clean
+
+            gps = place.get("gps_coordinates") if isinstance(place.get("gps_coordinates"), dict) else {}
+            lat, lon = validate_vietnam_coordinates(gps.get("latitude"), gps.get("longitude"))
+
+            rating_val = place.get("rating")
+            try:
+                rating = float(rating_val) if rating_val is not None and rating_val != "" else None
+            except (TypeError, ValueError):
+                rating = None
+
+            reviews_val = place.get("reviews")
+            try:
+                reviews = int(reviews_val) if reviews_val is not None and reviews_val != "" else None
+            except (TypeError, ValueError):
+                reviews = None
+
+            category = map_serpapi_type_to_category(
+                place.get("type"),
+                title=title,
+                description=description,
+                default_category=default_category,
+            )
+            price_tier = str(place.get("price") or place.get("price_level") or "").strip()
+
+            extracted.append({
+                "tenDiaDiem": title,
+                "name": title,
+                "loaiDiaDiem": category,
+                "category": category,
+                "diaChi": full_addr,
+                "address": full_addr,
+                "viDo": lat,
+                "kinhDo": lon,
+                "latitude": lat,
+                "longitude": lon,
+                "moTa": description,
+                "description": description,
+                "danhGiaTrungBinh": rating,
+                "rating": rating,
+                "soLuotDanhGia": reviews,
+                "reviews": reviews,
+                "giaVe": None,
+                "price_status": "unknown",
+                "price_tier": price_tier,
+                "price_level": price_tier,
+                "gioMoCua": "",
+                "gioDongCua": "",
+                "dienThoai": "",
+                "website": "",
+                "link": "",
+                "thumbnail": str(place.get("thumbnail") or "").strip(),
+                "source": "serpapi_local",
+                "is_grounded_db": False,
+                "place_id": None,
+                "maDiaDiem": None,
+            })
+
+        return extracted
+
+    @staticmethod
+    def extract_organic_results(payload: Dict[str, Any], num_results: int = 4) -> List[Dict[str, Any]]:
+        """Extract top organic_results into citation-backed snippets, ignoring noise blocks."""
+        if not isinstance(payload, dict):
+            return []
+        bounded_num = max(1, min(10, int(num_results or 4)))
+        organic_raw = payload.get("organic_results") or []
+        if not isinstance(organic_raw, list):
+            return []
+
+        items: List[Dict[str, Any]] = []
+        for item in organic_raw:
+            if len(items) >= bounded_num:
+                break
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            link = str(item.get("link") or "").strip()
+            snippet = str(item.get("snippet") or "").strip()
+            if not title or not link:
+                continue
+            items.append({
+                "title": title,
+                "url": link,
+                "link": link,
+                "citation_url": link,
+                "snippet": snippet[:320],
+                "source": "serpapi_web",
+                "search_source": "serpapi",
+                "place_id": None,
+                "maDiaDiem": None,
+            })
+        return items
 
     def _run_search_with_timeout(self, params: Dict[str, Any]) -> Dict[str, Any]:
         def _execute() -> Dict[str, Any]:
@@ -78,30 +293,55 @@ class SerpAPITools:
         Returns:
             Dict với flights data từ SerpAPI
         """
-        if not self.api_key or not SERPAPI_AVAILABLE:
-            return {
-                'error': 'SerpAPI not configured',
-                'flights': []
-            }
-        
-        # Check cache first (cache for 6 hours - flight prices change frequently)
+        origin_norm = str(origin or '').strip().upper()
+        dest_norm = str(destination or '').strip().upper()
+        dep_norm = str(departure_date or '').strip()
+        ret_norm = str(return_date or '').strip()
+
+        # Check cache first (24h TTL -> 0 quota cost on repeat/step switch)
+        cache_key = None
         if CACHE_AVAILABLE:
-            cache_key = generate_cache_key('serpapi_flights', origin, destination, departure_date, return_date)
+            cache_key = generate_cache_key('serpapi_flights', origin_norm, dest_norm, dep_norm, ret_norm)
             cached_result = cache_get(cache_key)
             if cached_result:
-                logger.debug(f"Cache hit for flights: {origin} -> {destination} on {departure_date}")
+                logger.debug(f"Cache hit for flights: {origin_norm} -> {dest_norm} on {dep_norm}")
                 return cached_result
-        
+
+        api_key = self._get_api_key()
+        if not api_key or not SERPAPI_AVAILABLE:
+            return {
+                'status': 'fallback',
+                'error': 'SerpAPI not configured',
+                'flights': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
+            }
+
+        allowed, quota_reason = get_search_quota_guard().consume(
+            'serpapi',
+            purpose='pricing',
+            target_callable=self._get_live_target(),
+        )
+        if not allowed:
+            logger.info("SerpAPI flights skipped (%s); using fallback estimate.", quota_reason)
+            return {
+                'status': 'fallback',
+                'error': quota_reason,
+                'flights': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
+            }
+
         try:
             params = {
                 "engine": "google_flights",
-                "departure_id": origin,
-                "arrival_id": destination,
-                "outbound_date": departure_date,
+                "departure_id": origin_norm,
+                "arrival_id": dest_norm,
+                "outbound_date": dep_norm,
                 "currency": currency,
                 "hl": language,
                 "gl": country,
-                "api_key": self.api_key
+                "api_key": api_key
             }
             
             if return_date:
@@ -192,27 +432,34 @@ class SerpAPITools:
                 'flights': best_flights,
                 'lowest_price': flights_data.get('price_insights', {}).get('lowest_price', 0),
                 'typical_price_range': flights_data.get('price_insights', {}).get('typical_price_range', []),
+                'price_source': 'live',
+                'search_source': 'serpapi',
                 'raw_data': flights_data
             }
             
-            # Cache result for 6 hours
-            if CACHE_AVAILABLE:
-                cache_key = generate_cache_key('serpapi_flights', origin, destination, departure_date, return_date)
-                cache_set(cache_key, result, ttl=86400)
+            # Cache result for 24 hours
+            if CACHE_AVAILABLE and cache_key:
+                cache_set(cache_key, result, ttl=SERPAPI_CACHE_TTL_SECONDS)
             
             return result
             
         except concurrent.futures.TimeoutError:
             logger.error("SerpAPI flights timeout sau %.1f giây", EXTERNAL_API_TIMEOUT_SECONDS)
             return {
+                'status': 'fallback',
                 'error': f'SerpAPI timeout sau {EXTERNAL_API_TIMEOUT_SECONDS:.1f} giây',
-                'flights': []
+                'flights': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
             }
         except Exception as e:
             logger.error(f"SerpAPI flights search error: {e}", exc_info=True)
             return {
+                'status': 'fallback',
                 'error': str(e),
-                'flights': []
+                'flights': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
             }
     
     def search_hotels(
@@ -240,30 +487,56 @@ class SerpAPITools:
         Returns:
             Dict với hotels data từ SerpAPI
         """
-        # Check cache first (cache for 6 hours - hotel prices change frequently)
+        loc_norm = normalize_canonical_location(location)
+        checkin_norm = str(check_in or '').strip()
+        checkout_norm = str(check_out or '').strip()
+        adults_norm = max(1, int(adults or 2))
+
+        # Check cache first (24h TTL -> 0 quota cost on repeat/step switch)
+        cache_key = None
         if CACHE_AVAILABLE:
-            cache_key = generate_cache_key('serpapi_hotels', location, check_in, check_out, adults)
+            cache_key = generate_cache_key('serpapi_hotels', loc_norm, checkin_norm, checkout_norm, adults_norm)
             cached_result = cache_get(cache_key)
             if cached_result:
-                logger.debug(f"Cache hit for hotels: {location} from {check_in} to {check_out}")
+                logger.debug(f"Cache hit for hotels: {loc_norm} from {checkin_norm} to {checkout_norm}")
                 return cached_result
-        if not self.api_key or not SERPAPI_AVAILABLE:
+
+        api_key = self._get_api_key()
+        if not api_key or not SERPAPI_AVAILABLE:
             return {
+                'status': 'fallback',
                 'error': 'SerpAPI not configured',
-                'hotels': []
+                'hotels': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
+            }
+
+        allowed, quota_reason = get_search_quota_guard().consume(
+            'serpapi',
+            purpose='pricing',
+            target_callable=self._get_live_target(),
+        )
+        if not allowed:
+            logger.info("SerpAPI hotels skipped (%s); using fallback data.", quota_reason)
+            return {
+                'status': 'fallback',
+                'error': quota_reason,
+                'hotels': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
             }
         
         try:
             params = {
                 "engine": "google_hotels",
                 "q": location,
-                "check_in_date": check_in,
-                "check_out_date": check_out,
-                "adults": adults,
+                "check_in_date": checkin_norm,
+                "check_out_date": checkout_norm,
+                "adults": adults_norm,
                 "currency": currency,
                 "hl": language,
                 "gl": country,
-                "api_key": self.api_key
+                "api_key": api_key
             }
             
             results = self._run_search_with_timeout(params)
@@ -389,27 +662,34 @@ class SerpAPITools:
                 'status': 'success',
                 'hotels': hotels,
                 'location': location,
+                'price_source': 'live',
+                'search_source': 'serpapi',
                 'raw_data': results
             }
             
-            # Cache result for 6 hours
-            if CACHE_AVAILABLE:
-                cache_key = generate_cache_key('serpapi_hotels', location, check_in, check_out, adults)
-                cache_set(cache_key, result, ttl=86400)
+            # Cache result for 24 hours
+            if CACHE_AVAILABLE and cache_key:
+                cache_set(cache_key, result, ttl=SERPAPI_CACHE_TTL_SECONDS)
             
             return result
             
         except concurrent.futures.TimeoutError:
             logger.error("SerpAPI hotels timeout sau %.1f giây", EXTERNAL_API_TIMEOUT_SECONDS)
             return {
+                'status': 'fallback',
                 'error': f'SerpAPI timeout sau {EXTERNAL_API_TIMEOUT_SECONDS:.1f} giây',
-                'hotels': []
+                'hotels': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
             }
         except Exception as e:
             logger.error(f"SerpAPI hotels search error: {e}", exc_info=True)
             return {
+                'status': 'fallback',
                 'error': str(e),
-                'hotels': []
+                'hotels': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
             }
     
     def search_restaurants(
@@ -433,33 +713,55 @@ class SerpAPITools:
         Returns:
             Dict với restaurants data từ SerpAPI
         """
-        if not self.api_key or not SERPAPI_AVAILABLE:
-            return {
-                'error': 'SerpAPI not configured',
-                'restaurants': []
-            }
-        
-        # Check cache first (cache for 12 hours - restaurants don't change often)
+        if not query:
+            search_query = f"nhà hàng quán ăn ẩm thực {location}"
+        else:
+            query_lower = query.lower()
+            if not any(keyword in query_lower for keyword in ['nhà hàng', 'quán', 'ăn', 'ẩm thực', 'restaurant', 'food']):
+                search_query = f"nhà hàng {query} {location}"
+            else:
+                search_query = f"{query} {location}"
+
+        # Check cache first (24h TTL)
+        cache_key = None
         if CACHE_AVAILABLE:
-            search_query = query or f"nhà hàng quán ăn ẩm thực {location}"
-            cache_key = generate_cache_key('serpapi_restaurants', location, search_query, num_results)
+            cache_key = generate_cache_key(
+                'serpapi_restaurants',
+                normalize_canonical_location(location),
+                normalize_search_cache_text(query or 'default'),
+                num_results,
+            )
             cached_result = cache_get(cache_key)
             if cached_result:
                 logger.debug(f"Cache hit for restaurants: {location} - {search_query}")
                 return cached_result
+
+        api_key = self._get_api_key()
+        if not api_key or not SERPAPI_AVAILABLE:
+            return {
+                'status': 'fallback',
+                'error': 'SerpAPI not configured',
+                'restaurants': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
+            }
+
+        allowed, quota_reason = get_search_quota_guard().consume(
+            'serpapi',
+            purpose='general',
+            target_callable=self._get_live_target(),
+        )
+        if not allowed:
+            logger.info("SerpAPI restaurants skipped (%s); using internal fallback.", quota_reason)
+            return {
+                'status': 'fallback',
+                'error': quota_reason,
+                'restaurants': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
+            }
         
         try:
-            # Cải thiện query để cụ thể hơn và tránh kết quả không liên quan
-            if not query:
-                search_query = f"nhà hàng quán ăn ẩm thực {location}"
-            else:
-                # Đảm bảo query có từ khóa về nhà hàng/ăn uống
-                query_lower = query.lower()
-                if not any(keyword in query_lower for keyword in ['nhà hàng', 'quán', 'ăn', 'ẩm thực', 'restaurant', 'food']):
-                    search_query = f"nhà hàng {query} {location}"
-                else:
-                    search_query = f"{query} {location}"
-            
             # Từ khóa cần loại bỏ (bệnh viện, cơ sở y tế, v.v.)
             exclude_keywords = [
                 'bệnh viện', 'hospital', 'phòng khám', 'clinic', 'y tế', 'medical',
@@ -475,7 +777,7 @@ class SerpAPITools:
                 "location": location,
                 "hl": language,
                 "gl": country,
-                "api_key": self.api_key,
+                "api_key": api_key,
                 "num": num_results * 2  # Lấy nhiều hơn để filter
             }
             
@@ -483,100 +785,62 @@ class SerpAPITools:
             
             restaurants = []
 
-            # Prefer local_results (Google Local / map pack) when available
-            local_results = results.get('local_results', []) or []
-            for local in local_results:
+            # Prefer local_results.places (or list) extracted via clean schema mapper
+            for local_place in self.extract_local_places(results, target_location=location, default_category='nha_hang'):
                 if len(restaurants) >= num_results:
                     break
-                    
-                title = local.get('title', '').lower()
-                description = (local.get('description') or local.get('snippet', '')).lower()
-                
-                # Filter: Loại bỏ các kết quả không phải nhà hàng
-                if any(exclude in title or exclude in description for exclude in exclude_keywords):
-                    logger.debug(f"Filtered out non-restaurant result: {local.get('title', '')}")
+                title_lower = local_place['tenDiaDiem'].lower()
+                desc_lower = local_place['moTa'].lower()
+                if any(exclude in title_lower or exclude in desc_lower for exclude in exclude_keywords):
+                    logger.debug(f"Filtered out non-restaurant result: {local_place['tenDiaDiem']}")
                     continue
-                
-                gps = local.get('gps_coordinates') or {}
-                links = local.get('links') or {}
-                
-                # Extract price level và convert sang format chuẩn
-                price_level = local.get('price') or local.get('price_level', '')
-                price_level_str = str(price_level).lower()
-                if '₫' in price_level_str or 'đồng' in price_level_str:
-                    # Có thể có giá trong price_level
-                    price_level = price_level_str
-                elif not price_level:
-                    price_level = 'medium'  # Default
-                
-                restaurants.append({
-                    'name': local.get('title', ''),
-                    'description': local.get('description') or local.get('snippet', ''),
-                    'link': local.get('website') or links.get('website', ''),
-                    'rating': local.get('rating', 0),
-                    'reviews': local.get('reviews', 0),
-                    'address': local.get('address', location),
-                    'phone': local.get('phone') or links.get('phone', ''),
-                    'price_level': price_level,
-                    'thumbnail': local.get('thumbnail', ''),
-                    'latitude': gps.get('latitude'),
-                    'longitude': gps.get('longitude'),
-                    'source': 'serpapi_local'
-                })
+                restaurants.append(local_place)
 
             # Parse restaurants from organic results as secondary source
-            organic_results = results.get('organic_results', []) or []
             existing_names = {r.get('name', '').lower() for r in restaurants}
-            
-            for result in organic_results:
+
+            for org in self.extract_organic_results(results, num_results=num_results * 2):
                 if len(restaurants) >= num_results:
                     break
-                    
-                # Extract restaurant info
-                title = result.get('title', '')
-                if not title:
-                    continue
-                    
+                title = org['title']
                 title_lower = title.lower()
                 if title_lower in existing_names:
                     continue
-                
-                snippet = (result.get('snippet', '') or '').lower()
-                
-                # Filter: Loại bỏ các kết quả không phải nhà hàng
-                if any(exclude in title_lower or exclude in snippet for exclude in exclude_keywords):
+                snippet_lower = org['snippet'].lower()
+                if any(exclude in title_lower or exclude in snippet_lower for exclude in exclude_keywords):
                     logger.debug(f"Filtered out non-restaurant result: {title}")
                     continue
-                
-                link = result.get('link', '')
-                
-                # Try to extract rating if available
-                rating = None
-                reviews = None
-                
-                # Check in rich_snippet if available
-                rich_snippet = result.get('rich_snippet', {})
-                if rich_snippet:
-                    top = rich_snippet.get('top', {})
-                    if top:
-                        extensions = top.get('extensions') or []
-                        first_ext = extensions[0] if extensions else None
-                        rating = first_ext
-                        if isinstance(rating, str) and '★' in rating:
-                            try:
-                                rating = float(rating.split('★')[0].strip())
-                            except Exception:
-                                rating = None
-                
+
                 restaurants.append({
+                    'tenDiaDiem': title,
                     'name': title,
-                    'description': result.get('snippet', ''),
-                    'link': link,
-                    'rating': rating,
-                    'reviews': reviews,
+                    'loaiDiaDiem': 'nha_hang',
+                    'category': 'nha_hang',
+                    'diaChi': location,
                     'address': location,
-                    'price_level': 'medium',  # Default nếu không có
-                    'source': 'serpapi'
+                    'viDo': None,
+                    'kinhDo': None,
+                    'latitude': None,
+                    'longitude': None,
+                    'moTa': org['snippet'],
+                    'description': org['snippet'],
+                    'danhGiaTrungBinh': None,
+                    'rating': None,
+                    'soLuotDanhGia': None,
+                    'reviews': None,
+                    'giaVe': None,
+                    'price_status': 'unknown',
+                    'price_tier': '',
+                    'price_level': '',
+                    'gioMoCua': '',
+                    'gioDongCua': '',
+                    'dienThoai': '',
+                    'website': '',
+                    'link': org['url'],
+                    'source': 'serpapi',
+                    'is_grounded_db': False,
+                    'place_id': None,
+                    'maDiaDiem': None,
                 })
                 existing_names.add(title_lower)
 
@@ -584,27 +848,127 @@ class SerpAPITools:
                 'status': 'success',
                 'restaurants': restaurants[:num_results],
                 'location': location,
-                'query': search_query
+                'query': search_query,
+                'search_source': 'serpapi',
             }
             
-            # Cache result for 12 hours
-            if CACHE_AVAILABLE:
-                cache_key = generate_cache_key('serpapi_restaurants', location, search_query, num_results)
-                cache_set(cache_key, result, ttl=43200)
+            # Cache result for 24 hours
+            if CACHE_AVAILABLE and cache_key:
+                cache_set(cache_key, result, ttl=SERPAPI_CACHE_TTL_SECONDS)
             
             return result
             
         except concurrent.futures.TimeoutError:
             logger.error("SerpAPI restaurants timeout sau %.1f giây", EXTERNAL_API_TIMEOUT_SECONDS)
             return {
+                'status': 'fallback',
                 'error': f'SerpAPI timeout sau {EXTERNAL_API_TIMEOUT_SECONDS:.1f} giây',
-                'restaurants': []
+                'restaurants': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
             }
         except Exception as e:
             logger.error(f"SerpAPI restaurants search error: {e}", exc_info=True)
             return {
+                'status': 'fallback',
                 'error': str(e),
-                'restaurants': []
+                'restaurants': [],
+                'price_source': 'estimated',
+                'search_source': 'internal_fallback',
+            }
+
+    def search_web(
+        self,
+        query: str,
+        num_results: int = 4,
+        language: str = "vi",
+        country: str = "vn",
+        location: str = "",
+    ) -> Dict[str, Any]:
+        """Quota-guarded Google organic web search fallback (24h normalized cache)."""
+        clean_query = str(query or '').strip()
+        if not clean_query:
+            return {
+                'status': 'fallback',
+                'results': [],
+                'local_places': [],
+                'search_source': 'internal_fallback',
+                'error': 'empty_query',
+            }
+
+        bounded_num = max(1, min(4, int(num_results or 4)))
+        norm_query = normalize_search_cache_text(clean_query)
+        cache_key = None
+        if CACHE_AVAILABLE:
+            cache_key = generate_cache_key('serpapi_web', norm_query, bounded_num, language, country)
+            cached_result = cache_get(cache_key)
+            if cached_result:
+                logger.debug("Cache hit for SerpAPI web search: %s", norm_query[:50])
+                return cached_result
+
+        api_key = self._get_api_key()
+        if not api_key or not SERPAPI_AVAILABLE:
+            return {
+                'status': 'fallback',
+                'results': [],
+                'local_places': [],
+                'search_source': 'internal_fallback',
+                'error': 'SerpAPI not configured',
+            }
+
+        allowed, quota_reason = get_search_quota_guard().consume(
+            'serpapi',
+            purpose='general',
+            target_callable=self._get_live_target(),
+        )
+        if not allowed:
+            logger.info("SerpAPI web search skipped (%s); using internal fallback.", quota_reason)
+            return {
+                'status': 'fallback',
+                'results': [],
+                'local_places': [],
+                'search_source': 'internal_fallback',
+                'error': quota_reason,
+            }
+
+        try:
+            params = {
+                "engine": "google",
+                "q": clean_query,
+                "hl": language,
+                "gl": country,
+                "num": bounded_num,
+                "api_key": api_key,
+            }
+            raw = self._run_search_with_timeout(params)
+            items = self.extract_organic_results(raw, num_results=bounded_num)
+            local_places = self.extract_local_places(raw, target_location=location)
+
+            result = {
+                'status': 'success',
+                'results': items,
+                'local_places': local_places,
+                'query': clean_query,
+                'search_source': 'serpapi',
+            }
+            if CACHE_AVAILABLE and cache_key and (items or local_places):
+                cache_set(cache_key, result, ttl=SERPAPI_CACHE_TTL_SECONDS)
+            return result
+        except concurrent.futures.TimeoutError:
+            logger.error("SerpAPI web search timeout sau %.1f giây", EXTERNAL_API_TIMEOUT_SECONDS)
+            return {
+                'status': 'fallback',
+                'results': [],
+                'search_source': 'internal_fallback',
+                'error': f'SerpAPI timeout sau {EXTERNAL_API_TIMEOUT_SECONDS:.1f} giây',
+            }
+        except Exception as e:
+            logger.error(f"SerpAPI web search error: {e}", exc_info=True)
+            return {
+                'status': 'fallback',
+                'results': [],
+                'search_source': 'internal_fallback',
+                'error': str(e),
             }
 
 
