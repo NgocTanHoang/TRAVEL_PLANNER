@@ -18,6 +18,7 @@ class OfflineDiscoverRunner(DiscoverRunner):
         offline_env.update(
             PLANNING_USE_LLM="false", LANGCHAIN_TRACING_V2="false",
             LANGSMITH_TRACING="false", ANONYMIZED_TELEMETRY="false",
+            HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
         )
         with ExitStack() as stack:
             stack.enter_context(override_settings(
@@ -30,10 +31,18 @@ class OfflineDiscoverRunner(DiscoverRunner):
                 stack.enter_context(patch("langsmith.utils.tracing_is_enabled", return_value=False))
             except Exception:
                 pass
-            guards = [
-                stack.enter_context(patch(send, side_effect=AssertionError(
+
+            def _block_http(*args, **kwargs):
+                req = args[1] if len(args) > 1 else (args[0] if args else kwargs.get("request"))
+                method = getattr(req, "method", "?")
+                url = getattr(req, "url", req)
+                self.log(f"BLOCKED HTTP CALL: {method} {url}")
+                raise AssertionError(
                     "Network calls are disabled in Django tests. Stub the client for this test."
-                )))
+                )
+
+            guards = [
+                stack.enter_context(patch(send, side_effect=_block_http))
                 for send in ("requests.Session.send", "httpx.Client.send", "httpx.AsyncClient.send")
             ]
             failures = super().run_tests(test_labels, **kwargs)
