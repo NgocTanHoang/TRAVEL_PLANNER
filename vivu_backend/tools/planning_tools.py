@@ -350,9 +350,12 @@ def invoke_candidate_text_with_timeout(
     timeout_seconds: Optional[float] = None,
 ) -> str:
     """Invoke one candidate with a hard timeout in sync contexts."""
+    import contextvars
+
     timeout = timeout_seconds or DEFAULT_PROVIDER_TIMEOUT_SECONDS
+    ctx = contextvars.copy_context()
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    future = executor.submit(invoke_candidate_text, candidate, prompt, temperature)
+    future = executor.submit(ctx.run, invoke_candidate_text, candidate, prompt, temperature)
     try:
         return future.result(timeout=timeout)
     finally:
@@ -366,9 +369,12 @@ def invoke_candidate_structured_with_timeout(
     timeout_seconds: Optional[float] = None,
 ) -> Any:
     """Invoke one structured candidate with a hard timeout in sync contexts."""
+    import contextvars
+
     timeout = timeout_seconds or DEFAULT_PROVIDER_TIMEOUT_SECONDS
+    ctx = contextvars.copy_context()
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    future = executor.submit(invoke_candidate_structured, candidate, prompt, schema_model)
+    future = executor.submit(ctx.run, invoke_candidate_structured, candidate, prompt, schema_model)
     try:
         return future.result(timeout=timeout)
     finally:

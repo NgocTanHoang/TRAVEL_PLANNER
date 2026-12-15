@@ -226,6 +226,7 @@ class ChatView(APIView):
             tool_calls: int = 1,
             tool_ok: int = 1,
             grounding_rate_override=None,
+            search_source: str = 'internal_fallback',
         ) -> None:
             p_tok = math.ceil(len(message.encode('utf-8')) / 4) if message else 0
             c_tok = math.ceil(len((reply_text or '').encode('utf-8')) / 4) if reply_text else 0
@@ -258,9 +259,40 @@ class ChatView(APIView):
                     'source_tag': source_tag,
                     'destination': destination or '',
                     'sources_count': len(sources_list or []),
+                    'search_source': search_source,
                 },
             )
 
+        from config.langsmith_config import get_langsmith_config
+
+        with get_langsmith_config().tracing_scope(
+            tags=['assistant', 'chat'],
+            metadata={'destination': destination or ''},
+            thread_id=conversation_id or history_id,
+        ):
+            return self._execute_chat_post(
+                request=request,
+                message=message,
+                destination=destination,
+                conversation_id=conversation_id,
+                history_id=history_id,
+                use_chatbot=use_chatbot,
+                data=data,
+                _emit_chat_telemetry=_emit_chat_telemetry,
+            )
+
+    def _execute_chat_post(
+        self,
+        *,
+        request,
+        message: str,
+        destination,
+        conversation_id: str,
+        history_id: str,
+        use_chatbot: bool,
+        data: dict,
+        _emit_chat_telemetry,
+    ):
         try:
             user_id = request.user.id if request.user.is_authenticated else 0
             cache_key = f"chat_rate_limit:user_{user_id}"
@@ -297,7 +329,7 @@ class ChatView(APIView):
                         module='assistant',
                         endpoint='/api/v1/chat/',
                         timeout_seconds=4.0,
-                        max_results=3,
+                        max_results=4,
                     )
             except Exception as web_exc:
                 logger.debug("Tavily web grounding skipped in ChatView: %s", web_exc)
@@ -411,6 +443,7 @@ class ChatView(APIView):
                                 tool_calls=2,
                                 tool_ok=2 if sources else 1,
                                 grounding_rate_override=parsed['grounding_rate'],
+                                search_source=web_results[0].get('search_source', 'tavily') if web_results else 'internal_fallback',
                             )
                             return Response({
                                 'status': 'success',

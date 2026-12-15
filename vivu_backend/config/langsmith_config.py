@@ -1,120 +1,245 @@
 """
-Centralized LangSmith Configuration
-====================================
-Quản lý tập trung cấu hình LangSmith cho toàn bộ hệ thống.
+Centralized LangSmith Configuration & Tracing Helpers
+=====================================================
+Quản lý tập trung cấu hình LangSmith theo chuẩn `langchain-agent-tracing`:
+- Hỗ trợ biến `LANGSMITH_*` (`LANGSMITH_TRACING`, `LANGSMITH_API_KEY`,
+  `LANGSMITH_ENDPOINT`, `LANGSMITH_AGENT_ID`, `LANGSMITH_AGENT_ENVIRONMENT`)
+  cùng khả năng tương thích ngược `LANGCHAIN_*`.
+- Tự động tắt gửi trace ra ngoài trong lúc chạy unit test trừ khi bật tường minh.
 """
+from __future__ import annotations
+
+import logging
 import os
-from typing import Optional
+import sys
+from contextlib import nullcontext
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Dict, List, Optional
+
 from dotenv import load_dotenv
 
-# Load .env file từ project root
-_project_root = Path(__file__).resolve().parent.parent
-_env_path = _project_root / '.env'
+logger = logging.getLogger(__name__)
+
+# Load .env file từ project root (không ghi đè env đã set sẵn trên shell)
+_project_root = Path(__file__).resolve().parent.parent.parent
+_env_path = _project_root / ".env"
 if _env_path.exists():
-    load_dotenv(_env_path, encoding='utf-8')
+    load_dotenv(_env_path, encoding="utf-8", override=False)
+else:
+    _backend_env = Path(__file__).resolve().parent.parent / ".env"
+    if _backend_env.exists():
+        load_dotenv(_backend_env, encoding="utf-8", override=False)
+
+
+def _is_test_process() -> bool:
+    if "test" in sys.argv:
+        return True
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return True
+    argv0 = sys.argv[0] if sys.argv else ""
+    return "pytest" in argv0.lower()
 
 
 class LangSmithConfig:
-    """Centralized LangSmith configuration"""
-    
-    # Default values
-    DEFAULT_TRACING_ENABLED = True
-    DEFAULT_PROJECT_NAME = 'vi-vu-travel-planner'
-    DEFAULT_ENDPOINT = 'https://api.smith.langchain.com'
-    
-    def __init__(self):
-        """Initialize LangSmith configuration"""
+    """Centralized LangSmith configuration."""
+
+    DEFAULT_TRACING_ENABLED = False
+    DEFAULT_AGENT_ID = "vi-vu-travel-planner"
+    DEFAULT_AGENT_ENVIRONMENT = "production"
+    DEFAULT_ENDPOINT = "https://api.smith.langchain.com"
+
+    def __init__(self) -> None:
         self._setup_environment()
-    
-    def _setup_environment(self):
-        """Setup environment variables for LangSmith"""
-        # Tracing enabled/disabled
-        tracing_v2 = os.getenv('LANGCHAIN_TRACING_V2', str(self.DEFAULT_TRACING_ENABLED).lower())
-        os.environ['LANGCHAIN_TRACING_V2'] = tracing_v2
-        
-        # API Key
-        api_key = os.getenv('LANGCHAIN_API_KEY', '')
+
+    def _setup_environment(self) -> None:
+        """Synchronize LANGSMITH_* and LANGCHAIN_* environment variables cleanly."""
+        api_key = (
+            os.getenv("LANGSMITH_API_KEY")
+            or os.getenv("LANGCHAIN_API_KEY")
+            or ""
+        ).strip()
         if api_key:
-            os.environ['LANGCHAIN_API_KEY'] = api_key
-        
-        # Project name - chỉ set nếu có trong env, nếu không thì để LangSmith tự động tạo
-        project = os.getenv('LANGCHAIN_PROJECT', '')
-        if project:
-            os.environ['LANGCHAIN_PROJECT'] = project
-        # Nếu không có project trong env, không set -> LangSmith sẽ dùng default
-        
-        # Endpoint (optional, defaults to LangSmith cloud)
-        endpoint = os.getenv('LANGCHAIN_ENDPOINT', self.DEFAULT_ENDPOINT)
+            os.environ["LANGSMITH_API_KEY"] = api_key
+            os.environ["LANGCHAIN_API_KEY"] = api_key
+
+        endpoint = (
+            os.getenv("LANGSMITH_ENDPOINT")
+            or os.getenv("LANGCHAIN_ENDPOINT")
+            or self.DEFAULT_ENDPOINT
+        ).strip()
         if endpoint:
-            os.environ['LANGCHAIN_ENDPOINT'] = endpoint
-        
-        # Tags (optional)
-        tags = os.getenv('LANGCHAIN_TAGS', '')
-        if tags:
-            os.environ['LANGCHAIN_TAGS'] = tags
-    
+            os.environ["LANGSMITH_ENDPOINT"] = endpoint
+            os.environ["LANGCHAIN_ENDPOINT"] = endpoint
+
+        agent_id = (os.getenv("LANGSMITH_AGENT_ID") or self.DEFAULT_AGENT_ID).strip()
+        agent_env = (
+            os.getenv("LANGSMITH_AGENT_ENVIRONMENT") or self.DEFAULT_AGENT_ENVIRONMENT
+        ).strip()
+        if agent_id:
+            os.environ["LANGSMITH_AGENT_ID"] = agent_id
+        if agent_env:
+            os.environ["LANGSMITH_AGENT_ENVIRONMENT"] = agent_env
+
+        # Route LangSmith SDK v0.8+ project destination cleanly when LANGSMITH_AGENT_ID is used
+        project = (
+            os.getenv("LANGSMITH_PROJECT")
+            or os.getenv("LANGCHAIN_PROJECT")
+            or agent_id
+            or ""
+        ).strip()
+        if project:
+            os.environ["LANGSMITH_PROJECT"] = project
+            os.environ["LANGCHAIN_PROJECT"] = project
+
+        raw_tracing = os.getenv("LANGSMITH_TRACING")
+        if raw_tracing is None or raw_tracing.strip() == "":
+            raw_tracing = os.getenv("LANGCHAIN_TRACING_V2", "")
+        enabled = str(raw_tracing).strip().lower() == "true" and bool(api_key)
+
+        # Never leak unit-test runs into production LangSmith unless explicitly opted in
+        if _is_test_process() and os.getenv("LANGSMITH_TRACING_IN_TESTS", "").strip() != "1":
+            enabled = False
+        if os.getenv("VIVU_OFFLINE_TESTS", "").strip() == "1" and os.getenv("LANGSMITH_TRACING_IN_TESTS", "").strip() != "1":
+            enabled = False
+
+        flag = "true" if enabled else "false"
+        os.environ["LANGSMITH_TRACING"] = flag
+        os.environ["LANGCHAIN_TRACING_V2"] = flag
+
     @property
     def tracing_enabled(self) -> bool:
-        """Check if LangSmith tracing is enabled"""
-        return os.getenv('LANGCHAIN_TRACING_V2', 'false').lower() == 'true'
-    
+        """Check if LangSmith tracing is enabled in the current runtime."""
+        if _is_test_process() and os.getenv("LANGSMITH_TRACING_IN_TESTS", "").strip() != "1":
+            return False
+        raw = os.getenv("LANGSMITH_TRACING") or os.getenv("LANGCHAIN_TRACING_V2") or "false"
+        return raw.strip().lower() == "true" and bool(self.api_key)
+
     @property
-    def api_key(self) -> Optional[str]:
-        """Get LangSmith API key"""
-        return os.getenv('LANGCHAIN_API_KEY', '')
-    
+    def api_key(self) -> str:
+        return (os.getenv("LANGSMITH_API_KEY") or os.getenv("LANGCHAIN_API_KEY") or "").strip()
+
+    @property
+    def agent_id(self) -> str:
+        return (os.getenv("LANGSMITH_AGENT_ID") or self.DEFAULT_AGENT_ID).strip()
+
+    @property
+    def agent_environment(self) -> str:
+        return (os.getenv("LANGSMITH_AGENT_ENVIRONMENT") or self.DEFAULT_AGENT_ENVIRONMENT).strip()
+
     @property
     def project_name(self) -> Optional[str]:
-        """Get LangSmith project name. Returns None if not set to let LangSmith auto-create."""
-        project = os.getenv('LANGCHAIN_PROJECT', '')
-        if project:
-            return project
-        # Trả về None để LangSmith tự động tạo project
-        return None
-    
+        project = (
+            os.getenv("LANGSMITH_PROJECT")
+            or os.getenv("LANGCHAIN_PROJECT")
+            or self.agent_id
+            or ""
+        ).strip()
+        return project or None
+
     @property
     def endpoint(self) -> str:
-        """Get LangSmith endpoint"""
-        return os.getenv('LANGCHAIN_ENDPOINT', self.DEFAULT_ENDPOINT)
-    
-    def get_runnable_config(self, tags: Optional[list] = None, metadata: Optional[dict] = None):
-        """
-        Get LangChain RunnableConfig for tracing.
-        
-        Args:
-            tags: Additional tags for this run
-            metadata: Additional metadata
-            
-        Returns:
-            RunnableConfig dict
-        """
-        from langchain_core.runnables import RunnableConfig
-        from datetime import datetime
-        
-        config_tags = ['travel-planner']
-        # Chỉ thêm project name vào tags nếu có
-        if self.project_name:
-            config_tags.append(self.project_name)
-        if tags:
-            config_tags.extend(tags)
-        
-        config_metadata = {
-            'timestamp': datetime.utcnow().isoformat()
+        return (
+            os.getenv("LANGSMITH_ENDPOINT")
+            or os.getenv("LANGCHAIN_ENDPOINT")
+            or self.DEFAULT_ENDPOINT
+        ).strip()
+
+    def build_trace_metadata(
+        self,
+        metadata: Optional[Dict[str, Any]] = None,
+        *,
+        thread_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Build consistent non-PII metadata including agent_id, environment, and thread_id."""
+        merged: Dict[str, Any] = {
+            "agent_id": self.agent_id,
+            "agent_environment": self.agent_environment,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
-        # Chỉ thêm project vào metadata nếu có
         if self.project_name:
-            config_metadata['project'] = self.project_name
+            merged["project"] = self.project_name
+        if thread_id:
+            merged["thread_id"] = str(thread_id)
         if metadata:
-            config_metadata.update(metadata)
-        
-        return RunnableConfig(
-            tags=config_tags,
-            metadata=config_metadata
-        )
-    
+            for k, v in metadata.items():
+                if v is not None:
+                    merged[k] = v
+        return merged
+
+    def build_trace_tags(self, tags: Optional[List[str]] = None) -> List[str]:
+        base = ["travel-planner", f"env:{self.agent_environment}"]
+        if self.agent_id:
+            base.append(self.agent_id)
+        for t in (tags or []):
+            if t and t not in base:
+                base.append(t)
+        return base
+
+    def get_runnable_config(
+        self,
+        tags: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        *,
+        thread_id: Optional[str] = None,
+        run_name: Optional[str] = None,
+    ):
+        """Get LangChain RunnableConfig for LangGraph/LangChain tracing."""
+        from langchain_core.runnables import RunnableConfig
+
+        kwargs: Dict[str, Any] = {
+            "tags": self.build_trace_tags(tags),
+            "metadata": self.build_trace_metadata(metadata, thread_id=thread_id),
+        }
+        if run_name:
+            kwargs["run_name"] = run_name
+        if thread_id:
+            kwargs["configurable"] = {"thread_id": str(thread_id)}
+        return RunnableConfig(**kwargs)
+
+    def tracing_scope(
+        self,
+        *,
+        tags: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        thread_id: Optional[str] = None,
+        enabled: Optional[bool] = None,
+    ):
+        """Return a LangSmith tracing_context scope (safe no-op if unavailable)."""
+        is_on = self.tracing_enabled if enabled is None else bool(enabled)
+        if not is_on:
+            return nullcontext()
+        try:
+            from langsmith import tracing_context
+
+            return tracing_context(
+                project_name=self.project_name,
+                tags=self.build_trace_tags(tags),
+                metadata=self.build_trace_metadata(metadata, thread_id=thread_id),
+                enabled=True,
+            )
+        except Exception:
+            return nullcontext()
+
+    def flush(self) -> None:
+        """Flush buffered LangSmith runs before process exit."""
+        if not self.tracing_enabled:
+            return
+        try:
+            from langsmith import run_helpers
+
+            cached = getattr(run_helpers, "_CLIENT", None)
+            if cached is not None:
+                cached.flush()
+            else:
+                from langsmith import Client
+
+                Client().flush()
+        except Exception as exc:
+            logger.debug("LangSmith flush skipped: %s", exc)
+
     def is_configured(self) -> bool:
-        """Check if LangSmith is properly configured"""
+        """Check if LangSmith is properly configured."""
         return bool(self.api_key) and self.tracing_enabled
 
 
@@ -123,7 +248,7 @@ _config_instance: Optional[LangSmithConfig] = None
 
 
 def get_langsmith_config() -> LangSmithConfig:
-    """Get or create LangSmith config singleton"""
+    """Get or create LangSmith config singleton."""
     global _config_instance
     if _config_instance is None:
         _config_instance = LangSmithConfig()
@@ -132,4 +257,3 @@ def get_langsmith_config() -> LangSmithConfig:
 
 # Initialize on import
 _langsmith_config = get_langsmith_config()
-

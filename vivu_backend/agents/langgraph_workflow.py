@@ -533,7 +533,30 @@ class LangGraphTravelWorkflow:
 
                 config = {"configurable": {"thread_id": str(uuid.uuid4())}}
 
-            final_state = await self.app.ainvoke(state, config)
+            thread_id = str((config.get("configurable") or {}).get("thread_id") or "")
+            runnable_cfg = self.langsmith_config.get_runnable_config(
+                tags=["planner", "langgraph"],
+                metadata={
+                    "destination": str(state.get("destination") or ""),
+                    "days": state.get("days"),
+                    "travelers": state.get("travelers"),
+                },
+                thread_id=thread_id or None,
+                run_name="ViVuTravelPlannerWorkflow",
+            )
+            merged_config = {**config, **runnable_cfg}
+            if isinstance(config.get("configurable"), dict) and isinstance(runnable_cfg.get("configurable"), dict):
+                merged_config["configurable"] = {**config["configurable"], **runnable_cfg["configurable"]}
+
+            with self.langsmith_config.tracing_scope(
+                tags=["planner", "langgraph"],
+                metadata={
+                    "destination": str(state.get("destination") or ""),
+                    "days": state.get("days"),
+                },
+                thread_id=thread_id or None,
+            ):
+                final_state = await self.app.ainvoke(state, merged_config)
             return final_state
         except Exception as exc:
             error_type = classify_error(exc)
