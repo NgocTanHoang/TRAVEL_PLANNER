@@ -1,0 +1,89 @@
+{% load static %}
+<footer class="vivu-footer vivu-footer--{% if variant == 'editorial' %}editorial{% else %}compact{% endif %}" aria-label="Chân trang">
+  {% if variant == 'editorial' %}
+    <svg class="vivu-footer-contour" aria-hidden="true" viewBox="0 0 1440 240" preserveAspectRatio="none" fill="none">
+      <path d="M-40 198 C 140 162, 260 124, 420 148 C 580 172, 700 104, 860 116 C 1030 128, 1180 184, 1480 142" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M-40 218 C 170 182, 310 148, 465 170 C 625 192, 755 130, 915 144 C 1075 158, 1220 202, 1480 168" stroke="currentColor" stroke-width="1"/>
+      <path d="M84 236 C 210 198, 300 98, 392 126 C 468 148, 534 198, 668 188 C 812 178, 912 72, 1020 106 C 1126 140, 1236 196, 1420 190" stroke="currentColor" stroke-width="1.1"/>
+      <path d="M-20 238 Q 220 210, 460 226 T 980 218 T 1480 232" stroke="currentColor" stroke-width="0.9" stroke-dasharray="4 6"/>
+    </svg>
+    <div class="vivu-footer-inner">
+      <div class="vivu-footer-grid">
+        <section class="vivu-footer-brand-col" aria-label="Giới thiệu Vi Vu">
+          <a class="vivu-brand" href="{% url 'home' %}">{% include 'includes/brand_mark.html' %}<span>Vi Vu</span></a>
+          <p class="vivu-footer-tagline">
+            Du lịch Việt Nam theo cách của bạn — khám phá điểm đến bản địa, lập lịch trình theo ngày và tối ưu ngân sách rõ ràng.
+          </p>
+        </section>
+
+        <nav aria-labelledby="footer-explore-heading">
+          <h2 id="footer-explore-heading">Khám phá &amp; Tính năng</h2>
+          <div class="vivu-footer-links">
+            <a href="{% url 'planner' %}" {% if request.resolver_match.url_name == 'planner' or request.resolver_match.url_name == 'travel-plan' %}aria-current="page"{% endif %}>Tạo lịch trình AI</a>
+            <a href="{% url 'explore' %}" {% if request.resolver_match.url_name == 'explore' %}aria-current="page"{% endif %}>Khám phá bản đồ</a>
+            <a href="{% url 'trips' %}" {% if request.resolver_match.url_name == 'trips' %}aria-current="page"{% endif %}>Chuyến đi của tôi</a>
+            <a href="{% url 'assistant' %}" {% if request.resolver_match.url_name == 'assistant' %}aria-current="page"{% endif %}>Trợ lý Vivu AI</a>
+          </div>
+        </nav>
+
+        <nav aria-labelledby="footer-data-heading">
+          <h2 id="footer-data-heading">Dữ liệu &amp; Công nghệ</h2>
+          <div class="vivu-footer-links">
+            <a href="{% url 'site-data-licenses' %}" {% if request.resolver_match.url_name == 'site-data-licenses' %}aria-current="page"{% endif %}>Giấy phép &amp; nguồn dữ liệu</a>
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
+            <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a>
+            <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
+          </div>
+        </nav>
+
+        <nav aria-labelledby="footer-info-heading">
+          <h2 id="footer-info-heading">Thông tin</h2>
+          <div class="vivu-footer-links">
+            <a href="{% url 'site-about' %}" {% if request.resolver_match.url_name == 'site-about' %}aria-current="page"{% endif %}>Giới thiệu Vi Vu</a>
+            <a href="{% url 'site-terms' %}" {% if request.resolver_match.url_name == 'site-terms' %}aria-current="page"{% endif %}>Điều khoản sử dụng</a>
+            <a href="{% url 'site-privacy' %}" {% if request.resolver_match.url_name == 'site-privacy' %}aria-current="page"{% endif %}>Chính sách quyền riêng tư</a>
+            <a href="{% url 'site-feedback' %}" {% if request.resolver_match.url_name == 'site-feedback' %}aria-current="page"{% endif %}>Liên hệ &amp; góp ý</a>
+            <a href="https://github.com/NgocTanHoang/TRAVEL_PLANNER" target="_blank" rel="noopener noreferrer">GitHub dự án</a>
+            {% if not user.is_authenticated %}
+              <a href="{% url 'login' %}">Đăng nhập</a>
+              <a href="{% url 'signup' %}">Đăng ký</a>
+            {% endif %}
+          </div>
+        </nav>
+      </div>
+
+      <div class="vivu-footer-bottom">
+        <div class="vivu-footer-meta">
+          <div class="vivu-footer-meta-group">
+            <small>© 2026 Vi Vu</small>
+            <span class="vivu-footer-sep" aria-hidden="true">·</span>
+            <span>Dữ liệu mở: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> · <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></span>
+          </div>
+          <div class="vivu-footer-meta-group">
+            <span lang="vi" class="vivu-footer-locale">Tiếng Việt</span>
+            <button type="button" class="vivu-footer-top" data-scroll-top aria-label="Cuộn về đầu trang">
+              <span>Về đầu trang</span>
+              <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+            </button>
+          </div>
+        </div>
+        <p class="vivu-footer-disclaimer">Thông tin và lịch trình do AI đề xuất mang tính tham khảo. Vui lòng kiểm tra giờ mở cửa và chi phí thực tế trước chuyến đi.</p>
+      </div>
+    </div>
+  {% else %}
+    <div class="vivu-footer-inner vivu-footer-compact-bar">
+      <div class="vivu-footer-compact-brand">
+        <a class="vivu-brand" href="{% url 'home' %}">{% include 'includes/brand_mark.html' %}<span>Vi Vu</span></a>
+        <span class="vivu-footer-sep" aria-hidden="true">·</span>
+        <small>© 2026 Vi Vu</small>
+      </div>
+      <div class="vivu-footer-compact-attr">
+        <span>Dữ liệu mở: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> · <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></span>
+      </div>
+      <button type="button" class="vivu-footer-top" data-scroll-top aria-label="Cuộn về đầu trang">
+        <span>Về đầu trang</span>
+        <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+      </button>
+    </div>
+  {% endif %}
+</footer>

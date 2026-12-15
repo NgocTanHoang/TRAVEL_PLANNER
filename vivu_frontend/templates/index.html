@@ -487,6 +487,10 @@
 </section>
 {% endblock %}
 
+{% block footer %}
+    {% include 'includes/_footer.html' with variant='editorial' %}
+{% endblock %}
+
 {% block extra_scripts %}
 <script src="{% static 'js/vivu-intent-parser.js' %}"></script>
 <script>

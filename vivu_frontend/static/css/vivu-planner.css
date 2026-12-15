@@ -1880,7 +1880,7 @@
         --aether-on-surface: var(--text-primary);
         --aether-on-surface-variant: var(--text-secondary);
         --aether-glow: var(--brand-teal-soft);
-        min-height: 100vh;
+        min-height: calc(100dvh - var(--navbar-height, 72px));
         overflow: visible;
         padding: clamp(.75rem, 2vw, 1.5rem) clamp(1rem, 4vw, 4rem) 2rem;
         color: var(--text-primary);
