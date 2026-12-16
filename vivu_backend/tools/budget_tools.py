@@ -210,10 +210,16 @@ class BudgetTools:
         estimated_cost: Optional[int] = None,
         unknown_cost_items: Optional[List[Any]] = None,
         price_source: Optional[str] = None,
+        children_count: int = 0,
+        preferred_transport: str = "auto",
+        distance_km: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Tính tổng ngân sách 4 hạng mục không tính trùng (transport, accommodation, food, entrance_fees)."""
         from services.pricing_config import (
+            CHILD_DINING_RATIO,
+            CHILD_ENTRANCE_RATIO,
             DEFAULT_ENTRANCE_FEE_ESTIMATE_VND,
+            estimate_personal_car_roundtrip_vnd,
             normalize_price_source,
             to_vnd_int,
         )
@@ -221,8 +227,15 @@ class BudgetTools:
         multiplier = self._get_style_multiplier(travel_style)
         days = max(1, int(days or 1))
         travelers = max(1, int(travelers or 1))
+        children = min(max(0, int(children_count or 0)), max(0, travelers - 1))
+        adults = max(1, travelers - children)
+        effective_dining_pax = adults + children * CHILD_DINING_RATIO
+        effective_entrance_pax = adults + children * CHILD_ENTRANCE_RATIO
+        norm_transport = str(preferred_transport or "auto").strip().lower()
 
         transport_val = to_vnd_int(transport_cost, default=0)
+        if norm_transport == "personal_car" and transport_val <= 0 and distance_km and float(distance_km) > 0:
+            transport_val = estimate_personal_car_roundtrip_vnd(float(distance_km))["total_vnd"]
         accommodation_raw = float(accommodation_cost or 0)
         if not is_actual_accommodation_price and accommodation_raw > 0:
             accommodation_val = to_vnd_int(accommodation_raw * multiplier, default=0)
@@ -232,13 +245,13 @@ class BudgetTools:
         # Dining cost already encodes travel style via DINING_COST_PER_DAY
         if dining_cost is None:
             base_dining = self._get_dining_cost(travel_style)
-            food_val = to_vnd_int(base_dining * days * travelers, default=0)
+            food_val = to_vnd_int(base_dining * days * effective_dining_pax, default=0)
         else:
             food_val = to_vnd_int(dining_cost, default=0)
 
         # Entrance fees / activities: never double-count restaurant POIs
         if activities_cost is None:
-            entrance_val = to_vnd_int(DEFAULT_ENTRANCE_FEE_ESTIMATE_VND * days * travelers, default=0)
+            entrance_val = to_vnd_int(DEFAULT_ENTRANCE_FEE_ESTIMATE_VND * days * effective_entrance_pax, default=0)
         else:
             entrance_val = to_vnd_int(activities_cost, default=0)
 
@@ -316,6 +329,9 @@ class BudgetTools:
             'travel_style': travel_style,
             'days': days,
             'travelers': travelers,
+            'adults_count': adults,
+            'children_count': children,
+            'preferred_transport': norm_transport,
         }
 
     def suggest_budget(

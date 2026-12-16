@@ -207,6 +207,15 @@ class BudgetAgent(BaseAgent):
             # Validate days và travelers
             days = _to_int(state.get('days'), default=1, min_value=1)
             travelers = _to_int(state.get('travelers'), default=1, min_value=1)
+            children_count = min(
+                _to_int(state.get('children_count', state.get('children', 0)), default=0, min_value=0),
+                max(0, travelers - 1),
+            )
+            adults_count = max(1, travelers - children_count)
+            preferred_transport = str(
+                state.get('preferred_transport') or state.get('transport_preference') or state.get('transport_mode') or 'auto'
+            ).strip().lower()
+            distance_km = _to_float((state.get('transport') or {}).get('distance_km'), 0.0) or None
             # Support extended styles - không normalize về 3 styles cơ bản nữa
             travel_style = _normalize_travel_style(state.get('travel_style', 'standard'))
             
@@ -229,8 +238,9 @@ class BudgetAgent(BaseAgent):
             )
             
             # Phân loại chi phí xác thực vs ước tính vs chưa rõ giá
-            from services.pricing_config import normalize_price_source, to_vnd_int
+            from services.pricing_config import CHILD_ENTRANCE_RATIO, normalize_price_source, to_vnd_int
 
+            effective_entrance_pax = adults_count + children_count * CHILD_ENTRANCE_RATIO
             unknown_cost_items = []
             verified_activities_cost = 0
             for act in (state.get('activities') or []):
@@ -244,7 +254,7 @@ class BudgetAgent(BaseAgent):
                 if p_status == 'unknown' or (raw_p is None and act.get('source') == 'database'):
                     unknown_cost_items.append(act_name)
                 elif p_status in {'verified', 'verified_free'} or act.get('price_source') == 'verified':
-                    verified_activities_cost += to_vnd_int(raw_p, default=0) * travelers
+                    verified_activities_cost += to_vnd_int(to_vnd_int(raw_p, default=0) * effective_entrance_pax, default=0)
 
             raw_acc_source = state.get('accommodation_price_source') or ('live' if state.get('selected_hotel') else 'estimated')
             acc_source = normalize_price_source(raw_acc_source)
@@ -268,6 +278,9 @@ class BudgetAgent(BaseAgent):
                 verified_cost=verified_total,
                 unknown_cost_items=unknown_cost_items,
                 price_source=acc_source,
+                children_count=children_count,
+                preferred_transport=preferred_transport,
+                distance_km=distance_km,
             )
             
             # Validate response từ budget_tools
@@ -333,7 +346,10 @@ class BudgetAgent(BaseAgent):
                 'price_source': budget_result.get('price_source', 'estimated'),
                 'travel_style': travel_style,
                 'days': days,
-                'travelers': travelers
+                'travelers': travelers,
+                'adults_count': adults_count,
+                'children_count': children_count,
+                'preferred_transport': preferred_transport,
             }
             
             state['budget_allocation'] = allocation

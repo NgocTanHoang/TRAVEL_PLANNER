@@ -417,6 +417,16 @@ function displayStep4Result(data) {
     const destination = workflowState.step1Data?.destination?.name || plan.destination || itinerary.destination || 'Điểm đến';
     const originName = workflowState.step1Data?.origin?.name || 'Điểm đi';
     const totalDays = itinerary.total_days || dailyPlans.length || workflowState.step1Data?.days || 1;
+    const nightsCount = Math.max(1, Number(totalDays || 1) > 1 ? Number(totalDays) - 1 : 1);
+    const shoppingCost = Math.round(Number(structured?.specialty_shopping_budget?.suggested_vnd ?? budgetAnalytics.shopping_total ?? 0));
+    const reserveCost = Math.round(Number(budgetAnalytics.emergency_buffer ?? Math.round(Math.max(0, totalCost) * 0.05)));
+    const localFoodHighlights = Array.isArray(structured?.local_food_highlights) ? structured.local_food_highlights : [];
+    const routeLegs = Array.isArray(structured?.route_legs) && structured.route_legs.length
+        ? structured.route_legs
+        : (Array.isArray(plan?.transport?.legs) ? plan.transport.legs : []);
+    const totalRouteDist = routeLegs.reduce((acc, l) => acc + Number(l?.distance_km || 0), 0);
+    const feasibilityWarning = structured?.feasibility_warning || plan?.feasibility_warning || null;
+    const comparisonAlt = structured?.comparison_alternative || plan?.comparison_alternative || null;
     const startDateText = document.getElementById('start-date')?.value || 'Linh hoạt';
     const styleLabel = document.getElementById('travel-style-display')?.value || 'Tiêu chuẩn';
     const selectedHotelObj = workflowState.step3Data?.selected_hotel || plan.selected_hotel || null;
@@ -440,6 +450,23 @@ function displayStep4Result(data) {
         validationFindings,
         activeDayIndex: 0,
         placeLookup,
+    };
+
+    window.ViVuPlanner._step4ViewState.budgetMeta = {
+        totalCost: Number(totalCost || 0),
+        transportCost: Number(transportCost || 0),
+        accommodationCost: Number(accommodationCost || 0),
+        diningCost: Number(diningCost || 0),
+        activitiesCost: Number(activitiesCost || 0),
+        shoppingCost: Number(shoppingCost || 0),
+        reserveCost: Number(reserveCost || 0),
+        nightsCount: nightsCount,
+        travelersCount: travelersCount,
+        budgetLimit: budgetLimit,
+        sliderTargets: {
+            hotelPerNight: Math.round(Number(accommodationCost || 0) / nightsCount),
+            diningPerMeal: Math.round(Number(diningCost || 0) / Math.max(1, Number(totalDays || 1) * 2)),
+        },
     };
 
     const pct = (part) => (totalCost > 0 ? Math.max(0, Math.round((part / totalCost) * 100)) : 0);
@@ -518,11 +545,11 @@ function displayStep4Result(data) {
                 <div class="s4-kpi-strip">
                     <div class="s4-kpi-cell">
                         <span class="s4-kpi-label">Dự toán (${escapeHtml(priceProvenance.label)})</span>
-                        <span class="s4-kpi-value">${formatVndInteger(totalCost)}</span>
+                        <span id="s4-total-cost-val" class="s4-kpi-value">${formatVndInteger(totalCost)}</span>
                     </div>
                     <div class="s4-kpi-cell">
-                        <span class="s4-kpi-label">${remainingBudget !== null && remainingBudget < 0 ? 'Vượt hạn mức' : 'Còn lại'}</span>
-                        <span class="s4-kpi-value ${remainingBudget !== null && remainingBudget < 0 ? 'text-amber-600 dark:text-amber-300' : 'text-[var(--brand-teal)]'}">${escapeHtml(remainingText)}</span>
+                        <span id="s4-remaining-label" class="s4-kpi-label">${remainingBudget !== null && remainingBudget < 0 ? 'Vượt hạn mức' : 'Còn lại'}</span>
+                        <span id="s4-remaining-val" class="s4-kpi-value ${remainingBudget !== null && remainingBudget < 0 ? 'text-amber-600 dark:text-amber-300' : 'text-[var(--brand-teal)]'}">${escapeHtml(remainingText)}</span>
                     </div>
                     <div class="s4-kpi-cell">
                         <span class="s4-kpi-label">Phương tiện</span>
@@ -538,8 +565,8 @@ function displayStep4Result(data) {
             <section class="s4-budget-card">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h4 class="text-sm font-bold text-[var(--text-primary)]">Phân bổ ngân sách 4 hạng mục</h4>
-                        <p class="text-xs text-[var(--text-secondary)]">Bình quân ${formatVndInteger(perPersonCost)} / người · Không tính trùng chi phí ăn uống và tham quan.</p>
+                        <h4 class="text-sm font-bold text-[var(--text-primary)]">Phân bổ &amp; Mô phỏng ngân sách</h4>
+                        <p class="text-xs text-[var(--text-secondary)]">Bình quân <span id="s4-per-person-val" class="font-mono tabular-nums font-semibold text-[var(--text-primary)]">${formatVndInteger(perPersonCost)}</span> / người · Điều chỉnh thanh trượt để lọc gợi ý đổi điểm theo ngân sách mới.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 text-xs">
                         <span class="s4-pill text-[var(--brand-teal)]">Đã xác minh: ${formatVndInteger(verifiedCost)}</span>
@@ -547,28 +574,81 @@ function displayStep4Result(data) {
                         ${unknownCostItems.length > 0 ? `<span class="s4-pill text-amber-600 dark:text-amber-300">Chưa xác định: ${unknownCostItems.length} điểm</span>` : ''}
                     </div>
                 </div>
-                <div class="s4-budget-bar-track" aria-hidden="true">
-                    <div class="s4-budget-seg" style="width:${pct(transportCost)}%;background:#1B7F79;"></div>
-                    <div class="s4-budget-seg" style="width:${pct(accommodationCost)}%;background:#249E96;"></div>
-                    <div class="s4-budget-seg" style="width:${pct(diningCost)}%;background:#D4A853;"></div>
-                    <div class="s4-budget-seg" style="width:${pct(activitiesCost)}%;background:#64748B;"></div>
+                <div class="s4-sim-layout mt-3">
+                    <div class="s4-donut-wrap">
+                        <svg id="s4-budget-donut-svg" viewBox="0 0 108 108" class="s4-donut-svg" aria-label="Biểu đồ phân bổ ngân sách">
+                            <circle cx="54" cy="54" r="40" fill="none" stroke="var(--border-subtle)" stroke-width="12"></circle>
+                        </svg>
+                        <div class="s4-donut-center">
+                            <span class="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Dự toán</span>
+                            <span id="s4-donut-total" class="text-xs font-bold font-mono tabular-nums text-[var(--text-primary)]">${formatVndInteger(totalCost)}</span>
+                        </div>
+                    </div>
+                    <div class="min-w-0 flex-1 space-y-2.5">
+                        <div id="s4-budget-seg-bar" class="s4-budget-bar-track" aria-hidden="true">
+                            <div class="s4-budget-seg" data-seg="transport" style="width:${pct(transportCost)}%;background:#1B7F79;"></div>
+                            <div class="s4-budget-seg" data-seg="accommodation" style="width:${pct(accommodationCost)}%;background:#249E96;"></div>
+                            <div class="s4-budget-seg" data-seg="dining" style="width:${pct(diningCost)}%;background:#D4A853;"></div>
+                            <div class="s4-budget-seg" data-seg="activities" style="width:${pct(activitiesCost)}%;background:#64748B;"></div>
+                            <div class="s4-budget-seg" data-seg="shopping" style="width:${pct(shoppingCost)}%;background:#0EA5E9;"></div>
+                            <div class="s4-budget-seg" data-seg="reserve" style="width:${pct(reserveCost)}%;background:#94A3B8;"></div>
+                        </div>
+                        <div class="s4-budget-cols s4-budget-cols-6">
+                            <div class="s4-kpi-cell">
+                                <span class="s4-kpi-label">Di chuyển &amp; cầu đường</span>
+                                <span id="s4-budget-transport-val" class="s4-kpi-value">${formatVndInteger(transportCost)}</span>
+                            </div>
+                            <div class="s4-kpi-cell">
+                                <span class="s4-kpi-label">Lưu trú</span>
+                                <span id="s4-budget-accommodation-val" class="s4-kpi-value">${escapeHtml(accommodationDisplay)}</span>
+                            </div>
+                            <div class="s4-kpi-cell">
+                                <span class="s4-kpi-label">Ăn uống &amp; cà phê</span>
+                                <span id="s4-budget-dining-val" class="s4-kpi-value">${formatVndInteger(diningCost)}</span>
+                            </div>
+                            <div class="s4-kpi-cell">
+                                <span class="s4-kpi-label">Vé tham quan</span>
+                                <span id="s4-budget-activities-val" class="s4-kpi-value">${escapeHtml(activitiesBudgetDisplay)}</span>
+                            </div>
+                            <div class="s4-kpi-cell">
+                                <span class="s4-kpi-label">Mua sắm đặc sản</span>
+                                <span id="s4-budget-shopping-val" class="s4-kpi-value">${formatVndInteger(shoppingCost)}</span>
+                            </div>
+                            <div class="s4-kpi-cell">
+                                <span class="s4-kpi-label">Dự phòng</span>
+                                <span id="s4-budget-reserve-val" class="s4-kpi-value">${formatVndInteger(reserveCost)}</span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                <div class="s4-budget-cols">
-                    <div class="s4-kpi-cell">
-                        <span class="s4-kpi-label">Di chuyển</span>
-                        <span class="s4-kpi-value">${formatVndInteger(transportCost)}</span>
+                <div id="s4-budget-simulator" class="s4-sim-sliders">
+                    <div class="s4-slider-item">
+                        <div class="s4-slider-head">
+                            <label for="s4-slider-accommodation">Lưu trú / đêm (${nightsCount} đêm)</label>
+                            <span id="s4-slider-accommodation-readout" class="font-mono tabular-nums">${formatVndInteger(Math.round(accommodationCost / nightsCount))}</span>
+                        </div>
+                        <input type="range" id="s4-slider-accommodation" min="0" max="${Math.max(5000000, Math.round((accommodationCost / nightsCount) * 2.5))}" step="50000" value="${Math.round(accommodationCost / nightsCount)}">
                     </div>
-                    <div class="s4-kpi-cell">
-                        <span class="s4-kpi-label">Lưu trú</span>
-                        <span class="s4-kpi-value">${escapeHtml(accommodationDisplay)}</span>
+                    <div class="s4-slider-item">
+                        <div class="s4-slider-head">
+                            <label for="s4-slider-dining">Ăn uống &amp; cà phê</label>
+                            <span id="s4-slider-dining-readout" class="font-mono tabular-nums">${formatVndInteger(diningCost)}</span>
+                        </div>
+                        <input type="range" id="s4-slider-dining" min="0" max="${Math.max(4000000, Math.round(diningCost * 2.5))}" step="50000" value="${diningCost}">
                     </div>
-                    <div class="s4-kpi-cell">
-                        <span class="s4-kpi-label">Ăn uống</span>
-                        <span class="s4-kpi-value">${formatVndInteger(diningCost)}</span>
+                    <div class="s4-slider-item">
+                        <div class="s4-slider-head">
+                            <label for="s4-slider-transport">Di chuyển &amp; cầu đường</label>
+                            <span id="s4-slider-transport-readout" class="font-mono tabular-nums">${formatVndInteger(transportCost)}</span>
+                        </div>
+                        <input type="range" id="s4-slider-transport" min="0" max="${Math.max(4000000, Math.round(transportCost * 2.5))}" step="50000" value="${transportCost}">
                     </div>
-                    <div class="s4-kpi-cell">
-                        <span class="s4-kpi-label">Vé tham quan</span>
-                        <span class="s4-kpi-value">${escapeHtml(activitiesBudgetDisplay)}</span>
+                    <div class="s4-slider-item">
+                        <div class="s4-slider-head">
+                            <label for="s4-slider-shopping">Mua sắm đặc sản</label>
+                            <span id="s4-slider-shopping-readout" class="font-mono tabular-nums">${formatVndInteger(shoppingCost)}</span>
+                        </div>
+                        <input type="range" id="s4-slider-shopping" min="0" max="${Math.max(3000000, Math.round(shoppingCost * 3))}" step="50000" value="${shoppingCost}">
                     </div>
                 </div>
                 ${!isWithinBudget ? `
@@ -580,6 +660,107 @@ function displayStep4Result(data) {
                     </div>
                 ` : ''}
             </section>
+
+            ${(routeLegs.length > 1 || totalRouteDist > 180) ? `
+                <section id="s4-route-legs-card" class="s4-budget-card">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div>
+                            <h4 class="text-sm font-bold text-[var(--text-primary)]">Tổng quan tuyến hành trình</h4>
+                            <p class="text-xs text-[var(--text-secondary)]">Tổng quãng đường ${totalRouteDist.toFixed(1)} km qua ${routeLegs.length} chặng di chuyển.</p>
+                        </div>
+                        <span class="s4-pill font-mono tabular-nums">${routeLegs.length} chặng</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="s4-route-table">
+                            <thead>
+                                <tr>
+                                    <th>Chặng</th>
+                                    <th>Quãng đường</th>
+                                    <th>Thời gian (gồm nghỉ)</th>
+                                    <th>Số đêm</th>
+                                    <th>Nguồn dữ liệu</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${routeLegs.map((leg) => {
+                                    const d = Number(leg.distance_km || 0);
+                                    const rawHrs = Number(leg.duration_hours ?? (Number(leg.duration_minutes || 0) / 60));
+                                    const withBuffer = rawHrs + (d > 180 ? 0.5 : 0);
+                                    const h = Math.floor(withBuffer);
+                                    const m = Math.round((withBuffer - h) * 60);
+                                    const srcLabel = leg.distance_source === 'road_api' ? 'OSRM' : 'Ước tính đường chim bay';
+                                    const srcCls = leg.distance_source === 'road_api' ? 'is-osrm' : 'is-est';
+                                    return `
+                                        <tr>
+                                            <td class="font-semibold text-[var(--text-primary)]">${escapeHtml(leg.from || '')} → ${escapeHtml(leg.to || '')}</td>
+                                            <td class="font-mono tabular-nums">${d.toFixed(1)} km</td>
+                                            <td class="font-mono tabular-nums">${h}g ${m}p</td>
+                                            <td class="font-mono tabular-nums">${Number(leg.nights || 0)} đêm</td>
+                                            <td><span class="s4-source-badge ${srcCls}">${srcLabel}</span></td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            ` : ''}
+
+            ${feasibilityWarning && comparisonAlt ? `
+                <section id="s4-feasibility-card" class="s4-feasibility-card" role="region" aria-label="Đánh giá tính khả thi lịch trình">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <span class="s4-feasibility-kicker">Khuyến nghị nhịp độ</span>
+                            <h4 class="text-sm font-bold text-[var(--text-primary)] mt-1">${escapeHtml(feasibilityWarning.title || 'Cảnh báo lịch trình di chuyển dày')}</h4>
+                            <p class="text-xs leading-relaxed text-[var(--text-secondary)] mt-1">${escapeHtml(feasibilityWarning.reason || '')}</p>
+                            <p class="text-xs font-medium text-[var(--text-primary)] mt-1.5">${escapeHtml(comparisonAlt.action_summary || '')}</p>
+                        </div>
+                        ${comparisonAlt.dropped_stop ? `
+                            <button type="button" id="s4-apply-relaxed-btn" class="btn-workflow btn-primary text-xs shrink-0" onclick="applyRelaxedRouteAlternative()">
+                                Áp dụng phương án thư thả hơn
+                            </button>
+                        ` : ''}
+                    </div>
+                    <div class="overflow-x-auto mt-3">
+                        <table class="s4-route-table">
+                            <thead>
+                                <tr>
+                                    <th>Chỉ số so sánh</th>
+                                    <th>${escapeHtml(comparisonAlt.current?.label || 'Phương án hiện tại')}</th>
+                                    <th>${escapeHtml(comparisonAlt.relaxed?.label || 'Phương án thư thả hơn')}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Tổng quãng đường</td>
+                                    <td class="font-mono tabular-nums">${Number(comparisonAlt.current?.total_distance_km || 0).toFixed(1)} km</td>
+                                    <td class="font-mono tabular-nums text-[var(--brand-teal)] font-semibold">${Number(comparisonAlt.relaxed?.total_distance_km || 0).toFixed(1)} km</td>
+                                </tr>
+                                <tr>
+                                    <td>Thời gian di chuyển</td>
+                                    <td class="font-mono tabular-nums">${Number(comparisonAlt.current?.total_transit_hours || 0).toFixed(1)} giờ (${Number(comparisonAlt.current?.avg_transit_hours_per_day || 0).toFixed(1)}g/ngày)</td>
+                                    <td class="font-mono tabular-nums text-[var(--brand-teal)] font-semibold">${Number(comparisonAlt.relaxed?.total_transit_hours || 0).toFixed(1)} giờ (${Number(comparisonAlt.relaxed?.avg_transit_hours_per_day || 0).toFixed(1)}g/ngày)</td>
+                                </tr>
+                                <tr>
+                                    <td>Độ thân thiện trẻ em</td>
+                                    <td>${escapeHtml(comparisonAlt.current?.child_friendliness || '')}</td>
+                                    <td class="text-[var(--brand-teal)] font-semibold">${escapeHtml(comparisonAlt.relaxed?.child_friendliness || '')}</td>
+                                </tr>
+                                <tr>
+                                    <td>Ước tính ngân sách</td>
+                                    <td class="font-mono tabular-nums">${escapeHtml(comparisonAlt.current?.estimated_budget_range || '')}</td>
+                                    <td class="font-mono tabular-nums">${escapeHtml(comparisonAlt.relaxed?.estimated_budget_range || '')}</td>
+                                </tr>
+                                <tr>
+                                    <td>Thời lượng đề xuất</td>
+                                    <td>${escapeHtml(comparisonAlt.current?.recommended_min_days || '')}</td>
+                                    <td class="text-[var(--brand-teal)] font-semibold">${escapeHtml(comparisonAlt.relaxed?.recommended_min_days || '')}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            ` : ''}
 
             ${dailyPlans.length > 0 ? `
                 <section class="s4-day-grid">
@@ -623,9 +804,38 @@ function displayStep4Result(data) {
                 </section>
             ` : renderEmptyState('Chưa có timeline chi tiết theo ngày được tạo ra ở bước này.')}
 
+            ${localFoodHighlights.length > 0 ? `
+                <section id="s4-local-food-section" class="s4-budget-card">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h4 class="text-sm font-bold text-[var(--text-primary)]">Ẩm thực địa phương &amp; Đặc sản</h4>
+                            <p class="text-xs text-[var(--text-secondary)]">Gợi ý quán ăn và đặc sản đối chiếu tại ${escapeHtml(destination)}.</p>
+                        </div>
+                        <span class="s4-pill font-mono tabular-nums">${localFoodHighlights.length} gợi ý</span>
+                    </div>
+                    <div class="s4-food-grid">
+                        ${localFoodHighlights.map((f) => `
+                            <article class="s4-food-card">
+                                ${f.image_url ? `<img src="${escapeHtml(f.image_url)}" alt="${escapeHtml(f.name)}" class="s4-food-thumb" onerror="this.style.display='none'">` : ''}
+                                <div class="min-w-0 flex-1">
+                                    <div class="text-xs font-bold text-[var(--text-primary)] truncate" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</div>
+                                    ${f.address ? `<div class="text-[11px] text-[var(--text-secondary)] truncate">${escapeHtml(f.address)}</div>` : ''}
+                                    <div class="mt-1 flex items-center gap-2 text-[11px] font-mono tabular-nums">
+                                        <span class="text-[var(--brand-teal)]">${escapeHtml(f.price_display || 'Chưa rõ giá')}</span>
+                                        ${f.rating ? `<span class="text-[var(--text-muted)]">${Number(f.rating).toFixed(1)}/5</span>` : ''}
+                                    </div>
+                                </div>
+                            </article>
+                        `).join('')}
+                    </div>
+                </section>
+            ` : ''}
+
             ${checklistHTML}
         </div>
     `;
+
+    initStep4BudgetSimulator();
 
     const saveBtn = document.getElementById('step4-save');
     if (saveBtn && dailyPlans.length > 0) {
@@ -762,16 +972,25 @@ function selectStep4Day(dayIndex) {
                 })()
                 : '';
 
+            const slotType = isObj ? (actItem.slot_type || (isMealStop ? 'meal' : 'attraction')) : 'attraction';
+            const isEditableSlot = isObj && actItem.editable !== false && !['transit', 'rest'].includes(slotType);
+            const swapBtnHTML = isEditableSlot
+                ? `<button type="button" class="s4-swap-btn" data-s4-swap data-day-idx="${safeIdx}" data-stop-idx="${idx}">Đổi điểm</button>`
+                : '';
+
             return `
                 <div class="s4-stop-row">
                     <span class="s4-stop-num">${idx + 1}</span>
                     <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
-                            ${timeRange ? `<span class="font-semibold text-[var(--text-primary)] font-mono tabular-nums">${escapeHtml(timeRange)}</span>` : ''}
-                            <span class="s4-pill">${escapeHtml(catLabel)}</span>
-                            ${durationLabel ? `<span class="text-[var(--text-muted)]">${escapeHtml(durationLabel)}</span>` : ''}
-                            <span class="s4-pill font-mono tabular-nums ${priceBadgeCls}">${escapeHtml(unifiedPriceText)}</span>
-                            ${badgeHTML}
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                                ${timeRange ? `<span class="font-semibold text-[var(--text-primary)] font-mono tabular-nums">${escapeHtml(timeRange)}</span>` : ''}
+                                <span class="s4-pill">${escapeHtml(catLabel)}</span>
+                                ${durationLabel ? `<span class="text-[var(--text-muted)]">${escapeHtml(durationLabel)}</span>` : ''}
+                                <span class="s4-pill font-mono tabular-nums ${priceBadgeCls}">${escapeHtml(unifiedPriceText)}</span>
+                                ${badgeHTML}
+                            </div>
+                            ${swapBtnHTML}
                         </div>
                         <div class="mt-1 text-sm font-bold text-[var(--text-primary)]">${escapeHtml(rawName)}</div>
                         ${descText ? `<p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">${escapeHtml(descText)}</p>` : ''}
@@ -788,6 +1007,11 @@ function selectStep4Day(dayIndex) {
                 ${timelineRowsHTML}
             </div>
         `;
+        panel.querySelectorAll('[data-s4-swap]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                openStep4SlotSwap(Number(btn.dataset.dayIdx), Number(btn.dataset.stopIdx), btn);
+            });
+        });
     }
 
     const mapHolder = document.getElementById('step4-sync-map');
@@ -815,6 +1039,145 @@ function selectStep4Day(dayIndex) {
             if (durEl) durEl.textContent = `${metrics.totalTravelMins} phút`;
         });
     }
+}
+
+function _haversineKmJs(ptA, ptB) {
+    if (!ptA || !ptB) return 0;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(ptB[0] - ptA[0]);
+    const dLon = toRad(ptB[1] - ptA[1]);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(ptA[0])) * Math.cos(toRad(ptB[0])) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+function openStep4SlotSwap(dayIdx, stopIdx, triggerEl) {
+    const state = window.ViVuPlanner._step4ViewState;
+    if (!state || !window.ViVuSlotDrawer) return;
+    const dayPlan = state.dailyPlans?.[dayIdx];
+    const timeline = Array.isArray(dayPlan?.timeline) && dayPlan.timeline.length ? dayPlan.timeline : (dayPlan?.activities || []);
+    const item = timeline[stopIdx];
+    if (!item || typeof item !== 'object') return;
+
+    const resolvePt = (st) => {
+        if (!st || typeof st !== 'object') return null;
+        const pid = String(st.place_id || st.maDiaDiem || '').trim();
+        const pname = String(st.activity_name || st.name || '').trim().toLowerCase();
+        const lk = state.placeLookup.get(`id:${pid}`) || state.placeLookup.get(`name:${pname}`) || {};
+        const lat = Number(st.lat ?? st.latitude ?? st.viDo ?? lk.latitude ?? lk.viDo);
+        const lng = Number(st.lng ?? st.longitude ?? st.kinhDo ?? lk.longitude ?? lk.kinhDo);
+        return (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) ? [lat, lng] : null;
+    };
+
+    const curPt = resolvePt(item);
+    const prevPt = stopIdx > 0 ? resolvePt(timeline[stopIdx - 1]) : null;
+    const nextPt = stopIdx < timeline.length - 1 ? resolvePt(timeline[stopIdx + 1]) : null;
+    const slotType = item.slot_type || 'attraction';
+    const baseCtx = item.slot_context || {
+        area_name: workflowState.step1Data?.destination || '',
+        anchor_coords: curPt,
+        prev_stop_coords: prevPt,
+        next_stop_coords: nextPt,
+        allocated_budget_vnd: Number(item.cost || 0),
+        party: {
+            adults: Math.max(1, Number(workflowState.step2Data?.travelers || 2) - Number(workflowState.step2Data?.children_count || 0)),
+            children: Number(workflowState.step2Data?.children_count || 0),
+            has_car: workflowState.step2Data?.preferred_transport === 'personal_car',
+        },
+        required_traits: Array.isArray(workflowState.step2Data?.interests) ? workflowState.step2Data.interests : [],
+    };
+    const targets = state.budgetMeta?.sliderTargets || {};
+    let targetBudget = Number(baseCtx.allocated_budget_vnd ?? item.cost ?? 0);
+    if (slotType === 'hotel_checkin' && Number.isFinite(targets.hotelPerNight)) {
+        targetBudget = targets.hotelPerNight;
+    } else if ((slotType === 'meal' || slotType === 'cafe') && Number.isFinite(targets.diningPerMeal)) {
+        targetBudget = targets.diningPerMeal;
+    }
+    const ctx = { ...baseCtx, allocated_budget_vnd: targetBudget };
+
+    window.ViVuSlotDrawer.open({
+        triggerEl,
+        slotId: item.slot_id || `d${dayIdx + 1}_s${stopIdx + 1}`,
+        slotType,
+        slotLabel: formatVietnameseCategory(slotType),
+        currentPlaceId: String(item.place_id || item.maDiaDiem || ''),
+        currentName: item.activity_name || item.name || '',
+        areaName: ctx.area_name || '',
+        slotContext: ctx,
+        onSelect: (cand) => {
+            const oldCost = Number(item.cost || item.estimated_cost || 0);
+            const newCost = cand.cost != null ? Number(cand.cost) : 0;
+
+            item.place_id = String(cand.place_id || '');
+            item.activity_name = cand.name || '';
+            item.name = cand.name || '';
+            item.address = cand.address || '';
+            item.cost = newCost;
+            item.price_source = cand.price_source || 'unknown';
+            item.price_status = cand.price_source === 'unknown' ? 'unknown' : (newCost === 0 ? 'verified_free' : 'paid');
+            item.image_url = cand.image_url || '';
+            item.is_grounded_db = Boolean(cand.is_grounded_db);
+            item.source = cand.source || 'sqlite_db';
+            if (cand.lat != null && cand.lng != null) {
+                item.lat = Number(cand.lat);
+                item.lng = Number(cand.lng);
+            }
+
+            if (item.place_id) {
+                state.placeLookup.set(`id:${item.place_id}`, {
+                    id: item.place_id,
+                    name: item.name,
+                    latitude: item.lat,
+                    longitude: item.lng,
+                    category: cand.category || item.category,
+                    image_url: item.image_url,
+                    price_per_person: newCost,
+                    price_status: item.price_status,
+                    price_source: item.price_source,
+                });
+            }
+
+            // Lightweight travel distance/duration recalculation for adjacent stops
+            const newPt = (item.lat != null && item.lng != null) ? [Number(item.lat), Number(item.lng)] : null;
+            if (newPt && stopIdx > 0 && timeline[stopIdx - 1]?.transport_to_next && prevPt) {
+                const d = Number(_haversineKmJs(prevPt, newPt).toFixed(1));
+                timeline[stopIdx - 1].transport_to_next.distance_km = d;
+                timeline[stopIdx - 1].transport_to_next.duration_mins = Math.max(5, Math.round((d / 30) * 60));
+            }
+            if (newPt && item.transport_to_next && nextPt) {
+                const d = Number(_haversineKmJs(newPt, nextPt).toFixed(1));
+                item.transport_to_next.distance_km = d;
+                item.transport_to_next.duration_mins = Math.max(5, Math.round((d / 30) * 60));
+            }
+
+            // Deterministic budget recalculation
+            const bm = state.budgetMeta;
+            if (bm) {
+                const delta = newCost - oldCost;
+                if (slotType === 'meal' || slotType === 'cafe') {
+                    bm.diningCost = Math.max(0, bm.diningCost + delta);
+                    const el = document.getElementById('s4-budget-dining-val');
+                    if (el) el.textContent = formatVndInteger(bm.diningCost);
+                } else {
+                    bm.activitiesCost = Math.max(0, bm.activitiesCost + delta);
+                    const el = document.getElementById('s4-budget-activities-val');
+                    if (el) el.textContent = formatVndInteger(bm.activitiesCost);
+                }
+                bm.totalCost = Math.max(0, bm.totalCost + delta);
+                const totalEl = document.getElementById('s4-total-cost-val');
+                if (totalEl) totalEl.textContent = formatVndInteger(bm.totalCost);
+                if (bm.budgetLimit != null) {
+                    const rem = bm.budgetLimit - bm.totalCost;
+                    const remLbl = document.getElementById('s4-remaining-label');
+                    const remVal = document.getElementById('s4-remaining-val');
+                    if (remLbl) remLbl.textContent = rem < 0 ? 'Vượt hạn mức' : 'Còn lại';
+                    if (remVal) remVal.textContent = rem >= 0 ? formatVndInteger(rem) : `Vượt ${formatVndInteger(Math.abs(rem))}`;
+                }
+            }
+
+            selectStep4Day(dayIdx);
+        },
+    });
 }
 
 function optimizeStep4ActiveDayRoute() {
@@ -1116,10 +1479,172 @@ async function saveCurrentTravelPlan() {
     }
 }
 
+function renderBudgetDonutSvg(segments) {
+    const svg = document.getElementById('s4-budget-donut-svg');
+    if (!svg) return;
+    const total = segments.reduce((acc, s) => acc + Math.max(0, Number(s.value || 0)), 0);
+    const radius = 40;
+    const circumference = 2 * Math.PI * radius;
+    if (total <= 0) {
+        svg.innerHTML = `<circle cx="54" cy="54" r="${radius}" fill="none" stroke="var(--border-subtle)" stroke-width="12"></circle>`;
+        return;
+    }
+    let offset = 0;
+    svg.innerHTML = segments
+        .filter((s) => Number(s.value || 0) > 0)
+        .map((s) => {
+            const frac = Number(s.value) / total;
+            const len = frac * circumference;
+            const dash = `${len.toFixed(2)} ${(circumference - len).toFixed(2)}`;
+            const circle = `<circle cx="54" cy="54" r="${radius}" fill="none" stroke="${s.color}" stroke-width="12" stroke-dasharray="${dash}" stroke-dashoffset="${(-offset).toFixed(2)}"></circle>`;
+            offset += len;
+            return circle;
+        })
+        .join('');
+}
+
+function updateStep4BudgetSimulation() {
+    const state = window.ViVuPlanner._step4ViewState;
+    const meta = state?.budgetMeta;
+    if (!meta) return;
+
+    const accSlider = document.getElementById('s4-slider-accommodation');
+    const diningSlider = document.getElementById('s4-slider-dining');
+    const transportSlider = document.getElementById('s4-slider-transport');
+    const shoppingSlider = document.getElementById('s4-slider-shopping');
+    if (!accSlider || !diningSlider || !transportSlider || !shoppingSlider) return;
+
+    const hotelPerNight = Math.max(0, Number(accSlider.value || 0));
+    const nights = Math.max(1, Number(meta.nightsCount || 1));
+    const accommodation = Math.round(hotelPerNight * nights);
+    const dining = Math.max(0, Math.round(Number(diningSlider.value || 0)));
+    const transport = Math.max(0, Math.round(Number(transportSlider.value || 0)));
+    const shopping = Math.max(0, Math.round(Number(shoppingSlider.value || 0)));
+    const activities = Math.max(0, Math.round(Number(meta.activitiesCost || 0)));
+    const reserve = Math.max(0, Math.round(Number(meta.reserveCost || 0)));
+
+    meta.accommodationCost = accommodation;
+    meta.diningCost = dining;
+    meta.transportCost = transport;
+    meta.shoppingCost = shopping;
+    const total = transport + accommodation + dining + activities + shopping + reserve;
+    meta.totalCost = total;
+
+    let mealSlotCount = 0;
+    (state.dailyPlans || []).forEach((dp) => {
+        const tl = Array.isArray(dp?.timeline) ? dp.timeline : [];
+        tl.forEach((it) => {
+            if (it && (it.slot_type === 'meal' || it.slot_type === 'cafe')) mealSlotCount += 1;
+        });
+    });
+    const diningPerMeal = Math.round(dining / Math.max(1, mealSlotCount));
+    meta.sliderTargets = { hotelPerNight, diningPerMeal };
+
+    (state.dailyPlans || []).forEach((dp) => {
+        const tl = Array.isArray(dp?.timeline) ? dp.timeline : [];
+        tl.forEach((it) => {
+            if (!it || typeof it !== 'object') return;
+            it.slot_context = it.slot_context || {};
+            if (it.slot_type === 'hotel_checkin') {
+                it.slot_context.allocated_budget_vnd = hotelPerNight;
+            } else if (it.slot_type === 'meal' || it.slot_type === 'cafe') {
+                it.slot_context.allocated_budget_vnd = diningPerMeal;
+            }
+        });
+    });
+
+    const setTxt = (id, txt) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = txt;
+    };
+    setTxt('s4-slider-accommodation-readout', formatVndInteger(hotelPerNight));
+    setTxt('s4-slider-dining-readout', formatVndInteger(dining));
+    setTxt('s4-slider-transport-readout', formatVndInteger(transport));
+    setTxt('s4-slider-shopping-readout', formatVndInteger(shopping));
+    setTxt('s4-budget-accommodation-val', formatVndInteger(accommodation));
+    setTxt('s4-budget-dining-val', formatVndInteger(dining));
+    setTxt('s4-budget-transport-val', formatVndInteger(transport));
+    setTxt('s4-budget-shopping-val', formatVndInteger(shopping));
+    setTxt('s4-budget-reserve-val', formatVndInteger(reserve));
+    setTxt('s4-total-cost-val', formatVndInteger(total));
+    setTxt('s4-donut-total', formatVndInteger(total));
+
+    const travelers = Math.max(1, Number(meta.travelersCount || 1));
+    setTxt('s4-per-person-val', formatVndInteger(Math.round(total / travelers)));
+
+    const remEl = document.getElementById('s4-remaining-val');
+    const remLbl = document.getElementById('s4-remaining-label');
+    const limit = Number(meta.budgetLimit || 0);
+    if (remEl && remLbl) {
+        if (limit <= 0) {
+            remLbl.textContent = 'Còn lại';
+            remEl.textContent = 'Không giới hạn';
+        } else {
+            const rem = limit - total;
+            remLbl.textContent = rem < 0 ? 'Vượt hạn mức' : 'Còn lại';
+            remEl.textContent = rem >= 0 ? formatVndInteger(rem) : `Vượt ${formatVndInteger(Math.abs(rem))}`;
+            remEl.className = `s4-kpi-value ${rem < 0 ? 'text-amber-600 dark:text-amber-300' : 'text-[var(--brand-teal)]'}`;
+        }
+    }
+
+    const segments = [
+        { key: 'transport', value: transport, color: '#1B7F79' },
+        { key: 'accommodation', value: accommodation, color: '#249E96' },
+        { key: 'dining', value: dining, color: '#D4A853' },
+        { key: 'activities', value: activities, color: '#64748B' },
+        { key: 'shopping', value: shopping, color: '#0EA5E9' },
+        { key: 'reserve', value: reserve, color: '#94A3B8' },
+    ];
+    renderBudgetDonutSvg(segments);
+
+    const bar = document.getElementById('s4-budget-seg-bar');
+    if (bar) {
+        segments.forEach((s) => {
+            const segEl = bar.querySelector(`[data-seg="${s.key}"]`);
+            if (segEl) {
+                const w = total > 0 ? Math.max(0, Math.round((s.value / total) * 100)) : 0;
+                segEl.style.width = `${w}%`;
+            }
+        });
+    }
+}
+
+function initStep4BudgetSimulator() {
+    ['s4-slider-accommodation', 's4-slider-dining', 's4-slider-transport', 's4-slider-shopping'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', updateStep4BudgetSimulation);
+    });
+    updateStep4BudgetSimulation();
+}
+
+function applyRelaxedRouteAlternative() {
+    const state = window.ViVuPlanner._step4ViewState;
+    const alt = state?.data?.plan?.itinerary_json?.comparison_alternative
+        || state?.data?.plan?.comparison_alternative;
+    if (!alt) return;
+    const destInput = document.getElementById('destination-input');
+    if (destInput && alt.new_destination) {
+        destInput.value = alt.new_destination;
+    }
+    if (typeof window.ViVuPlanner.setStep1Waypoints === 'function') {
+        window.ViVuPlanner.setStep1Waypoints(alt.remaining_waypoints || []);
+    }
+    if (workflowState.step1Data) {
+        workflowState.step1Data.destination = { ...(workflowState.step1Data.destination || {}), name: alt.new_destination || workflowState.step1Data.destination?.name };
+        workflowState.step1Data.waypoints = alt.remaining_waypoints || [];
+    }
+    workflowState.step4Data = null;
+    if (typeof loadStep4 === 'function') {
+        loadStep4();
+    }
+}
+
 // =============================================================================
 // 4. Namespace & Global Exports
 // =============================================================================
 Object.assign(window.ViVuPlanner, {
+    applyRelaxedRouteAlternative,
+    updateStep4BudgetSimulation,
     renderEmptyState,
     renderWorkflowIcon,
     renderStepPanel,
@@ -1141,3 +1666,4 @@ window.toggleDay = toggleDay;
 window.selectStep4Day = selectStep4Day;
 window.optimizeStep4ActiveDayRoute = optimizeStep4ActiveDayRoute;
 window.saveCurrentTravelPlan = saveCurrentTravelPlan;
+window.applyRelaxedRouteAlternative = applyRelaxedRouteAlternative;

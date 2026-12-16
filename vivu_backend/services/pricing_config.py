@@ -41,6 +41,25 @@ DINING_COST_PER_DAY_VND: Dict[str, int] = {
 }
 
 DEFAULT_ENTRANCE_FEE_ESTIMATE_VND = 50000
+CHILD_DINING_RATIO = 0.6
+CHILD_ENTRANCE_RATIO = 0.5
+
+
+def estimate_personal_car_roundtrip_vnd(one_way_distance_km: float) -> Dict[str, int]:
+    """Estimate roundtrip fuel + expressway toll cost in VND for personal car travel."""
+    dist = max(0.0, float(one_way_distance_km or 0.0))
+    if dist <= 0.0:
+        return {"fuel_vnd": 0, "toll_vnd": 0, "total_vnd": 0}
+    roundtrip_km = dist * 2.0
+    fuel_vnd = to_vnd_int(roundtrip_km * INTERCITY_PERSONAL_CAR_RATES["fuel_vnd_per_km"], default=0)
+    toll_vnd = 0
+    if dist >= INTERCITY_PERSONAL_CAR_RATES["toll_min_one_way_km"]:
+        toll_vnd = to_vnd_int(roundtrip_km * INTERCITY_PERSONAL_CAR_RATES["toll_vnd_per_km"], default=0)
+    return {
+        "fuel_vnd": fuel_vnd,
+        "toll_vnd": toll_vnd,
+        "total_vnd": fuel_vnd + toll_vnd,
+    }
 
 
 def to_vnd_int(value: Any, default: int = 0) -> int:

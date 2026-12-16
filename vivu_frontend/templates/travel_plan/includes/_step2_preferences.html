@@ -20,7 +20,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-3 gap-2.5">
                     <div class="space-y-1.5">
                         <label for="days" class="block text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Số ngày</label>
                         <div class="field-input-shell">
@@ -37,6 +37,28 @@
                             <input type="number" id="travelers" min="1" max="20" value="2" class="text-center font-mono tabular-nums" required>
                             <button type="button" class="step2-stepper-btn" data-step-target="travelers" data-step-delta="1" aria-label="Tăng số người">+</button>
                         </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="children-count" class="block text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Trẻ em</label>
+                        <div class="field-input-shell">
+                            <button type="button" class="step2-stepper-btn" data-step-target="children-count" data-step-delta="-1" aria-label="Giảm số trẻ em">-</button>
+                            <input type="number" id="children-count" min="0" max="15" value="0" class="text-center font-mono tabular-nums">
+                            <button type="button" class="step2-stepper-btn" data-step-target="children-count" data-step-delta="1" aria-label="Tăng số trẻ em">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="preferred-transport" class="block text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Phương tiện ưu tiên</label>
+                    <div class="field-input-shell">
+                        <select id="preferred-transport" class="w-full bg-transparent text-sm text-[var(--text-primary)] outline-none">
+                            <option value="auto" selected>Tự động tối ưu</option>
+                            <option value="personal_car">Ô tô cá nhân</option>
+                            <option value="flight">Máy bay</option>
+                            <option value="train">Tàu hỏa</option>
+                            <option value="bus">Xe khách</option>
+                        </select>
                     </div>
                 </div>
 

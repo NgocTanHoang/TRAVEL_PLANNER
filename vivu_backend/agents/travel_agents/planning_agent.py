@@ -141,7 +141,7 @@ class PlanningAgent(BaseAgent):
 
             try:
                 plan_output = await self._build_structured_output(state=state, itinerary=itinerary)
-                itinerary_json = self._model_dump(plan_output)
+                itinerary_json = self._enrich_itinerary_slots(self._model_dump(plan_output), state)
                 state["itinerary_json"] = itinerary_json
 
                 # Tao mo ta tu output da duoc validate de tranh lech schema.
@@ -159,7 +159,7 @@ class PlanningAgent(BaseAgent):
                     itinerary,
                 )
                 state["planning_error"] = f"Structured output validation failed, fallback payload used: {exc}"
-                state["itinerary_json"] = self._model_dump(fallback_output)
+                state["itinerary_json"] = self._enrich_itinerary_slots(self._model_dump(fallback_output), state)
                 state["itinerary_description"] = None
             except Exception as exc:
                 self.log_error(exc, context={"stage": "planning_output_generation", "state": state})
@@ -169,7 +169,7 @@ class PlanningAgent(BaseAgent):
                     itinerary,
                 )
                 state["planning_error"] = f"Failed to generate structured itinerary output, fallback payload used: {exc}"
-                state["itinerary_json"] = self._model_dump(fallback_output)
+                state["itinerary_json"] = self._enrich_itinerary_slots(self._model_dump(fallback_output), state)
                 state["itinerary_description"] = None
 
             self.log_output(state)
@@ -179,6 +179,503 @@ class PlanningAgent(BaseAgent):
             self.log_error(exc, context={"state": state})
             state["planning_error"] = str(exc)
             return state
+
+    def _enrich_itinerary_slots(
+        self,
+        itinerary_json: Dict[str, Any],
+        state: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Attach backward-compatible slot_id, slot_type, editable, and slot_context to timeline items."""
+        if not isinstance(itinerary_json, dict):
+            return itinerary_json
+        itinerary_json = self._apply_phase2_rhythm_and_highlights(itinerary_json, state)
+        daily = itinerary_json.get("daily_itinerary")
+        if not isinstance(daily, list) or not daily:
+            return itinerary_json
+
+        from agents.utils.spatial_routing import extract_coordinates
+        from services.pricing_config import to_vnd_int
+
+        coord_by_id: Dict[str, List[float]] = {}
+        coord_by_name: Dict[str, List[float]] = {}
+        cat_by_id: Dict[str, str] = {}
+        cat_by_name: Dict[str, str] = {}
+
+        def _register_place(place: Any, default_cat: str = "") -> None:
+            if not isinstance(place, dict):
+                return
+            pid = str(place.get("maDiaDiem") or place.get("place_id") or place.get("id") or "").strip()
+            pname = str(place.get("tenDiaDiem") or place.get("name") or "").strip().lower()
+            cat = str(place.get("loaiDiaDiem") or place.get("category") or default_cat or "").strip().lower()
+            pt = extract_coordinates(place)
+            if pt is not None:
+                coords = [round(float(pt[0]), 6), round(float(pt[1]), 6)]
+                if pid:
+                    coord_by_id[pid] = coords
+                if pname:
+                    coord_by_name[pname] = coords
+            if cat:
+                if pid:
+                    cat_by_id[pid] = cat
+                if pname:
+                    cat_by_name[pname] = cat
+
+        selected_hotel = state.get("selected_hotel")
+        _register_place(selected_hotel, "khach_san")
+        for h in (state.get("hotels") or []):
+            _register_place(h, "khach_san")
+        for r in (state.get("restaurants") or []):
+            _register_place(r, "nha_hang")
+        for a in (state.get("activities") or []):
+            _register_place(a, "")
+
+        hotel_coords = None
+        if isinstance(selected_hotel, dict):
+            hp = extract_coordinates(selected_hotel)
+            if hp is not None:
+                hotel_coords = [round(float(hp[0]), 6), round(float(hp[1]), 6)]
+        if hotel_coords is None and isinstance(state.get("hotels"), list):
+            for h in state.get("hotels"):
+                hp = extract_coordinates(h)
+                if hp is not None:
+                    hotel_coords = [round(float(hp[0]), 6), round(float(hp[1]), 6)]
+                    break
+
+        transport_mode = str(
+            state.get("preferred_transport")
+            or state.get("transport_preference")
+            or state.get("transport_mode")
+            or (state.get("transport") or {}).get("mode")
+            or (state.get("transport") or {}).get("method")
+            or ""
+        ).strip().lower()
+        has_car = transport_mode in {"car", "personal_car", "o_to", "ô tô", "self_drive"}
+        try:
+            total_travelers = max(1, int(state.get("travelers") or 2))
+        except (TypeError, ValueError):
+            total_travelers = 2
+        try:
+            raw_children = int(state.get("children_count", state.get("children", 0)) or 0)
+        except (TypeError, ValueError):
+            raw_children = 0
+        children = min(max(0, raw_children), max(0, total_travelers - 1))
+        adults = max(1, total_travelers - children)
+
+        party = {"adults": adults, "children": children, "has_car": has_car}
+        area_name = str(state.get("destination") or "").strip()
+        raw_traits = state.get("interests") or []
+        required_traits = [str(t).strip() for t in raw_traits if str(t).strip()][:6]
+
+        for day_idx, day_obj in enumerate(daily):
+            if not isinstance(day_obj, dict):
+                continue
+            day_num = day_obj.get("day") or (day_idx + 1)
+            timeline = day_obj.get("timeline")
+            if not isinstance(timeline, list):
+                continue
+
+            resolved_coords: List[Optional[List[float]]] = []
+            for item in timeline:
+                if not isinstance(item, dict):
+                    resolved_coords.append(None)
+                    continue
+                pt = extract_coordinates(item)
+                if pt is not None:
+                    resolved_coords.append([round(float(pt[0]), 6), round(float(pt[1]), 6)])
+                    continue
+                pid = str(item.get("place_id") or item.get("maDiaDiem") or "").strip()
+                pname = str(item.get("activity_name") or item.get("name") or "").strip().lower()
+                resolved_coords.append(coord_by_id.get(pid) or coord_by_name.get(pname))
+
+            for item_idx, item in enumerate(timeline):
+                if not isinstance(item, dict):
+                    continue
+                pid = str(item.get("place_id") or item.get("maDiaDiem") or "").strip()
+                pname = str(item.get("activity_name") or item.get("name") or "").strip().lower()
+                hint = str(item.get("local_hint") or item.get("description") or "").strip().lower()
+                text_blob = f"{pname} {hint}"
+                cat = cat_by_id.get(pid) or cat_by_name.get(pname) or str(item.get("category") or "").strip().lower()
+
+                slot_type = str(item.get("slot_type") or "").strip().lower()
+                if slot_type not in {"hotel_checkin", "meal", "cafe", "attraction", "shopping", "transit", "rest"}:
+                    if cat == "khach_san" or any(k in text_blob for k in ("khách sạn", "check-in", "nhận phòng", "trả phòng", "resort", "homestay", "hotel")):
+                        slot_type = "hotel_checkin"
+                    elif any(k in text_blob for k in ("cà phê", "cafe", "coffee", "trà sữa", "tiệm bánh")):
+                        slot_type = "cafe"
+                    elif cat == "nha_hang" or any(k in text_blob for k in ("ăn sáng", "ăn trưa", "ăn tối", "bữa sáng", "bữa trưa", "bữa tối", "nhà hàng", "quán ăn", "ẩm thực")):
+                        slot_type = "meal"
+                    elif cat == "mua_sam" or any(k in text_blob for k in ("mua sắm", "chợ đêm", "đặc sản", "trung tâm thương mại")):
+                        slot_type = "shopping"
+                    elif any(k in text_blob for k in ("di chuyển", "khởi hành", "sân bay", "bến xe", "tàu hỏa")):
+                        slot_type = "transit"
+                    elif any(k in text_blob for k in ("nghỉ ngơi", "nghỉ trưa", "tự do", "ngủ")):
+                        slot_type = "rest"
+                    else:
+                        slot_type = "attraction"
+
+                editable = item.get("editable")
+                if not isinstance(editable, bool):
+                    editable = slot_type in {"hotel_checkin", "meal", "cafe", "attraction", "shopping"}
+
+                cur_coords = resolved_coords[item_idx]
+                prev_coords = next((c for c in reversed(resolved_coords[:item_idx]) if c is not None), None)
+                next_coords = next((c for c in resolved_coords[item_idx + 1:] if c is not None), None)
+
+                item["slot_id"] = item.get("slot_id") or f"d{day_num}_s{item_idx + 1}"
+                item["slot_type"] = slot_type
+                item["editable"] = editable
+                item["slot_context"] = {
+                    "area_name": area_name,
+                    "anchor_coords": cur_coords or hotel_coords,
+                    "prev_stop_coords": prev_coords,
+                    "next_stop_coords": next_coords,
+                    "allocated_budget_vnd": max(0, to_vnd_int(item.get("cost"), default=0)),
+                    "party": dict(party),
+                    "required_traits": list(required_traits),
+                }
+        return itinerary_json
+
+    def _apply_phase2_rhythm_and_highlights(
+        self,
+        itinerary_json: Dict[str, Any],
+        state: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Apply road-trip midpoint stops (>180km), family pacing, and SQLite-first food/specialty highlights."""
+        from django.db.models import Q
+        from apps.places.models import DiaDiem, HinhAnhDiaDiem, TinhThanh
+        from services.admin_normalization import resolve_province_name
+        from services.pricing_config import format_vnd, to_vnd_int, to_vnd_int_or_none
+
+        daily = itinerary_json.get("daily_itinerary")
+        if not isinstance(daily, list):
+            daily = []
+
+        destination = str(state.get("destination") or itinerary_json.get("destination") or "").strip()
+        origin = str(state.get("origin") or "").strip()
+        pref_transport = str(
+            state.get("preferred_transport")
+            or state.get("transport_preference")
+            or state.get("transport_mode")
+            or (state.get("transport") or {}).get("method")
+            or (state.get("transport") or {}).get("mode")
+            or "auto"
+        ).strip().lower()
+        distance_km = self._to_float((state.get("transport") or {}).get("distance_km"), 0.0)
+        is_road_leg = pref_transport not in {"flight", "may_bay", "máy bay", "train", "tau_hoa", "tàu hỏa"}
+
+        # 1. Road-trip midpoint en-route stops (> 180 km)
+        if daily and distance_km > 180.0 and is_road_leg:
+            day1 = daily[0] if isinstance(daily[0], dict) else None
+            timeline = day1.get("timeline") if day1 else None
+            if isinstance(timeline, list):
+                has_transit = any(
+                    isinstance(it, dict) and str(it.get("slot_type") or "") in {"transit", "transit_rest", "transit_meal"}
+                    for it in timeline
+                )
+                if not has_transit:
+                    def _lookup_city_pt(name: str) -> Optional[Tuple[float, float]]:
+                        if not name:
+                            return None
+                        resolved = resolve_province_name(name)
+                        if resolved:
+                            unit = resolved[0]
+                            row = (
+                                TinhThanh.objects.filter(
+                                    Q(tenTinhThanh__iexact=unit.official_name) | Q(tenTinhThanh__iexact=unit.short_name)
+                                )
+                                .values("viDo", "kinhDo")
+                                .first()
+                            )
+                            if row and row["viDo"] is not None and row["kinhDo"] is not None:
+                                return float(row["viDo"]), float(row["kinhDo"])
+                            return float(unit.centroid[0]), float(unit.centroid[1])
+                        return None
+
+                    o_pt = _lookup_city_pt(origin)
+                    d_pt = _lookup_city_pt(destination)
+                    mid_rest_item: Optional[Dict[str, Any]] = None
+                    mid_meal_item: Optional[Dict[str, Any]] = None
+                    if o_pt and d_pt:
+                        mid_lat = (o_pt[0] + d_pt[0]) / 2.0
+                        mid_lon = (o_pt[1] + d_pt[1]) / 2.0
+                        mid_qs = DiaDiem.objects.filter(
+                            trangThai="active",
+                            viDo__gte=mid_lat - 0.35,
+                            viDo__lte=mid_lat + 0.35,
+                            kinhDo__gte=mid_lon - 0.35,
+                            kinhDo__lte=mid_lon + 0.35,
+                        ).order_by("-danhGiaTrungBinh", "-soLuotDanhGia")
+                        rest_poi = mid_qs.filter(loaiDiaDiem__in=["dia_danh", "nha_hang"]).first()
+                        meal_poi = mid_qs.filter(loaiDiaDiem="nha_hang").exclude(
+                            pk=rest_poi.pk if rest_poi else -1
+                        ).first()
+                        if rest_poi:
+                            mid_rest_item = {
+                                "time_start": "09:45",
+                                "time_end": "10:15",
+                                "place_id": str(rest_poi.maDiaDiem),
+                                "activity_name": f"Dừng chân giữa chặng: {rest_poi.tenDiaDiem}",
+                                "slot_type": "transit",
+                                "editable": True,
+                                "cost": max(0, to_vnd_int(rest_poi.giaVe, default=30000)),
+                                "lat": float(rest_poi.viDo),
+                                "lng": float(rest_poi.kinhDo),
+                                "transport_to_next": {"mode": "Ô tô", "duration_mins": 45, "distance_km": 35.0},
+                                "local_hint": "Nghỉ ngơi, kiểm tra xe và nạp năng lượng giữa chặng đường dài.",
+                                "plan_b_fallback": {"place_id": None, "name": "Trạm dừng chân cao tốc", "reason": "Tiện đường"},
+                            }
+                        if meal_poi:
+                            mid_meal_item = {
+                                "time_start": "11:45",
+                                "time_end": "12:45",
+                                "place_id": str(meal_poi.maDiaDiem),
+                                "activity_name": f"Ăn trưa giữa chặng: {meal_poi.tenDiaDiem}",
+                                "slot_type": "meal",
+                                "editable": True,
+                                "cost": max(80000, to_vnd_int(meal_poi.giaVe, default=150000)),
+                                "lat": float(meal_poi.viDo),
+                                "lng": float(meal_poi.kinhDo),
+                                "transport_to_next": {"mode": "Ô tô", "duration_mins": 60, "distance_km": 50.0},
+                                "local_hint": "Dùng bữa trưa dọc tuyến trước khi tiếp tục hành trình.",
+                                "plan_b_fallback": {"place_id": None, "name": "Quán ăn địa phương dọc tuyến", "reason": "Đông khách"},
+                            }
+
+                    if mid_rest_item is None:
+                        mid_rest_item = {
+                            "time_start": "09:45",
+                            "time_end": "10:15",
+                            "place_id": "transit_rest_midpoint",
+                            "activity_name": "Trạm dừng nghỉ giữa chặng",
+                            "slot_type": "transit",
+                            "editable": True,
+                            "cost": 30000,
+                            "transport_to_next": {"mode": "Ô tô", "duration_mins": 45, "distance_km": 35.0},
+                            "local_hint": "Nghỉ giải lao khoảng 20–30 phút cho chặng đường dài > 180 km.",
+                            "plan_b_fallback": {"place_id": None, "name": "Cửa hàng tiện lợi dọc tuyến", "reason": "Linh hoạt"},
+                        }
+                    if mid_meal_item is None:
+                        mid_meal_item = {
+                            "time_start": "11:45",
+                            "time_end": "12:45",
+                            "place_id": "transit_meal_midpoint",
+                            "activity_name": "Nghỉ & ăn trưa tại thị trấn giữa chặng",
+                            "slot_type": "meal",
+                            "editable": True,
+                            "cost": 150000,
+                            "transport_to_next": {"mode": "Ô tô", "duration_mins": 60, "distance_km": 50.0},
+                            "local_hint": "Chọn quán cơm gia đình hoặc đặc sản địa phương dọc quốc lộ.",
+                            "plan_b_fallback": {"place_id": None, "name": "Khu ẩm thực trạm dừng", "reason": "Nhanh gọn"},
+                        }
+                    timeline.insert(0, mid_meal_item)
+                    timeline.insert(0, mid_rest_item)
+
+        # 2. Family-friendly pacing (children_count > 0)
+        try:
+            children_count = max(0, int(state.get("children_count", state.get("children", 0)) or 0))
+        except (TypeError, ValueError):
+            children_count = 0
+
+        if children_count > 0 and daily:
+            strenuous_kws = ("trekking", "leo núi", "chinh phục đỉnh", "vượt thác", "mạo hiểm")
+            gentle_pool = [
+                a for a in (state.get("activities") or [])
+                if isinstance(a, dict)
+                and not any(kw in str(a.get("tenDiaDiem") or a.get("name") or "").lower() for kw in strenuous_kws)
+            ]
+            for day_obj in daily:
+                if not isinstance(day_obj, dict):
+                    continue
+                timeline = day_obj.get("timeline")
+                if not isinstance(timeline, list) or not timeline:
+                    continue
+
+                # Replace strenuous trekking if gentler alternative exists
+                used_names = {str(it.get("activity_name") or "").lower() for it in timeline if isinstance(it, dict)}
+                for it in timeline:
+                    if not isinstance(it, dict):
+                        continue
+                    aname = str(it.get("activity_name") or "").lower()
+                    if any(kw in aname for kw in strenuous_kws) and gentle_pool:
+                        alt = next(
+                            (g for g in gentle_pool if str(g.get("tenDiaDiem") or g.get("name") or "").lower() not in used_names),
+                            None,
+                        )
+                        if alt:
+                            alt_name = str(alt.get("tenDiaDiem") or alt.get("name") or "")
+                            it["place_id"] = str(alt.get("maDiaDiem") or alt.get("place_id") or it.get("place_id"))
+                            it["activity_name"] = alt_name
+                            used_names.add(alt_name.lower())
+
+                # Cap daily end time at 21:30
+                capped: List[Dict[str, Any]] = []
+                for it in timeline:
+                    if not isinstance(it, dict):
+                        continue
+                    t_start = str(it.get("time_start") or "")
+                    t_end = str(it.get("time_end") or "")
+                    if len(t_start) == 5 and t_start >= "21:30":
+                        continue
+                    if len(t_end) == 5 and t_end > "21:30":
+                        it["time_end"] = "21:30"
+                    capped.append(it)
+                timeline[:] = capped
+
+                # Insert optional midday rest (12:45-14:15) on full sightseeing days (>= 3 items)
+                if len(timeline) >= 3:
+                    has_midday_rest = any(
+                        str(it.get("slot_type") or "") == "rest"
+                        and "12:00" <= str(it.get("time_start") or "") <= "15:00"
+                        for it in timeline
+                    )
+                    if not has_midday_rest:
+                        rest_slot = {
+                            "time_start": "12:45",
+                            "time_end": "14:15",
+                            "place_id": "family_midday_rest",
+                            "activity_name": "Nghỉ trưa & hồi sức cho gia đình",
+                            "slot_type": "rest",
+                            "editable": True,
+                            "cost": 0,
+                            "transport_to_next": {"mode": "Nghỉ tại chỗ", "duration_mins": 0, "distance_km": 0.0},
+                            "local_hint": "Dành thời gian nghỉ ngơi buổi trưa để trẻ nhỏ giữ sức cho buổi chiều.",
+                            "plan_b_fallback": {"place_id": None, "name": "Quán cà phê yên tĩnh", "reason": "Thư giãn"},
+                        }
+                        insert_idx = next(
+                            (idx for idx, it in enumerate(timeline) if str(it.get("time_start") or "") >= "12:45"),
+                            len(timeline),
+                        )
+                        timeline.insert(insert_idx, rest_slot)
+
+        # 3. Local Food & Specialty Highlights (SQLite first, Tavily basic only if < 3)
+        if not itinerary_json.get("local_food_highlights") and destination:
+            food_qs = DiaDiem.objects.filter(
+                trangThai="active",
+                loaiDiaDiem="nha_hang",
+            ).filter(
+                Q(diaChi__icontains=destination) | Q(tenDiaDiem__icontains=destination)
+            ).order_by("-danhGiaTrungBinh", "-soLuotDanhGia")[:5]
+            food_rows = list(food_qs)
+            if len(food_rows) < 3:
+                resolved = resolve_province_name(destination)
+                if resolved:
+                    unit = resolved[0]
+                    prov_row = TinhThanh.objects.filter(
+                        Q(tenTinhThanh__iexact=unit.official_name) | Q(tenTinhThanh__iexact=unit.short_name)
+                    ).first()
+                    if prov_row:
+                        seen_food_pks = {r.pk for r in food_rows}
+                        extra_rows = list(
+                            DiaDiem.objects.filter(
+                                trangThai="active",
+                                loaiDiaDiem="nha_hang",
+                                maTinhThanh=prov_row,
+                            )
+                            .exclude(pk__in=seen_food_pks)
+                            .order_by("-danhGiaTrungBinh", "-soLuotDanhGia")[: 5 - len(food_rows)]
+                        )
+                        food_rows.extend(extra_rows)
+
+            food_pks = [r.pk for r in food_rows]
+            food_img_map: Dict[int, str] = {}
+            if food_pks:
+                for img in HinhAnhDiaDiem.objects.filter(maDiaDiem_id__in=food_pks).order_by("-laChinh", "maHinhAnh"):
+                    if img.maDiaDiem_id not in food_img_map and img.urlHinhAnh:
+                        food_img_map[img.maDiaDiem_id] = img.urlHinhAnh
+
+            food_highlights: List[Dict[str, Any]] = []
+            for r in food_rows:
+                p_val = to_vnd_int_or_none(r.giaVe)
+                food_highlights.append({
+                    "place_id": str(r.maDiaDiem),
+                    "name": r.tenDiaDiem,
+                    "address": r.diaChi or destination,
+                    "price_display": format_vnd(p_val) if p_val and p_val > 0 else "Chưa rõ giá",
+                    "rating": round(float(r.danhGiaTrungBinh), 1) if r.danhGiaTrungBinh is not None else None,
+                    "image_url": food_img_map.get(r.pk, ""),
+                    "source": "database",
+                })
+
+            if len(food_highlights) < 3:
+                try:
+                    from services.tavily_grounding import search_tavily_web
+
+                    tav_hits = search_tavily_web(
+                        query=f"đặc sản quán ăn ngon {destination}",
+                        destination=destination,
+                        max_results=3,
+                        module="planning_agent",
+                        endpoint="planning_agent.local_food_highlights",
+                        allow_serpapi_fallback=False,
+                    )
+                    for idx, hit in enumerate(tav_hits or []):
+                        title = str(hit.get("title") or "").strip()
+                        if not title:
+                            continue
+                        food_highlights.append({
+                            "place_id": f"ext_food_{idx + 1}",
+                            "name": title,
+                            "address": destination,
+                            "price_display": "Tham khảo trực tuyến",
+                            "rating": None,
+                            "image_url": "",
+                            "source": "tavily",
+                            "url": hit.get("url") or "",
+                        })
+                except Exception as exc:
+                    logger.debug("Tavily food highlight fallback skipped: %s", exc)
+
+            itinerary_json["local_food_highlights"] = food_highlights[:5]
+
+        if not itinerary_json.get("specialty_shopping_budget") and destination:
+            shop_rows = list(
+                DiaDiem.objects.filter(
+                    trangThai="active",
+                    loaiDiaDiem="mua_sam",
+                )
+                .filter(Q(diaChi__icontains=destination) | Q(tenDiaDiem__icontains=destination))
+                .order_by("-danhGiaTrungBinh", "-soLuotDanhGia")[:3]
+            )
+            try:
+                pax = max(1, int(state.get("travelers") or 2))
+            except (TypeError, ValueError):
+                pax = 2
+            itinerary_json["specialty_shopping_budget"] = {
+                "suggested_vnd": 300000 * pax,
+                "items": [
+                    {
+                        "place_id": str(s.maDiaDiem),
+                        "name": s.tenDiaDiem,
+                        "address": s.diaChi or destination,
+                    }
+                    for s in shop_rows
+                ],
+            }
+
+        # 4. Route legs & Feasibility Critic metadata
+        legs = state.get("legs") or (state.get("transport") or {}).get("legs") or []
+        if isinstance(legs, list) and legs:
+            itinerary_json["route_legs"] = legs
+            feas_warn = state.get("feasibility_warning")
+            comp_alt = state.get("comparison_alternative")
+            if feas_warn is None and comp_alt is None:
+                from services.feasibility_critic import evaluate_route_feasibility
+
+                critique = evaluate_route_feasibility(
+                    legs=legs,
+                    days=max(1, len(daily) or int(state.get("days") or 1)),
+                    children_count=children_count,
+                    travel_style=str(state.get("travel_style") or "standard"),
+                    budget_total=int(float(state.get("max_budget") or state.get("budget_limit") or 0)),
+                    travelers=int(state.get("travelers") or 2),
+                )
+                feas_warn = critique.get("feasibility_warning")
+                comp_alt = critique.get("comparison_alternative")
+            if feas_warn:
+                itinerary_json["feasibility_warning"] = feas_warn
+            if comp_alt:
+                itinerary_json["comparison_alternative"] = comp_alt
+
+        return itinerary_json
 
     def _normalize_travel_style(self, travel_style: Any) -> Any:
         """Ho tro travel_style dang string, list hoac JSON string."""
