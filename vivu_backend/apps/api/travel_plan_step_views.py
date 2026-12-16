@@ -167,16 +167,48 @@ class Step1LocationSelectionView(APIView):
                 else destination_result.get('formatted_address', destination)
             )
 
-            # Calculate distance and time
-            route_info = geo_tools.calculate_distance_time(
-                origin_route_arg,
-                dest_route_arg,
-            )
-            
-            if not route_info:
-                return Response({
-                    'error': 'Không thể tính toán khoảng cách'
-                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            raw_waypoints = request.data.get('waypoints') or []
+            waypoints = [str(w).strip() for w in raw_waypoints if str(w).strip()][:3] if isinstance(raw_waypoints, list) else []
+
+            stops = [origin] + waypoints + [destination]
+            route_args = [origin_route_arg]
+            for wp in waypoints:
+                wp_res = _resolve_endpoint(wp, None, None)
+                if wp_res:
+                    w_lat = wp_res.get('latitude') if wp_res.get('latitude') is not None else wp_res.get('lat')
+                    w_lon = wp_res.get('longitude') if wp_res.get('longitude') is not None else wp_res.get('lon')
+                    route_args.append(f"{w_lat},{w_lon}" if (w_lat is not None and w_lon is not None) else wp)
+                else:
+                    route_args.append(wp)
+            route_args.append(dest_route_arg)
+
+            legs_out = []
+            total_dist = 0.0
+            total_mins = 0.0
+            for idx in range(len(route_args) - 1):
+                leg_info = geo_tools.calculate_distance_time(route_args[idx], route_args[idx + 1])
+                if not leg_info:
+                    return Response({
+                        'error': 'Không thể tính toán khoảng cách'
+                    }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                l_dist = float(leg_info.get('distance_km') or 0.0)
+                l_mins = float(leg_info.get('duration_minutes') or 0.0)
+                total_dist += l_dist
+                total_mins += l_mins
+                legs_out.append({
+                    'from': stops[idx],
+                    'to': stops[idx + 1],
+                    'distance_km': round(l_dist, 1),
+                    'duration_minutes': round(l_mins, 1),
+                    'duration_hours': round(l_mins / 60.0, 2),
+                    'distance_source': leg_info.get('source', 'road_api'),
+                })
+
+            route_info = {
+                'distance_km': round(total_dist, 2),
+                'duration_minutes': round(total_mins, 1),
+                'legs': legs_out,
+            }
             
             # Recommend transport
             distance_km = route_info.get('distance_km', 0)
@@ -224,7 +256,9 @@ class Step1LocationSelectionView(APIView):
                 'distance_km': round(distance_km, 2),
                 'estimated_duration': estimated_duration,
                 'recommended_transport': recommended_transport,
-                'transport_icon': transport_icon
+                'transport_icon': transport_icon,
+                'waypoints': waypoints,
+                'legs': legs_out,
             }, status=status.HTTP_200_OK)
             
         except Exception as e:
@@ -366,6 +400,9 @@ class Step3BudgetSuggestionView(APIView):
             start_date = validated_data['start_date'].strftime('%Y-%m-%d')
             days = validated_data['days']
             travelers = validated_data['travelers']
+            children_count = int(validated_data.get('children_count') or 0)
+            preferred_transport = str(validated_data.get('preferred_transport') or 'auto').strip()[:50]
+            waypoints = [str(w).strip() for w in (validated_data.get('waypoints') or []) if str(w).strip()][:3]
             travel_style = validated_data.get('travel_style', 'standard')
             rooms = validated_data.get('rooms', 1)
 
@@ -385,6 +422,9 @@ class Step3BudgetSuggestionView(APIView):
                 'start_date': start_date,
                 'days': days,
                 'travelers': travelers,
+                'children_count': children_count,
+                'preferred_transport': preferred_transport,
+                'waypoints': waypoints,
                 'travel_style': travel_style,
                 'rooms': rooms
             }
@@ -476,13 +516,16 @@ class Step4ConfirmAndPlanView(APIView):
             start_date = validated_data['start_date'].strftime('%Y-%m-%d')
             days = validated_data['days']
             travelers = validated_data['travelers']
+            children_count = int(validated_data.get('children_count') or 0)
+            preferred_transport = str(validated_data.get('preferred_transport') or 'auto').strip()[:50]
+            waypoints = [str(w).strip() for w in (validated_data.get('waypoints') or []) if str(w).strip()][:3]
             travel_style = validated_data.get('travel_style', 'standard')
             rooms = validated_data.get('rooms', 1)
             selected_hotel = validated_data.get('selected_hotel')
             interests = validated_data.get('interests', [])
             
             # Check cache first
-            cache_key = generate_cache_key('travel_step4', origin, destination, start_date, days, travelers, travel_style, rooms, str(interests))
+            cache_key = generate_cache_key('travel_step4', origin, destination, start_date, days, travelers, children_count, preferred_transport, str(waypoints), travel_style, rooms, str(interests))
             cached_result = cache_get(cache_key)
             if cached_result:
                 logger.info(f"Returning cached Step 4 result for {cache_key}")
@@ -505,6 +548,9 @@ class Step4ConfirmAndPlanView(APIView):
                 'start_date': start_date,
                 'days': days,
                 'travelers': travelers,
+                'children_count': children_count,
+                'preferred_transport': preferred_transport,
+                'waypoints': waypoints,
                 'travel_style': travel_style,
                 'rooms': rooms,
                 'selected_hotel': selected_hotel,

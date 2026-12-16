@@ -18,7 +18,13 @@ class TravelPlanningState(TypedDict, total=False):
     start_date: Optional[str]
     days: Optional[int]
     travelers: Optional[int]
+    children_count: Optional[int]
+    preferred_transport: Optional[str]
     travel_style: Optional[str]
+    waypoints: Optional[List[str]]
+    legs: Optional[List[Dict[str, Any]]]
+    feasibility_warning: Optional[Dict[str, Any]]
+    comparison_alternative: Optional[Dict[str, Any]]
     rooms: Optional[int]
     interests: Optional[List[str]]
     max_budget: Optional[float]
@@ -139,6 +145,22 @@ class TimelineItem(StrictBaseModel):
     )
     plan_b_fallback: PlanBFallback = Field(
         description="Phuong an du phong neu thoi tiet xau hoac dieu kien khong phu hop"
+    )
+    slot_id: Optional[str] = Field(
+        default=None,
+        description="ID on dinh cho slot, VD: d1_s1"
+    )
+    slot_type: Optional[str] = Field(
+        default=None,
+        description="hotel_checkin | meal | cafe | attraction | shopping | transit | rest"
+    )
+    editable: Optional[bool] = Field(
+        default=None,
+        description="Co cho phep nguoi dung doi diem hay khong"
+    )
+    slot_context: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Ngu canh dia ly, ngan sach, nhom khach de goi y thay the"
     )
 
 

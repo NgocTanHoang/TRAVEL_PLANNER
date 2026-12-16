@@ -225,6 +225,9 @@ function buildStep4GenerationPayload() {
     const startDateIso = normalizeDateToIso(workflowState.step2Data?.start_date || startDateInput?.value || '');
     const durationDays = Math.min(14, Math.max(1, Number(workflowState.step2Data?.days || daysInput?.value || 1)));
     const groupSize = Math.min(20, Math.max(1, Number(workflowState.step2Data?.travelers || travelersInput?.value || 1)));
+    const childrenRaw = Number(workflowState.step2Data?.children_count ?? document.getElementById('children-count')?.value ?? 0);
+    const childrenCount = Math.min(Math.max(0, groupSize - 1), Math.max(0, Number.isFinite(childrenRaw) ? childrenRaw : 0));
+    const preferredTransport = workflowState.step2Data?.preferred_transport || document.getElementById('preferred-transport')?.value || 'auto';
     const travelStyle = workflowState.step2Data?.travel_style || travelStyleInput?.value || 'standard';
 
     const originLat = getNumericDatasetValue(originInput, 'lat', Number(workflowState.step1Data?.origin?.latitude));
@@ -251,13 +254,16 @@ function buildStep4GenerationPayload() {
         travel_style: travelStyle,
         origin: originName,
         destination: destinationName,
+        waypoints: typeof getStep1Waypoints === 'function' ? getStep1Waypoints() : (workflowState.step1Data?.waypoints || []),
         days: durationDays,
         travelers: groupSize,
+        children_count: childrenCount,
+        preferred_transport: preferredTransport,
         rooms: 1,
         interests: Array.isArray(hydratedIntent.interests) ? hydratedIntent.interests : [],
         special_notes: hydratedIntent.special_notes || '',
         prompt_context: hydratedIntent.prompt || '',
-        transport_preference: hydratedIntent.transport || '',
+        transport_preference: preferredTransport !== 'auto' ? preferredTransport : (hydratedIntent.transport || ''),
         preferred_transport: hydratedIntent.transport || workflowState.step2Data?.selected_transport?.method || '',
         telemetry_contract_version: 'v1'
     };
@@ -531,6 +537,29 @@ function hydrateLandingIntent() {
         travelersInput.value = String(Math.min(20, Math.max(1, Number(intent.travelers))));
         travelersInput.dispatchEvent(new Event('input', { bubbles: true }));
         travelersInput.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    const childrenInput = document.getElementById('children-count');
+    if (childrenInput && (intent.children_count || /trẻ em|bé|em bé|nhỏ/i.test(intent.special_notes || intent.prompt || ''))) {
+        const childVal = Number(intent.children_count || 1);
+        childrenInput.value = String(Math.min(15, Math.max(0, childVal)));
+        childrenInput.dispatchEvent(new Event('input', { bubbles: true }));
+        childrenInput.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    const transportSelect = document.getElementById('preferred-transport');
+    if (transportSelect && intent.transport) {
+        const t = String(intent.transport).toLowerCase();
+        if (t.includes('ô tô') || t.includes('personal_car') || t.includes('xe hơi') || t.includes('xe riêng')) {
+            transportSelect.value = 'personal_car';
+        } else if (t.includes('máy bay') || t.includes('flight')) {
+            transportSelect.value = 'flight';
+        } else if (t.includes('tàu') || t.includes('train')) {
+            transportSelect.value = 'train';
+        } else if (t.includes('xe khách') || t.includes('bus')) {
+            transportSelect.value = 'bus';
+        }
+        transportSelect.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
     const customBudgetInput = document.getElementById('custom-budget-input');

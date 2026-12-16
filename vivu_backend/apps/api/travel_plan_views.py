@@ -292,6 +292,9 @@ def _build_travel_plan_state(validated_data: Dict[str, Any]) -> Dict[str, Any]:
         'start_date': validated_data['start_date'].strftime('%Y-%m-%d'),
         'days': validated_data['days'],
         'travelers': validated_data['travelers'],
+        'children_count': int(validated_data.get('children_count') or 0),
+        'preferred_transport': str(validated_data.get('preferred_transport') or 'auto').strip()[:50],
+        'waypoints': [str(w).strip() for w in (validated_data.get('waypoints') or []) if str(w).strip()][:3],
         'travel_style': validated_data.get('travel_style', 'standard'),
         'rooms': validated_data.get('rooms', 1),
         'interests': validated_data.get('interests', []),
@@ -316,10 +319,12 @@ def _build_travel_plan_state(validated_data: Dict[str, Any]) -> Dict[str, Any]:
     if validated_data.get('prompt_context'):
         state['prompt_context'] = str(validated_data['prompt_context']).strip()[:1500]
 
-    pref_transport = validated_data.get('preferred_transport') or validated_data.get('transport_preference')
+    raw_pref = str(validated_data.get('preferred_transport') or '').strip()
+    raw_legacy_pref = str(validated_data.get('transport_preference') or '').strip()
+    pref_transport = raw_legacy_pref if (raw_legacy_pref and raw_pref in {'', 'auto'}) else (raw_pref or raw_legacy_pref)
     if pref_transport:
-        state['transport_preference'] = str(pref_transport).strip()[:50]
-        state['preferred_transport'] = str(pref_transport).strip()[:50]
+        state['transport_preference'] = pref_transport[:50]
+        state['preferred_transport'] = pref_transport[:50]
 
     return state
 

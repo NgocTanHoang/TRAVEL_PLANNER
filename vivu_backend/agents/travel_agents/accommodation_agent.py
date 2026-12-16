@@ -66,6 +66,7 @@ class AccommodationAgent(BaseAgent):
 
             resolved_province = await self._resolve_destination_province(destination)
             if not resolved_province:
+                await self._populate_leg_hotels(state)
                 state['accommodation_error'] = f"Khong the map destination '{destination}' vao TINHTHANH."
                 state['hotels'] = []
                 return state
@@ -85,6 +86,7 @@ class AccommodationAgent(BaseAgent):
                 stars=stars
             )
             hotels = self._merge_hotel_results(hotels, tool_hotels, resolved_province)
+            await self._populate_leg_hotels(state)
             
             # Tính tổng chi phí nếu đã chọn khách sạn
             selected_hotel = state.get('selected_hotel')
@@ -190,6 +192,42 @@ class AccommodationAgent(BaseAgent):
             state['accommodation_error'] = str(e)
             state['hotels'] = []
             return state
+
+    async def _populate_leg_hotels(self, state: Dict[str, Any]) -> None:
+        """Query SQLite hotels strictly scoped to each additional leg destination (zero external calls)."""
+        legs = state.get('legs') or []
+        if not isinstance(legs, list) or len(legs) <= 1:
+            return
+        from asgiref.sync import sync_to_async
+        from django.db.models import Q
+        from apps.places.models import DiaDiem
+
+        def _query_leg_hotels_sync(leg_dest_name: str) -> List[Dict[str, Any]]:
+            rows = (
+                DiaDiem.objects.filter(trangThai='active', loaiDiaDiem='khach_san')
+                .filter(Q(diaChi__icontains=leg_dest_name) | Q(tenDiaDiem__icontains=leg_dest_name))
+                .order_by('-danhGiaTrungBinh', '-soLuotDanhGia')[:5]
+            )
+            return [
+                {
+                    'maDiaDiem': r.maDiaDiem,
+                    'name': r.tenDiaDiem,
+                    'address': r.diaChi or leg_dest_name,
+                    'price_per_night': int(float(r.giaVe or 0)) if r.giaVe else None,
+                    'rating': float(r.danhGiaTrungBinh) if r.danhGiaTrungBinh is not None else None,
+                    'source': 'sqlite_db',
+                    'leg_destination': leg_dest_name,
+                }
+                for r in rows
+            ]
+
+        leg_hotels: Dict[str, List[Dict[str, Any]]] = {}
+        for leg in legs:
+            leg_dest = str(leg.get('to') or '').strip()
+            if not leg_dest or leg_dest in leg_hotels:
+                continue
+            leg_hotels[leg_dest] = await sync_to_async(_query_leg_hotels_sync)(leg_dest)
+        state['leg_hotels'] = leg_hotels
 
     async def _resolve_destination_province(self, destination: str) -> Optional[Dict[str, Any]]:
         """Resolve destination ve tinh thanh chuan trong DB."""

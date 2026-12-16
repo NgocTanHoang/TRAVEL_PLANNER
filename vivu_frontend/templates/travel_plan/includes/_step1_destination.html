@@ -45,6 +45,14 @@
             </div>
         </div>
 
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" id="add-waypoint-btn" class="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--brand-teal)] hover:text-[var(--brand-teal)] transition-colors">
+                <span>+ Thêm điểm dừng trung gian</span>
+            </button>
+            <span id="waypoint-limit-note" class="text-[11px] text-[var(--text-muted)]" hidden>Tối đa 3 điểm dừng trung gian</span>
+        </div>
+        <div id="waypoints-container" class="grid grid-cols-1 gap-2.5 md:grid-cols-3" hidden></div>
+
         <div id="step1-preview-bar" class="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">

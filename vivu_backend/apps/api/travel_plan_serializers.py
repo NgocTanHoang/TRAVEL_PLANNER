@@ -13,9 +13,25 @@ class TravelPlanRequestSerializer(serializers.Serializer):
     start_date = serializers.DateField(required=True, help_text="Ngày bắt đầu (YYYY-MM-DD)")
     days = serializers.IntegerField(required=True, min_value=1, max_value=14, help_text="Số ngày (tối đa 14 ngày)")
     travelers = serializers.IntegerField(required=True, min_value=1, max_value=20, help_text="Số người")
+    children_count = serializers.IntegerField(required=False, default=0, min_value=0, max_value=15, help_text="Số trẻ em")
+    preferred_transport = serializers.CharField(required=False, default='auto', allow_blank=True, max_length=50, help_text="Phương tiện ưu tiên")
+    waypoints = serializers.ListField(
+        child=serializers.CharField(max_length=200),
+        required=False,
+        default=list,
+        max_length=3,
+        help_text="Danh sách tối đa 3 điểm dừng trung gian"
+    )
     travel_style = serializers.CharField(
         default='standard',
         help_text="Phong cách du lịch (string hoặc JSON array cho multiple styles). Ví dụ: 'budget', 'gastronomy', hoặc '[\"romantic\", \"luxury\"]'"
+    )
+    waypoints = serializers.ListField(
+        child=serializers.CharField(max_length=200),
+        required=False,
+        default=list,
+        max_length=3,
+        help_text="Danh sách tối đa 3 điểm dừng trung gian"
     )
     budget = serializers.FloatField(required=False, min_value=0, help_text="Ngân sách tối đa (VNĐ)")
     rooms = serializers.IntegerField(default=1, min_value=1, max_value=10, help_text="Số phòng")
@@ -48,6 +64,15 @@ class Step2TravelInfoSerializer(serializers.Serializer):
     start_date = serializers.DateField(required=True, help_text="Ngày bắt đầu (YYYY-MM-DD)")
     days = serializers.IntegerField(required=True, min_value=1, max_value=14, help_text="Số ngày")
     travelers = serializers.IntegerField(required=True, min_value=1, max_value=20, help_text="Số người")
+    children_count = serializers.IntegerField(required=False, default=0, min_value=0, max_value=15, help_text="Số trẻ em")
+    preferred_transport = serializers.CharField(required=False, default='auto', allow_blank=True, max_length=50, help_text="Phương tiện ưu tiên")
+    waypoints = serializers.ListField(
+        child=serializers.CharField(max_length=200),
+        required=False,
+        default=list,
+        max_length=3,
+        help_text="Danh sách tối đa 3 điểm dừng trung gian"
+    )
 
 
 class Step3BudgetSuggestionSerializer(Step2TravelInfoSerializer):
@@ -74,7 +99,6 @@ class Step4ConfirmPlanSerializer(Step3BudgetSuggestionSerializer):
     budget = serializers.JSONField(required=False, help_text="Ngân sách hoặc breakdown từ client")
     budget_limit = serializers.FloatField(required=False, allow_null=True, help_text="Hạn mức ngân sách VND")
     max_budget = serializers.FloatField(required=False, allow_null=True, help_text="Hạn mức ngân sách tối đa VND")
-    preferred_transport = serializers.CharField(required=False, allow_blank=True, max_length=50, help_text="Phương tiện ưu tiên")
 
 
 class TransportSerializer(serializers.Serializer):

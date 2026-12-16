@@ -47,13 +47,55 @@ class TransportAgent(BaseAgent):
             if not origin or not destination:
                 state['transport_error'] = 'Missing origin or destination'
                 return state
-            
-            # Tính khoảng cách và thời gian
-            route_info = self.geo_tools.calculate_distance_time(origin, destination)
-            
-            if not route_info:
-                state['transport_error'] = 'Cannot calculate route'
-                return state
+
+            from services.feasibility_critic import evaluate_route_feasibility
+            from services.pricing_config import normalize_distance_source
+
+            raw_waypoints = state.get('waypoints') or []
+            waypoints = [str(w).strip() for w in raw_waypoints if str(w).strip()][:3] if isinstance(raw_waypoints, list) else []
+            stops = [origin] + waypoints + [destination]
+
+            total_days = max(1, int(state.get('days') or 1))
+            total_nights = max(1, total_days - 1)
+            dest_count = max(1, len(stops) - 1)
+            base_nights = total_nights // dest_count
+            rem_nights = total_nights % dest_count
+
+            legs = []
+            total_distance_km = 0.0
+            total_duration_minutes = 0.0
+            for idx in range(len(stops) - 1):
+                leg_from = stops[idx]
+                leg_to = stops[idx + 1]
+                leg_route = self.geo_tools.calculate_distance_time(leg_from, leg_to)
+                if not leg_route:
+                    state['transport_error'] = 'Cannot calculate route'
+                    return state
+                l_dist = round(float(leg_route.get('distance_km') or 0.0), 2)
+                l_mins = round(float(leg_route.get('duration_minutes') or 0.0), 1)
+                l_source = normalize_distance_source(leg_route.get('source'))
+                leg_nights = base_nights + (1 if idx < rem_nights else 0)
+                total_distance_km += l_dist
+                total_duration_minutes += l_mins
+                legs.append({
+                    'from': leg_from,
+                    'to': leg_to,
+                    'from_coords': leg_route.get('origin_coords'),
+                    'to_coords': leg_route.get('destination_coords'),
+                    'nights': leg_nights,
+                    'distance_km': l_dist,
+                    'duration_minutes': l_mins,
+                    'duration_hours': round(l_mins / 60.0, 2),
+                    'distance_source': l_source,
+                })
+
+            route_info = {
+                'distance_km': round(total_distance_km, 2),
+                'duration_minutes': round(total_duration_minutes, 1),
+                'source': legs[0]['distance_source'] if legs else 'haversine_estimated',
+                'legs': legs,
+            }
+            state['legs'] = legs
             
             preferred = str(
                 state.get('preferred_transport')
@@ -81,6 +123,8 @@ class TransportAgent(BaseAgent):
             state['transport'] = {
                 'origin': origin,
                 'destination': destination,
+                'waypoints': waypoints,
+                'legs': legs,
                 'distance_km': route_info['distance_km'],
                 'duration_minutes': route_info['duration_minutes'],
                 'suggested_method': suggestion['method'],
@@ -101,6 +145,17 @@ class TransportAgent(BaseAgent):
                     route_info['distance_km'],
                     suggestion['method']
                 )
+
+            critique = evaluate_route_feasibility(
+                legs=legs,
+                days=total_days,
+                children_count=int(state.get('children_count', state.get('children', 0)) or 0),
+                travel_style=str(state.get('travel_style') or 'standard'),
+                budget_total=int(float(state.get('max_budget') or state.get('budget_limit') or 0)),
+                travelers=int(state.get('travelers') or 2),
+            )
+            state['feasibility_warning'] = critique.get('feasibility_warning')
+            state['comparison_alternative'] = critique.get('comparison_alternative')
             
             self.log_output(state)
             return state

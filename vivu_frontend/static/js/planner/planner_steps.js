@@ -1032,7 +1032,8 @@ async function handleStep1Submit(e) {
     }
 
     try {
-        const payload = { origin, destination };
+        const waypoints = typeof getStep1Waypoints === 'function' ? getStep1Waypoints() : [];
+        const payload = { origin, destination, waypoints };
         const oLat = Number(originInput?.dataset?.lat);
         const oLon = Number(originInput?.dataset?.lon);
         if (originInput?.dataset?.lat && originInput?.dataset?.lon && Number.isFinite(oLat) && Number.isFinite(oLon)) {
@@ -1118,6 +1119,9 @@ async function handleStep2Submit(e) {
     const startDate = normalizeDateToIso(startDateValue);
     const days = parseInt(document.getElementById('days').value, 10);
     const travelers = parseInt(document.getElementById('travelers').value, 10);
+    const rawChildren = parseInt(document.getElementById('children-count')?.value || '0', 10);
+    const childrenCount = Math.min(Math.max(0, travelers - 1), Math.max(0, Number.isFinite(rawChildren) ? rawChildren : 0));
+    const preferredTransport = document.getElementById('preferred-transport')?.value || 'auto';
     const travelStyle = document.getElementById('travel-style').value;
 
     if (!startDate || !days || !travelers || !travelStyle) {
@@ -1160,7 +1164,9 @@ async function handleStep2Submit(e) {
                 destination: workflowState.step1Data.destination.name,
                 start_date: startDate,
                 days,
-                travelers
+                travelers,
+                children_count: childrenCount,
+                preferred_transport: preferredTransport
             })
         });
 
@@ -1173,6 +1179,8 @@ async function handleStep2Submit(e) {
                 start_date: startDate,
                 days,
                 travelers,
+                children_count: childrenCount,
+                preferred_transport: preferredTransport,
                 travel_style: travelStyle
             };
             displayStep2Result(data);
@@ -1323,6 +1331,9 @@ async function loadStep3() {
                 start_date: workflowState.step2Data.start_date,
                 days: workflowState.step2Data.days,
                 travelers: workflowState.step2Data.travelers,
+                children_count: workflowState.step2Data.children_count || 0,
+                preferred_transport: workflowState.step2Data.preferred_transport || 'auto',
+                waypoints: typeof getStep1Waypoints === 'function' ? getStep1Waypoints() : (workflowState.step1Data?.waypoints || []),
                 travel_style: workflowState.step2Data.travel_style,
                 rooms: 1
             })
@@ -1477,10 +1488,82 @@ function goToStep(step) {
     }
 }
 
+let _waypointSeq = 0;
+
+function getStep1Waypoints() {
+    const container = document.getElementById('waypoints-container');
+    if (!container) return [];
+    return Array.from(container.querySelectorAll('input[data-waypoint-input]'))
+        .map((inp) => inp.value.trim())
+        .filter((val) => val.length > 0)
+        .slice(0, 3);
+}
+
+function syncWaypointControls() {
+    const container = document.getElementById('waypoints-container');
+    const addBtn = document.getElementById('add-waypoint-btn');
+    const limitNote = document.getElementById('waypoint-limit-note');
+    if (!container) return;
+    const count = container.querySelectorAll('.s1-waypoint-row').length;
+    container.hidden = count === 0;
+    if (addBtn) addBtn.disabled = count >= 3;
+    if (limitNote) limitNote.hidden = count < 3;
+}
+
+function addStep1Waypoint(initialValue = '') {
+    const container = document.getElementById('waypoints-container');
+    if (!container) return;
+    if (container.querySelectorAll('.s1-waypoint-row').length >= 3) return;
+    _waypointSeq += 1;
+    const idx = _waypointSeq;
+    const inputId = `waypoint-input-${idx}`;
+    const dropdownId = `waypoint-autocomplete-${idx}`;
+
+    const row = document.createElement('div');
+    row.className = 's1-waypoint-row location-field-card min-w-0 space-y-1';
+    row.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+            <label for="${inputId}" class="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Điểm dừng trung gian</label>
+            <button type="button" class="text-[11px] font-medium text-[var(--text-muted)] hover:text-rose-500" data-remove-wp>Xóa</button>
+        </div>
+        <div class="field-input-shell">
+            <div class="relative z-20 flex-1 min-w-0">
+                <input type="text" id="${inputId}" data-waypoint-input placeholder="VD: Đà Lạt, Pleiku..." autocomplete="off" value="${escapeHtml(initialValue)}">
+                <div id="${dropdownId}" class="autocomplete-dropdown"></div>
+            </div>
+        </div>
+    `;
+    row.querySelector('[data-remove-wp]')?.addEventListener('click', () => {
+        row.remove();
+        syncWaypointControls();
+    });
+    container.appendChild(row);
+    setupAutocomplete(inputId, dropdownId, { role: 'destination' });
+    syncWaypointControls();
+}
+
+function setStep1Waypoints(list) {
+    const container = document.getElementById('waypoints-container');
+    if (!container) return;
+    container.innerHTML = '';
+    (Array.isArray(list) ? list : []).slice(0, 3).forEach((w) => addStep1Waypoint(w));
+    syncWaypointControls();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const addWpBtn = document.getElementById('add-waypoint-btn');
+    if (addWpBtn) {
+        addWpBtn.addEventListener('click', () => addStep1Waypoint(''));
+    }
+});
+
 // =============================================================================
 // 5. Namespace & Global Exports
 // =============================================================================
 Object.assign(window.ViVuPlanner, {
+    getStep1Waypoints,
+    addStep1Waypoint,
+    setStep1Waypoints,
     setupAutocomplete,
     fetchSuggestions,
     getVietnamMapBounds,
