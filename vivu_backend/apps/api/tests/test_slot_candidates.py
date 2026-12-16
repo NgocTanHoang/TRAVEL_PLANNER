@@ -237,7 +237,7 @@ class SlotCandidatesAndEnrichmentTests(TestCase):
             DiaDiem.objects.create(
                 tenDiaDiem=f"Quán Ăn Ngon {idx}",
                 loaiDiaDiem="nha_hang",
-                maTinhThanh=cls_lam_dong if hasattr(self, "cls_lam_dong") else self.lam_dong,
+                maTinhThanh=self.lam_dong,
                 diaChi="Đà Lạt",
                 viDo=Decimal("11.9430"),
                 kinhDo=Decimal("108.4590"),
