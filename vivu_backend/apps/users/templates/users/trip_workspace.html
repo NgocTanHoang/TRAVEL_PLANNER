@@ -75,7 +75,7 @@
         <div class="td-kpi-strip">
             <div class="td-kpi-cell">
                 <span class="td-kpi-label">Chi phí ước tính</span>
-                <span class="td-kpi-value">{{ estimated_cost_display }}</span>
+                <span id="td-kpi-estimated-cost" class="td-kpi-value">{{ estimated_cost_display }}</span>
             </div>
             <div class="td-kpi-cell">
                 <span class="td-kpi-label">Ngân sách dự kiến</span>
@@ -109,7 +109,7 @@
                 {% if day.stops %}
                 <div class="td-stop-list">
                     {% for stop in day.stops %}
-                    <article class="td-stop-row {% if stop.is_meta_slot %}is-meta{% endif %}">
+                    <article class="td-stop-row {% if stop.is_meta_slot %}is-meta{% endif %}" data-td-day="{{ stop.day_index }}" data-td-stop="{{ stop.stop_index }}">
                         <span class="td-stop-badge" aria-hidden="true">
                             {% if stop.map_num %}{{ stop.map_num }}{% else %}{{ stop.order }}{% endif %}
                         </span>
@@ -123,16 +123,35 @@
                                 <span class="font-mono tabular-nums text-[var(--text-muted)]">{{ stop.duration_display }}</span>
                                 {% endif %}
                             </div>
-                            <h3 class="text-[14px] font-semibold text-[var(--text-primary)] leading-snug">{{ stop.name }}</h3>
-                            {% if stop.address %}
-                            <p class="text-xs text-[var(--text-secondary)] leading-relaxed">{{ stop.address }}</p>
+                            <h3 class="td-stop-name text-[14px] font-semibold text-[var(--text-primary)] leading-snug">{{ stop.name }}</h3>
+                            <p class="td-stop-addr text-xs text-[var(--text-secondary)] leading-relaxed" {% if not stop.address %}hidden{% endif %}>{{ stop.address }}</p>
+                        </div>
+                        <div class="flex flex-col items-end gap-1.5 shrink-0">
+                            {% if stop.cost_display %}
+                            <span class="td-cost-pill is-{{ stop.cost_tone }} font-mono tabular-nums">
+                                {{ stop.cost_display }}
+                            </span>
+                            {% else %}
+                            <span class="td-cost-pill is-none font-mono tabular-nums" hidden></span>
+                            {% endif %}
+                            {% if not shared and stop.editable %}
+                            <button
+                                type="button"
+                                class="td-swap-btn vivu-no-print"
+                                data-td-swap
+                                data-day-index="{{ stop.day_index }}"
+                                data-stop-index="{{ stop.stop_index }}"
+                                data-slot-id="{{ stop.slot_id }}"
+                                data-slot-type="{{ stop.slot_type }}"
+                                data-slot-label="{{ stop.category_label }}"
+                                data-place-id="{{ stop.place_id }}"
+                                data-stop-name="{{ stop.name }}"
+                                data-cost="{{ stop.cost_int }}"
+                                data-lat="{{ stop.lat|default_if_none:'' }}"
+                                data-lng="{{ stop.lng|default_if_none:'' }}"
+                            >Đổi điểm</button>
                             {% endif %}
                         </div>
-                        {% if stop.cost_display %}
-                        <span class="td-cost-pill is-{{ stop.cost_tone }} font-mono tabular-nums shrink-0">
-                            {{ stop.cost_display }}
-                        </span>
-                        {% endif %}
                     </article>
                     {% endfor %}
                 </div>
@@ -221,6 +240,7 @@
 
 {% block extra_scripts %}
 <script src="{% static 'js/vivu-plan-map.js' %}"></script>
+<script src="{% static 'js/vivu-slot-drawer.js' %}"></script>
 <script>
 (() => {
     const copyBtn = document.querySelector('#copy-trip');
@@ -275,6 +295,112 @@
     });
 
     renderDay('all');
+
+    function getCookie(name) {
+        const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+        return m ? decodeURIComponent(m[1]) : '';
+    }
+
+    document.querySelectorAll('[data-td-swap]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (!window.ViVuSlotDrawer) return;
+            const dayIdx = Number(btn.dataset.dayIndex);
+            const stopIdx = Number(btn.dataset.stopIndex);
+            const lat = Number(btn.dataset.lat);
+            const lng = Number(btn.dataset.lng);
+            const anchor = (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) ? [lat, lng] : null;
+            const dayBtns = [...document.querySelectorAll(`[data-td-swap][data-day-index="${dayIdx}"]`)];
+            const pos = dayBtns.indexOf(btn);
+            const getCoords = (el) => {
+                if (!el) return null;
+                const a = Number(el.dataset.lat), b = Number(el.dataset.lng);
+                return (Number.isFinite(a) && Number.isFinite(b) && (a !== 0 || b !== 0)) ? [a, b] : null;
+            };
+
+            window.ViVuSlotDrawer.open({
+                triggerEl: btn,
+                slotId: btn.dataset.slotId || '',
+                slotType: btn.dataset.slotType || 'attraction',
+                slotLabel: btn.dataset.slotLabel || '',
+                currentPlaceId: btn.dataset.placeId || '',
+                currentName: btn.dataset.stopName || '',
+                areaName: "{{ trip_destination|escapejs }}",
+                slotContext: {
+                    area_name: "{{ trip_destination|escapejs }}",
+                    anchor_coords: anchor,
+                    prev_stop_coords: pos > 0 ? getCoords(dayBtns[pos - 1]) : null,
+                    next_stop_coords: pos >= 0 && pos < dayBtns.length - 1 ? getCoords(dayBtns[pos + 1]) : null,
+                    allocated_budget_vnd: Number(btn.dataset.cost || 0),
+                    party: { adults: Number("{{ trip_travelers|default:2 }}"), children: 0, has_car: false },
+                    required_traits: [],
+                },
+                onSelect: async (cand) => {
+                    const row = document.querySelector(`.td-stop-row[data-td-day="${dayIdx}"][data-td-stop="${stopIdx}"]`);
+                    if (row) {
+                        const nameEl = row.querySelector('.td-stop-name');
+                        const addrEl = row.querySelector('.td-stop-addr');
+                        const costEl = row.querySelector('.td-cost-pill');
+                        if (nameEl) nameEl.textContent = cand.name || '';
+                        if (addrEl) {
+                            addrEl.textContent = cand.address || '';
+                            addrEl.hidden = !cand.address;
+                        }
+                        if (costEl) {
+                            costEl.textContent = cand.price_display || 'Chưa xác định';
+                            costEl.hidden = false;
+                        }
+                    }
+                    btn.dataset.placeId = cand.place_id || '';
+                    btn.dataset.stopName = cand.name || '';
+                    btn.dataset.cost = String(cand.cost || 0);
+                    if (cand.lat != null && cand.lng != null) {
+                        btn.dataset.lat = String(cand.lat);
+                        btn.dataset.lng = String(cand.lng);
+                    }
+
+                    // Update mapDays & re-sync Leaflet map
+                    const targetDay = mapDays[dayIdx];
+                    if (targetDay && Array.isArray(targetDay.stops)) {
+                        const mIdx = targetDay.stops.findIndex((s) => s.place_id && String(s.place_id) === String(btn.dataset.placeId)) ;
+                        const updateIdx = mIdx >= 0 ? mIdx : Math.min(stopIdx, targetDay.stops.length - 1);
+                        if (targetDay.stops[updateIdx] && cand.lat != null && cand.lng != null) {
+                            targetDay.stops[updateIdx] = {
+                                ...targetDay.stops[updateIdx],
+                                name: cand.name,
+                                address: cand.address || '',
+                                lat: Number(cand.lat),
+                                lng: Number(cand.lng),
+                                place_id: cand.place_id,
+                            };
+                        }
+                        renderDay('all');
+                    }
+
+                    try {
+                        const resp = await fetch("{% url 'trip-action' trip.pk 'swap-slot' %}", {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': getCookie('csrftoken'),
+                            },
+                            body: JSON.stringify({
+                                day_index: dayIdx,
+                                stop_index: stopIdx,
+                                candidate: cand,
+                            }),
+                        });
+                        const out = await resp.json();
+                        if (resp.ok && out.estimated_cost_display) {
+                            const estEl = document.getElementById('td-kpi-estimated-cost');
+                            if (estEl) estEl.textContent = out.estimated_cost_display;
+                        }
+                    } catch (err) {
+                        console.error('Swap slot save failed:', err);
+                    }
+                },
+            });
+        });
+    });
 })();
 </script>
 {% endblock %}

@@ -824,3 +824,15 @@ class OptimizeTripRouteView(APIView):
             "distance_saved_pct": round(saved_pct, 2),
             "optimization_ms": round(elapsed_ms, 3),
         })
+
+
+class SlotCandidatesView(APIView):
+    """Nationwide 3-tier context-aware replacement candidates for an itinerary slot."""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        from services.slot_candidates import find_slot_candidates
+
+        payload = request.data if isinstance(request.data, dict) else {}
+        result = find_slot_candidates(payload)
+        return Response(result, status=status.HTTP_200_OK)

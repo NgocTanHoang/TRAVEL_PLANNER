@@ -19,6 +19,7 @@ urlpatterns = [
     
     # Itineraries
     path('itineraries/', views.ItineraryListView.as_view(), name='itinerary-list'),
+    path('itineraries/slot-candidates/', views.SlotCandidatesView.as_view(), name='itinerary-slot-candidates'),
     path('itineraries/<int:id>/', views.ItineraryDetailView.as_view(), name='itinerary-detail'),
     path('itineraries/recent/', views.RecentItinerariesView.as_view(), name='itinerary-recent'),
     

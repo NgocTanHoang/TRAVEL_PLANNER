@@ -1055,3 +1055,267 @@ input[type="password"]::-ms-clear {
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   Context-Aware Slot Replacement Drawer & Swap Buttons
+   ========================================================================== */
+.s4-swap-btn,
+.td-swap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--brand-teal);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.s4-swap-btn:hover,
+.td-swap-btn:hover {
+  border-color: var(--brand-teal);
+  background: var(--brand-teal-soft);
+}
+
+.vivu-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(11, 17, 20, 0.52);
+  backdrop-filter: blur(4px);
+}
+
+.vivu-drawer-panel {
+  width: min(460px, 100vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-left: 1px solid var(--border-subtle);
+  box-shadow: -8px 0 32px rgba(15, 23, 42, 0.18);
+}
+
+.vivu-drawer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.vivu-drawer-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--brand-teal);
+}
+
+.vivu-drawer-title {
+  margin-top: 0.2rem;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.vivu-drawer-close {
+  min-height: 36px;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vivu-drawer-close:hover {
+  border-color: var(--brand-teal);
+}
+
+.vivu-drawer-notice {
+  margin: 0.75rem 1.25rem 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--accent-gold);
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.vivu-drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.vivu-drawer-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  transition: border-color 150ms ease;
+}
+
+.vivu-drawer-card:hover {
+  border-color: var(--border-strong);
+}
+
+.vivu-drawer-card-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.vivu-drawer-thumb {
+  width: 60px;
+  height: 60px;
+  flex: none;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.vivu-drawer-source {
+  display: inline-flex;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.vivu-drawer-source.is-db {
+  background: var(--brand-teal-soft);
+  color: var(--brand-teal);
+}
+
+.vivu-drawer-source.is-ext {
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold-text);
+}
+
+.vivu-drawer-detour {
+  color: var(--text-secondary);
+}
+
+.vivu-drawer-cand-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.vivu-drawer-cand-addr {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.vivu-drawer-badge {
+  display: inline-flex;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.vivu-drawer-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.vivu-drawer-price {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.vivu-drawer-select-btn {
+  min-height: 36px;
+  padding: 0.35rem 0.85rem;
+  border-radius: var(--radius-control);
+  background: var(--brand-teal);
+  color: var(--on-brand-teal);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vivu-drawer-select-btn:hover {
+  background: var(--brand-teal-hover);
+}
+
+.vivu-drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.25rem;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.vivu-drawer-ext-btn {
+  min-height: 40px;
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--brand-teal);
+  background: var(--brand-teal-soft);
+  color: var(--brand-teal);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vivu-drawer-ext-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.vivu-drawer-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.vivu-drawer-skeleton {
+  height: 92px;
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.vivu-drawer-empty {
+  padding: 1.5rem 1rem;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-card);
+}

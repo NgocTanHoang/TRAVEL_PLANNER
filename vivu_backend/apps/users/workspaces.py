@@ -289,8 +289,35 @@ def _build_normalized_days_and_map(trip, raw_days):
                     ),
                 })
 
+            raw_slot_type = str(stop.get('slot_type') or '').strip().lower()
+            if raw_slot_type not in ('hotel_checkin', 'meal', 'cafe', 'attraction', 'shopping', 'transit', 'rest'):
+                if raw_cat in ('khach_san', 'hotel', 'accommodation'):
+                    raw_slot_type = 'hotel_checkin'
+                elif raw_cat in ('nha_hang', 'meal', 'dining'):
+                    raw_slot_type = 'meal'
+                elif raw_cat == 'mua_sam':
+                    raw_slot_type = 'shopping'
+                elif raw_type in ('preparation', 'rest', 'free_time'):
+                    raw_slot_type = 'rest'
+                elif raw_type == 'transit':
+                    raw_slot_type = 'transit'
+                else:
+                    raw_slot_type = 'attraction'
+            editable_slot = stop.get('editable')
+            if not isinstance(editable_slot, bool):
+                editable_slot = raw_slot_type in ('hotel_checkin', 'meal', 'cafe', 'attraction', 'shopping')
+
             stops_view.append({
                 'order': s_idx + 1,
+                'day_index': day_idx,
+                'stop_index': s_idx,
+                'slot_id': stop.get('slot_id') or f'd{day_num}_s{s_idx + 1}',
+                'slot_type': raw_slot_type,
+                'editable': editable_slot,
+                'place_id': str(pid_raw) if pid_raw is not None else '',
+                'lat': round(float(lat), 6) if coords_ok else None,
+                'lng': round(float(lng), 6) if coords_ok else None,
+                'cost_int': cost_num if cost_num is not None else 0,
                 'map_num': map_num,
                 'name': name,
                 'time_window': time_window,
@@ -393,6 +420,9 @@ def trip_detail(request, pk, shared=False):
             (index, f"Ngày {day.get('day') or (index + 1)}", str(index) in done_list)
             for index, day in enumerate(days) if isinstance(day, dict)
         ],
+        'trip_destination': trip.maTinhThanh.tenTinhThanh if trip.maTinhThanh else '',
+        'trip_budget_int': int(trip.nganSach or 0),
+        'trip_travelers': int(trip.soNguoi or 2),
         'progress': round(100 * len(done_list) / len(days)) if days else 0,
     })
 
@@ -444,6 +474,93 @@ def trip_action(request, pk, action):
         data['vivu_tracker'] = {'expense': str(expense), 'done': [str(i) for i in range(len(days)) if str(i) in done]}
         trip.chiTiet = json.dumps(data, ensure_ascii=False)
         trip.save(update_fields=['chiTiet'])
+    elif action == 'swap-slot':
+        from services.pricing_config import to_vnd_int, to_vnd_int_or_none
+
+        try:
+            payload = json.loads(request.body.decode('utf-8') or '{}')
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({'error': 'Dữ liệu JSON không hợp lệ'}, status=400)
+
+        try:
+            day_index = int(payload.get('day_index'))
+            stop_index = int(payload.get('stop_index'))
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'Vị trí slot không hợp lệ'}, status=400)
+
+        candidate = payload.get('candidate')
+        if not isinstance(candidate, dict) or not str(candidate.get('name') or '').strip():
+            return JsonResponse({'error': 'Thiếu thông tin điểm thay thế'}, status=400)
+
+        data = details(trip)
+        days = trip_days(trip, data)
+        if not (0 <= day_index < len(days)):
+            return JsonResponse({'error': 'Không tìm thấy ngày trong lịch trình'}, status=404)
+
+        day_obj = days[day_index]
+        timeline = day_obj.get('timeline') if isinstance(day_obj.get('timeline'), list) else None
+        if timeline is None:
+            timeline = day_obj.get('activities') if isinstance(day_obj.get('activities'), list) else None
+        if timeline is None or not (0 <= stop_index < len(timeline)):
+            return JsonResponse({'error': 'Không tìm thấy hoạt động cần thay thế'}, status=404)
+
+        old_stop = timeline[stop_index] if isinstance(timeline[stop_index], dict) else {'name': str(timeline[stop_index])}
+        old_cost = to_vnd_int(
+            old_stop.get('cost') if old_stop.get('cost') is not None else old_stop.get('estimated_cost_vnd'),
+            default=0,
+        )
+        new_cost_opt = to_vnd_int_or_none(candidate.get('cost'))
+        new_cost = new_cost_opt if new_cost_opt is not None else 0
+
+        new_name = str(candidate.get('name') or '').strip()
+        new_pid = str(candidate.get('place_id') or '').strip()
+        new_addr = str(candidate.get('address') or '').strip()
+
+        updated_stop = dict(old_stop)
+        if 'activity_name' in updated_stop or 'time_start' in updated_stop:
+            updated_stop['activity_name'] = new_name
+        updated_stop['name'] = new_name
+        updated_stop['place_id'] = new_pid
+        if new_addr:
+            updated_stop['address'] = new_addr
+        if candidate.get('lat') is not None and candidate.get('lng') is not None:
+            updated_stop['lat'] = candidate.get('lat')
+            updated_stop['lng'] = candidate.get('lng')
+        if new_cost_opt is not None:
+            updated_stop['cost'] = new_cost
+            updated_stop['estimated_cost_vnd'] = new_cost
+        else:
+            updated_stop['cost'] = 0
+            updated_stop['estimated_cost_vnd'] = None
+        updated_stop['price_source'] = str(candidate.get('price_source') or 'unknown')
+        updated_stop['is_grounded_db'] = bool(candidate.get('is_grounded_db', True))
+        timeline[stop_index] = updated_stop
+
+        if isinstance(data.get('daily_itinerary'), list):
+            data['daily_itinerary'] = days
+        elif isinstance(data.get('itinerary'), list):
+            data['itinerary'] = days
+        elif isinstance(data.get('days'), list):
+            data['days'] = days
+
+        current_est = to_vnd_int(trip.chiPhiUocTinh, default=0)
+        new_est = max(0, current_est - old_cost + new_cost)
+        trip.chiPhiUocTinh = Decimal(new_est)
+        trip.chiTiet = json.dumps(data, ensure_ascii=False)
+        trip.save(update_fields=['chiPhiUocTinh', 'chiTiet'])
+
+        return JsonResponse({
+            'status': 'success',
+            'estimated_cost': new_est,
+            'estimated_cost_display': _format_vnd_int(new_est),
+            'stop': {
+                'name': new_name,
+                'address': new_addr,
+                'place_id': new_pid,
+                'cost': new_cost_opt,
+                'price_display': str(candidate.get('price_display') or (_format_vnd_int(new_cost) if new_cost > 0 else 'Chưa xác định')),
+            },
+        })
     else:
         raise Http404()
     return redirect('trip-detail', pk=trip.pk)
