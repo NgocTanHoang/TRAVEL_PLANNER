@@ -72,25 +72,22 @@ class LangSmithConfig:
             os.environ["LANGSMITH_ENDPOINT"] = endpoint
             os.environ["LANGCHAIN_ENDPOINT"] = endpoint
 
-        agent_id = (os.getenv("LANGSMITH_AGENT_ID") or self.DEFAULT_AGENT_ID).strip()
-        agent_env = (
-            os.getenv("LANGSMITH_AGENT_ENVIRONMENT") or self.DEFAULT_AGENT_ENVIRONMENT
-        ).strip()
-        if agent_id:
-            os.environ["LANGSMITH_AGENT_ID"] = agent_id
-        if agent_env:
-            os.environ["LANGSMITH_AGENT_ENVIRONMENT"] = agent_env
-
-        # Route LangSmith SDK v0.8+ project destination cleanly when LANGSMITH_AGENT_ID is used
-        project = (
-            os.getenv("LANGSMITH_PROJECT")
-            or os.getenv("LANGCHAIN_PROJECT")
-            or agent_id
-            or ""
-        ).strip()
-        if project:
-            os.environ["LANGSMITH_PROJECT"] = project
-            os.environ["LANGCHAIN_PROJECT"] = project
+        agent_id = (os.getenv("LANGSMITH_AGENT_ID") or "").strip()
+        agent_env = (os.getenv("LANGSMITH_AGENT_ENVIRONMENT") or "").strip()
+        if agent_id and agent_env:
+            # Avoid EnvAddressError in LangSmith SDK v0.8+: do not mix agent address and project name
+            os.environ.pop("LANGSMITH_PROJECT", None)
+            os.environ.pop("LANGCHAIN_PROJECT", None)
+        else:
+            project = (
+                os.getenv("LANGSMITH_PROJECT")
+                or os.getenv("LANGCHAIN_PROJECT")
+                or self.DEFAULT_AGENT_ID
+                or ""
+            ).strip()
+            if project:
+                os.environ["LANGSMITH_PROJECT"] = project
+                os.environ["LANGCHAIN_PROJECT"] = project
 
         raw_tracing = os.getenv("LANGSMITH_TRACING")
         if raw_tracing is None or raw_tracing.strip() == "":
@@ -212,12 +209,14 @@ class LangSmithConfig:
         try:
             from langsmith import tracing_context
 
-            return tracing_context(
-                project_name=self.project_name,
-                tags=self.build_trace_tags(tags),
-                metadata=self.build_trace_metadata(metadata, thread_id=thread_id),
-                enabled=True,
-            )
+            ctx_kwargs: Dict[str, Any] = {
+                "tags": self.build_trace_tags(tags),
+                "metadata": self.build_trace_metadata(metadata, thread_id=thread_id),
+                "enabled": True,
+            }
+            if not (os.getenv("LANGSMITH_AGENT_ID") and os.getenv("LANGSMITH_AGENT_ENVIRONMENT")) and self.project_name:
+                ctx_kwargs["project_name"] = self.project_name
+            return tracing_context(**ctx_kwargs)
         except Exception:
             return nullcontext()
 

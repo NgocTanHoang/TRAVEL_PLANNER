@@ -244,15 +244,48 @@ class AccommodationAgent(BaseAgent):
                 return cached_result
 
             def _resolve_sync(dest: str) -> Optional[Dict[str, Any]]:
+                from services.admin_normalization import UNITS_BY_CODE, resolve_province_name, resolve_tourism_destination
+                from services.location_search import resolve_known_location
+
                 provinces = list(TinhThanh.objects.values_list("maTinhThanh", "tenTinhThanh"))
                 match = resolve_best_province(dest, provinces)
-                if not match:
-                    return None
-                return {
-                    "maTinhThanh": int(match[0]),
-                    "tenTinhThanh": str(match[1]),
-                    "match_score": float(match[2]),
-                }
+                if match:
+                    return {
+                        "maTinhThanh": int(match[0]),
+                        "tenTinhThanh": str(match[1]),
+                        "match_score": float(match[2]),
+                        "sub_area": dest.strip(),
+                    }
+
+                td = resolve_tourism_destination(dest)
+                if td:
+                    unit = UNITS_BY_CODE.get(td.current_province_code)
+                    parent_name = unit.official_name if unit else td.historical_province
+                    parent_match = resolve_best_province(parent_name, provinces)
+                    if parent_match:
+                        return {
+                            "maTinhThanh": int(parent_match[0]),
+                            "tenTinhThanh": str(parent_match[1]),
+                            "match_score": 0.9,
+                            "sub_area": td.display_name,
+                            "anchor_coords": list(td.center),
+                        }
+
+                known = resolve_known_location(dest)
+                if known:
+                    prov_hint = known.get("province") or known.get("formatted_address") or ""
+                    resolved_u = resolve_province_name(prov_hint)
+                    target_name = resolved_u[0].official_name if resolved_u else prov_hint
+                    parent_match = resolve_best_province(target_name, provinces)
+                    if parent_match:
+                        return {
+                            "maTinhThanh": int(parent_match[0]),
+                            "tenTinhThanh": str(parent_match[1]),
+                            "match_score": 0.85,
+                            "sub_area": dest.strip(),
+                            "anchor_coords": [float(known["lat"]), float(known["lon"])],
+                        }
+                return None
 
             resolved = await sync_to_async(_resolve_sync)(destination)
             if resolved is not None:
@@ -269,23 +302,51 @@ class AccommodationAgent(BaseAgent):
             from apps.places.models import DiaDiem
 
             def _query_sync(province: Dict[str, Any]) -> List[Dict[str, Any]]:
+                from django.db.models import Q
+
                 province_id = province["maTinhThanh"]
                 province_name = province["tenTinhThanh"]
+                sub_area = str(province.get("sub_area") or "").strip()
+                anchor = province.get("anchor_coords")
                 cache_key = generate_cache_key(
                     'agent:accommodation:province_hotels',
                     province_id,
                     province_name,
+                    sub_area.lower(),
                 )
                 cached_result = cache_get(cache_key)
                 if cached_result is not None:
                     return cached_result
 
-                queryset = list(
-                    DiaDiem.objects.filter(
-                        maTinhThanh_id=province_id,
-                        trangThai='active',
-                        loaiDiaDiem='khach_san',
+                base_qs = DiaDiem.objects.filter(
+                    maTinhThanh_id=province_id,
+                    trangThai='active',
+                    loaiDiaDiem='khach_san',
+                )
+                scoped_qs = base_qs
+                if sub_area and sub_area.lower() not in province_name.lower():
+                    area_q = Q(diaChi__icontains=sub_area) | Q(tenDiaDiem__icontains=sub_area)
+                    if isinstance(anchor, (list, tuple)) and len(anchor) >= 2:
+                        a_lat, a_lon = float(anchor[0]), float(anchor[1])
+                        area_q = area_q | Q(
+                            viDo__gte=a_lat - 0.25,
+                            viDo__lte=a_lat + 0.25,
+                            kinhDo__gte=a_lon - 0.25,
+                            kinhDo__lte=a_lon + 0.25,
+                        )
+                    local_hits = list(
+                        base_qs.filter(area_q)
+                        .order_by('-danhGiaTrungBinh', '-soLuotDanhGia')
+                        .values(
+                            'maDiaDiem', 'tenDiaDiem', 'moTa', 'diaChi',
+                            'danhGiaTrungBinh', 'giaVe', 'viDo', 'kinhDo', 'dacDiem',
+                        )[:20]
                     )
+                else:
+                    local_hits = []
+
+                queryset = local_hits if local_hits else list(
+                    scoped_qs
                     .order_by('-danhGiaTrungBinh', '-soLuotDanhGia')
                     .values(
                         'maDiaDiem',

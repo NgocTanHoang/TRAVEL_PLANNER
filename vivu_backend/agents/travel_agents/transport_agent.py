@@ -153,6 +153,7 @@ class TransportAgent(BaseAgent):
                 travel_style=str(state.get('travel_style') or 'standard'),
                 budget_total=int(float(state.get('max_budget') or state.get('budget_limit') or 0)),
                 travelers=int(state.get('travelers') or 2),
+                preferred_transport=preferred or 'auto',
             )
             state['feasibility_warning'] = critique.get('feasibility_warning')
             state['comparison_alternative'] = critique.get('comparison_alternative')

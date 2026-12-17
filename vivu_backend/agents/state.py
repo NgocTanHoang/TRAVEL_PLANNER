@@ -41,6 +41,7 @@ class TravelPlanningState(TypedDict, total=False):
     # ========== ACCOMMODATION AGENT OUTPUT ==========
     hotels: Optional[List[Dict[str, Any]]]
     selected_hotel: Optional[Dict[str, Any]]
+    leg_hotels: Optional[Dict[str, List[Dict[str, Any]]]]
     accommodation_cost: Optional[float]
     check_in: Optional[str]
     check_out: Optional[str]
@@ -146,22 +147,6 @@ class TimelineItem(StrictBaseModel):
     plan_b_fallback: PlanBFallback = Field(
         description="Phuong an du phong neu thoi tiet xau hoac dieu kien khong phu hop"
     )
-    slot_id: Optional[str] = Field(
-        default=None,
-        description="ID on dinh cho slot, VD: d1_s1"
-    )
-    slot_type: Optional[str] = Field(
-        default=None,
-        description="hotel_checkin | meal | cafe | attraction | shopping | transit | rest"
-    )
-    editable: Optional[bool] = Field(
-        default=None,
-        description="Co cho phep nguoi dung doi diem hay khong"
-    )
-    slot_context: Optional[Dict[str, Any]] = Field(
-        default=None,
-        description="Ngu canh dia ly, ngan sach, nhom khach de goi y thay the"
-    )
 
 
 class DailyItinerary(StrictBaseModel):
@@ -179,10 +164,6 @@ class DailyItinerary(StrictBaseModel):
     )
     timeline: List[TimelineItem] = Field(
         description="Danh sach cac moc thoi gian va hoat dong trong ngay"
-    )
-    weather: Optional[Dict[str, Any]] = Field(
-        default=None,
-        description="Thoi tiet du bao theo ngay cho lich trinh",
     )
 
 

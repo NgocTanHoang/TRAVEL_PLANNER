@@ -42,7 +42,7 @@ DEBUG = os.getenv('DEBUG', 'False') == 'True'
 TOOL_TIMEOUT_SECONDS = 5
 ASSISTANT_LLM_TIMEOUT_SECONDS = float(os.getenv('ASSISTANT_LLM_TIMEOUT_SECONDS', '15'))
 PLANNER_LLM_TIMEOUT_SECONDS = float(os.getenv('PLANNER_LLM_TIMEOUT_SECONDS', '25'))
-PLANNER_LLM_TOTAL_BUDGET_SECONDS = float(os.getenv('PLANNER_LLM_TOTAL_BUDGET_SECONDS', '12.0'))
+PLANNER_LLM_TOTAL_BUDGET_SECONDS = float(os.getenv('PLANNER_LLM_TOTAL_BUDGET_SECONDS', '24.0'))
 TEST_RUNNER = 'vivu_core.test_runner.OfflineDiscoverRunner'
 SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', '')
 if not SECRET_KEY or SECRET_KEY in {'your_django_secret_key_here', 'change_me_in_production'}:

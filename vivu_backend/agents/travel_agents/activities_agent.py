@@ -589,17 +589,50 @@ class ActivitiesAgent(BaseAgent):
                 return cached_result
 
             def _resolve_sync(dest: str) -> Optional[Dict[str, Any]]:
+                from services.admin_normalization import UNITS_BY_CODE, resolve_province_name, resolve_tourism_destination
+                from services.location_search import resolve_known_location
+
                 provinces = list(
                     TinhThanh.objects.values_list("maTinhThanh", "tenTinhThanh")
                 )
                 match = resolve_best_province(dest, provinces)
-                if not match:
-                    return None
-                return {
-                    "maTinhThanh": int(match[0]),
-                    "tenTinhThanh": str(match[1]),
-                    "match_score": float(match[2]),
-                }
+                if match:
+                    return {
+                        "maTinhThanh": int(match[0]),
+                        "tenTinhThanh": str(match[1]),
+                        "match_score": float(match[2]),
+                        "sub_area": dest.strip(),
+                    }
+
+                td = resolve_tourism_destination(dest)
+                if td:
+                    unit = UNITS_BY_CODE.get(td.current_province_code)
+                    parent_name = unit.official_name if unit else td.historical_province
+                    parent_match = resolve_best_province(parent_name, provinces)
+                    if parent_match:
+                        return {
+                            "maTinhThanh": int(parent_match[0]),
+                            "tenTinhThanh": str(parent_match[1]),
+                            "match_score": 0.9,
+                            "sub_area": td.display_name,
+                            "anchor_coords": list(td.center),
+                        }
+
+                known = resolve_known_location(dest)
+                if known:
+                    prov_hint = known.get("province") or known.get("formatted_address") or ""
+                    resolved_u = resolve_province_name(prov_hint)
+                    target_name = resolved_u[0].official_name if resolved_u else prov_hint
+                    parent_match = resolve_best_province(target_name, provinces)
+                    if parent_match:
+                        return {
+                            "maTinhThanh": int(parent_match[0]),
+                            "tenTinhThanh": str(parent_match[1]),
+                            "match_score": 0.85,
+                            "sub_area": dest.strip(),
+                            "anchor_coords": [float(known["lat"]), float(known["lon"])],
+                        }
+                return None
 
             resolved = await sync_to_async(_resolve_sync)(destination)
             if resolved is not None:
@@ -638,14 +671,19 @@ class ActivitiesAgent(BaseAgent):
             
             # Sync function để query database
             def _query_sync(dest: str, province: Optional[Dict[str, Any]]):
+                from django.db.models import Q
+
                 if not province:
                     return []
                 province_id = province["maTinhThanh"]
                 province_name = province["tenTinhThanh"]
+                sub_area = str(province.get("sub_area") or dest or "").strip()
+                anchor = province.get("anchor_coords")
                 cache_key = generate_cache_key(
                     'agent:activities:province_places',
                     province_id,
                     province_name,
+                    sub_area.lower(),
                 )
                 cached_result = cache_get(cache_key)
                 if cached_result is not None:
@@ -654,7 +692,7 @@ class ActivitiesAgent(BaseAgent):
                 # Query fallback activities từ database - động, không hardcode
                 # Loại bỏ tất cả các loại lưu trú, nhà hàng, và các địa điểm không phù hợp du lịch
                 # Lọc các từ khóa không phù hợp: store, shop, cửa hàng, siêu thị, bệnh viện, trường học, ngân hàng
-                fallback_dia_diems = list(
+                base_qs = (
                     DiaDiem.objects.filter(
                         maTinhThanh_id=province_id,
                         trangThai='active',
@@ -681,6 +719,30 @@ class ActivitiesAgent(BaseAgent):
                     .exclude(tenDiaDiem__icontains='company')
                     .exclude(tenDiaDiem__icontains='phòng khám')
                     .exclude(tenDiaDiem__icontains='clinic')
+                )
+
+                local_hits = []
+                if sub_area and sub_area.lower() not in province_name.lower():
+                    area_q = Q(diaChi__icontains=sub_area) | Q(tenDiaDiem__icontains=sub_area)
+                    if isinstance(anchor, (list, tuple)) and len(anchor) >= 2:
+                        a_lat, a_lon = float(anchor[0]), float(anchor[1])
+                        area_q = area_q | Q(
+                            viDo__gte=a_lat - 0.25,
+                            viDo__lte=a_lat + 0.25,
+                            kinhDo__gte=a_lon - 0.25,
+                            kinhDo__lte=a_lon + 0.25,
+                        )
+                    local_hits = list(
+                        base_qs.filter(area_q)
+                        .order_by('-danhGiaTrungBinh', '-soLuotDanhGia')
+                        .values(
+                            'maDiaDiem', 'tenDiaDiem', 'moTa', 'diaChi', 'loaiDiaDiem',
+                            'viDo', 'kinhDo', 'giaVe', 'danhGiaTrungBinh', 'dacDiem',
+                        )[:20]
+                    )
+
+                fallback_dia_diems = local_hits if local_hits else list(
+                    base_qs
                     .order_by('-danhGiaTrungBinh', '-soLuotDanhGia')
                     .values(
                         'maDiaDiem',
@@ -699,14 +761,18 @@ class ActivitiesAgent(BaseAgent):
                 logger.debug(f"Found {len(fallback_dia_diems)} DiaDiem for {province_name}")
                 
                 # Chuyển đổi format
+                hotel_kw = ("khách sạn", "nhà nghỉ", "hotel", "resort", "homestay", "villa", "motel")
                 fallback_activities = []
                 for dia_diem in fallback_dia_diems:
                     try:
+                        nfc_name = unicodedata.normalize("NFC", str(dia_diem.get("tenDiaDiem") or "")).lower()
+                        if any(kw in nfc_name for kw in hotel_kw):
+                            continue
                         dac_diem = json.loads(dia_diem['dacDiem']) if dia_diem['dacDiem'] else {}
                         
                         # Lấy tất cả địa điểm (không chỉ fallback) để đảm bảo có kết quả
                         # Ưu tiên fallback, nhưng nếu không có thì lấy tất cả
-                        if dac_diem.get('is_fallback', False) or len(fallback_activities) < 5:
+                        if dac_diem.get('is_fallback', False) or len(fallback_activities) < 15:
                             # Map category to type
                             activity_type_map = {
                                 'dia_danh': 'sightseeing',

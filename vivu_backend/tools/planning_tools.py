@@ -135,7 +135,11 @@ def _register_compatible_candidates(candidates: List[Dict[str, Any]], provider: 
     key = os.getenv(key_var, "").strip()
     if not key:
         return
-    models = [os.getenv(model_var, "qwen/qwen3.8-27b" if provider == "groq" else "").strip()]
+    default_model = (
+        "qwen/qwen3.8-27b" if provider == "groq"
+        else ("nvidia/nemotron-3.5-bolt-e4b" if provider == "nvidia" else "")
+    )
+    models = [os.getenv(model_var, default_model).strip()]
     if fallbacks_var:
         models.extend(item.strip() for item in os.getenv(fallbacks_var, "").split(","))
     from langchain_openai import ChatOpenAI
@@ -145,6 +149,8 @@ def _register_compatible_candidates(candidates: List[Dict[str, Any]], provider: 
             continue
         try:
             timeout = min(DEFAULT_PROVIDER_TIMEOUT_SECONDS, float(os.getenv("LLM_TTFT_TIMEOUT_SECONDS", "12")))
+            if provider == "nvidia":
+                timeout = min(DEFAULT_PROVIDER_TIMEOUT_SECONDS, max(15.0, timeout))
             base_url = os.getenv(url_var, default_url)
             if provider == "groq" and model == "qwen/qwen3.8-27b":
                 from langchain_groq import ChatGroq
@@ -158,9 +164,9 @@ def _register_compatible_candidates(candidates: List[Dict[str, Any]], provider: 
                 mini_max = model == "minimaxai/minimax-m3.1-flash"
                 client = ChatOpenAI(
                     model=model, api_key=key, base_url=base_url, timeout=timeout,
-                    max_retries=0, streaming=True, temperature=1 if mini_max else 0.5,
-                    top_p=0.95 if mini_max else 1, seed=0,
-                    extra_body={"max_tokens": 16384 if mini_max else 1024},
+                    max_retries=0, streaming=False, temperature=1 if mini_max else 0.2,
+                    top_p=0.95, seed=0,
+                    extra_body={"max_tokens": 16384 if mini_max else 4096},
                 )
             else:
                 client = ChatOpenAI(model=model, temperature=0.3, max_retries=0,
@@ -1081,7 +1087,8 @@ class PlanningTools:
         day: int,
         travel_style: Union[str, List[str]] = 'standard',
         hotel_loc: Optional[Tuple[float, float]] = None,
-        geo_tools = None
+        geo_tools = None,
+        used_activity_ids: Optional[set] = None,
     ) -> List[Dict[str, Any]]:
         """
         Phân bổ hoạt động với score-based selection và travel time optimization
@@ -1114,15 +1121,25 @@ class PlanningTools:
         offset_per_day = max(1, len(activities) // 3)
         start_idx = ((day - 1) * offset_per_day) % len(scored_activities)
         
+        def _act_key(a: Dict[str, Any]) -> str:
+            return str(a.get('maDiaDiem') or a.get('place_id') or a.get('id') or a.get('name') or '').strip().lower()
+
         selected_activities = []
         used_indices = set()
         
-        # Pick first activity (morning) - highest score from offset position
-        for i in range(len(scored_activities)):
-            idx = (start_idx + i) % len(scored_activities)
-            if idx not in used_indices:
+        # Pick first activity (morning) - prefer not yet used across previous days
+        for allow_reused in (False, True):
+            for i in range(len(scored_activities)):
+                idx = (start_idx + i) % len(scored_activities)
+                if idx in used_indices:
+                    continue
+                k = _act_key(scored_activities[idx][1])
+                if not allow_reused and used_activity_ids is not None and k and k in used_activity_ids:
+                    continue
                 selected_activities.append(scored_activities[idx][1])
                 used_indices.add(idx)
+                break
+            if selected_activities:
                 break
         
         if not selected_activities:
@@ -1178,20 +1195,35 @@ class PlanningTools:
                         afternoon_candidates.append((score, 60, 10, act))
             
             if afternoon_candidates:
+                # Prefer activities not yet used across previous days
+                fresh_afternoon = [
+                    c for c in afternoon_candidates
+                    if used_activity_ids is None or not _act_key(c[3]) or _act_key(c[3]) not in used_activity_ids
+                ]
+                pool = fresh_afternoon if fresh_afternoon else afternoon_candidates
                 # Sort by combined score, prefer shorter travel time
-                afternoon_candidates.sort(key=lambda x: (x[0], -x[1]), reverse=True)
-                best_afternoon = afternoon_candidates[0][3]
+                pool.sort(key=lambda x: (x[0], -x[1]), reverse=True)
+                best_afternoon = pool[0][3]
                 selected_activities.append(best_afternoon)
                 
                 # Store travel time info
-                travel_time = afternoon_candidates[0][1]
-                travel_dist = afternoon_candidates[0][2]
+                travel_time = pool[0][1]
+                travel_dist = pool[0][2]
         elif len(scored_activities) > 1:
             # No coordinates for morning activity -> just pick second best
             for score, act in scored_activities:
                 if act not in selected_activities:
+                    k = _act_key(act)
+                    if used_activity_ids is not None and k and k in used_activity_ids:
+                        continue
                     selected_activities.append(act)
                     break
+
+        if used_activity_ids is not None:
+            for act in selected_activities:
+                k = _act_key(act)
+                if k:
+                    used_activity_ids.add(k)
         
         # Build distributed activities with time slots
         distributed = []
@@ -1377,7 +1409,8 @@ class PlanningTools:
         timeline = []
         current_time = 8 * 60  # Start at 8:00 (in minutes)
         
-        geo_tools = geo_tools or self._get_geo_tools()
+        # Keep geo_tools as passed in (None intentionally uses deterministic Haversine
+        # to prevent O(N*days) live OSRM HTTP calls inside _create_timeline).
         
         # Morning preparation
         timeline.append({
@@ -1690,7 +1723,8 @@ class PlanningTools:
         restaurants: List[Dict] = None,
         activities: List[Dict] = None,
         travel_style: Union[str, List[str]] = 'standard',
-        selected_hotel: Dict = None
+        selected_hotel: Dict = None,
+        used_activity_ids: Optional[set] = None,
     ) -> Dict[str, Any]:
         """
         Tạo lịch trình cho một ngày với score-based selection
@@ -1712,12 +1746,15 @@ class PlanningTools:
         hotel = selected_hotel if selected_hotel else (hotels[0] if hotels else None)
         hotel_loc = self._extract_coordinates(hotel) if hotel else None
         
-        # Get tools
-        geo_tools = self._get_geo_tools()
+        # Intra-city daily scoring and timeline building use deterministic Haversine
+        # to avoid O(N*days) blocking OSRM HTTP calls inside async PlanningAgent;
+        # inter-city leg routing continues using OSRM in TransportAgent.
+        geo_tools = None
         
         # Phân bổ hoạt động với scoring và travel time optimization
         distributed_activities = self._distribute_activities(
-            activities, day, travel_style, hotel_loc, geo_tools
+            activities, day, travel_style, hotel_loc, geo_tools,
+            used_activity_ids=used_activity_ids,
         )
         
         # Tạo timeline chi tiết với travel time
@@ -1790,7 +1827,8 @@ class PlanningTools:
         restaurants: List[Dict] = None,
         activities: List[Dict] = None,
         travel_style: Union[str, List[str]] = 'standard',
-        selected_hotel: Dict = None
+        selected_hotel: Dict = None,
+        used_activity_ids: Optional[set] = None,
     ) -> Dict[str, Any]:
         """
         Tạo lịch trình đầy đủ cho toàn bộ chuyến đi
@@ -1810,11 +1848,13 @@ class PlanningTools:
         """
         start = datetime.strptime(start_date, '%Y-%m-%d')
         itinerary = []
+        used_activity_ids: set = set()
         
         for day in range(1, days + 1):
             date = (start + timedelta(days=day - 1)).strftime('%Y-%m-%d')
             daily_schedule = self.create_daily_schedule(
-                day, date, destination, hotels, restaurants, activities, travel_style, selected_hotel
+                day, date, destination, hotels, restaurants, activities, travel_style, selected_hotel,
+                used_activity_ids=used_activity_ids,
             )
             itinerary.append(daily_schedule)
         

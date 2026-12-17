@@ -13,6 +13,7 @@ import re
 import asyncio
 import os
 import time
+from asgiref.sync import sync_to_async
 from django.conf import settings
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
@@ -141,7 +142,9 @@ class PlanningAgent(BaseAgent):
 
             try:
                 plan_output = await self._build_structured_output(state=state, itinerary=itinerary)
-                itinerary_json = self._enrich_itinerary_slots(self._model_dump(plan_output), state)
+                itinerary_json = await sync_to_async(self._enrich_itinerary_slots, thread_sensitive=True)(
+                    self._model_dump(plan_output), state
+                )
                 state["itinerary_json"] = itinerary_json
 
                 # Tao mo ta tu output da duoc validate de tranh lech schema.
@@ -159,7 +162,9 @@ class PlanningAgent(BaseAgent):
                     itinerary,
                 )
                 state["planning_error"] = f"Structured output validation failed, fallback payload used: {exc}"
-                state["itinerary_json"] = self._enrich_itinerary_slots(self._model_dump(fallback_output), state)
+                state["itinerary_json"] = await sync_to_async(self._enrich_itinerary_slots, thread_sensitive=True)(
+                    self._model_dump(fallback_output), state
+                )
                 state["itinerary_description"] = None
             except Exception as exc:
                 self.log_error(exc, context={"stage": "planning_output_generation", "state": state})
@@ -169,7 +174,9 @@ class PlanningAgent(BaseAgent):
                     itinerary,
                 )
                 state["planning_error"] = f"Failed to generate structured itinerary output, fallback payload used: {exc}"
-                state["itinerary_json"] = self._enrich_itinerary_slots(self._model_dump(fallback_output), state)
+                state["itinerary_json"] = await sync_to_async(self._enrich_itinerary_slots, thread_sensitive=True)(
+                    self._model_dump(fallback_output), state
+                )
                 state["itinerary_description"] = None
 
             self.log_output(state)
@@ -192,6 +199,47 @@ class PlanningAgent(BaseAgent):
         daily = itinerary_json.get("daily_itinerary")
         if not isinstance(daily, list) or not daily:
             return itinerary_json
+
+        # Attach per-day Open-Meteo weather forecast on the dumped dict (outside strict LLM schema)
+        daily_weather_list: List[Dict[str, Any]] = []
+        try:
+            import os
+            if os.getenv("VIVU_OFFLINE_TESTS") != "1":
+                from apps.places.models import TinhThanh
+                from tools.weather_tools import get_weather_tools
+
+                lat_lon = None
+                resolved_prov = state.get("resolved_destination_province") or {}
+                anchor = resolved_prov.get("anchor_coords")
+                if isinstance(anchor, (list, tuple)) and len(anchor) >= 2:
+                    lat_lon = (float(anchor[0]), float(anchor[1]))
+                dest_name = str(state.get("destination") or "").strip()
+                if lat_lon is None and dest_name:
+                    from services.admin_normalization import resolve_tourism_destination
+                    td = resolve_tourism_destination(dest_name)
+                    if td and td.center:
+                        lat_lon = (float(td.center[0]), float(td.center[1]))
+                if lat_lon is None and dest_name:
+                    prov = (
+                        TinhThanh.objects.filter(tenTinhThanh__iexact=dest_name).first()
+                        or TinhThanh.objects.filter(tenTinhThanh__icontains=dest_name).first()
+                    )
+                    if prov and prov.viDo is not None and prov.kinhDo is not None:
+                        lat_lon = (float(prov.viDo), float(prov.kinhDo))
+                if lat_lon is not None:
+                    daily_weather_list = get_weather_tools().get_daily_forecast(
+                        lat_lon[0],
+                        lat_lon[1],
+                        start_date=state.get("start_date"),
+                        days=len(daily) or int(state.get("days") or 1),
+                    )
+        except Exception:
+            daily_weather_list = []
+
+        if daily_weather_list:
+            for day_idx, day_obj in enumerate(daily):
+                if isinstance(day_obj, dict) and not day_obj.get("weather") and day_idx < len(daily_weather_list):
+                    day_obj["weather"] = daily_weather_list[day_idx]
 
         from agents.utils.spatial_routing import extract_coordinates
         from services.pricing_config import to_vnd_int
@@ -667,6 +715,7 @@ class PlanningAgent(BaseAgent):
                     travel_style=str(state.get("travel_style") or "standard"),
                     budget_total=int(float(state.get("max_budget") or state.get("budget_limit") or 0)),
                     travelers=int(state.get("travelers") or 2),
+                    preferred_transport=pref_transport,
                 )
                 feas_warn = critique.get("feasibility_warning")
                 comp_alt = critique.get("comparison_alternative")
@@ -821,11 +870,11 @@ class PlanningAgent(BaseAgent):
         draft = self._build_fallback_structured_payload(state, itinerary)
         prompt = self._build_structured_prompt(state=state, itinerary=itinerary, draft_payload=draft)
         provider_timeout = float(getattr(settings, 'PLANNER_LLM_TIMEOUT_SECONDS', 25.0))
-        total_budget = float(getattr(settings, 'PLANNER_LLM_TOTAL_BUDGET_SECONDS', 12.0))
-        deadline = time.monotonic() + total_budget if total_budget > 0 else None
+        total_budget = float(getattr(settings, 'PLANNER_LLM_TOTAL_BUDGET_SECONDS', 24.0))
         candidates = get_llm_candidates()
         if not candidates:
             raise RuntimeError("Planning LLM is not configured. Check API key and PLANNING_USE_LLM.")
+        deadline = time.monotonic() + total_budget if total_budget > 0 else None
 
         errors: List[str] = []
         for candidate in candidates[:3]:
@@ -834,7 +883,7 @@ class PlanningAgent(BaseAgent):
                 if remaining <= 0.5:
                     errors.append(f"total_budget_exhausted_after_{total_budget:.1f}s")
                     break
-                effective_timeout = min(provider_timeout, remaining, 6.0)
+                effective_timeout = min(provider_timeout, remaining, 14.0)
             else:
                 effective_timeout = provider_timeout
             candidate_name = candidate.get("name", "unknown")
@@ -1057,29 +1106,6 @@ class PlanningAgent(BaseAgent):
             del payload["daily_itinerary"][len(draft["daily_itinerary"]):]
 
         total = direct_matches = fallback_picks = raw_id_matches = 0
-
-        # Attach per-day Open-Meteo weather forecast when coordinates are available
-        daily_weather_list: List[Dict[str, Any]] = []
-        try:
-            import os
-            if os.getenv("VIVU_OFFLINE_TESTS") != "1":
-                from apps.places.models import TinhThanh
-                from tools.weather_tools import get_weather_tools
-
-                dest_name = str(state.get("destination") or "").strip()
-                prov = TinhThanh.objects.filter(tenTinhThanh__iexact=dest_name).first()
-                if not prov and dest_name:
-                    prov = TinhThanh.objects.filter(tenTinhThanh__icontains=dest_name).first()
-                if prov and prov.viDo is not None and prov.kinhDo is not None:
-                    daily_weather_list = get_weather_tools().get_daily_forecast(
-                        float(prov.viDo),
-                        float(prov.kinhDo),
-                        start_date=state.get("start_date"),
-                        days=len(payload.get("daily_itinerary") or []) or int(state.get("days") or 1),
-                    )
-        except Exception:
-            daily_weather_list = []
-
         used_restaurant_ids: set[str] = set()
         restaurant_pool = [
             r for r in (state.get("restaurants") or [])
@@ -1090,8 +1116,6 @@ class PlanningAgent(BaseAgent):
             restaurant_pool = list((province_place_context.get("category_candidates") or {}).get("restaurant") or [])
 
         for day_idx, day in enumerate(payload.get("daily_itinerary", [])):
-            if not day.get("weather") and day_idx < len(daily_weather_list):
-                day["weather"] = daily_weather_list[day_idx]
             for item in day.get("timeline", []):
                 place_id = str(item.get("place_id", "") or "")
                 source_place = source_index.get(place_id, {})
@@ -1126,7 +1150,7 @@ class PlanningAgent(BaseAgent):
                 item["place_id"] = resolved_place_id or ""
                 if resolved_place:
                     source_place = resolved_place
-                    item["activity_name"] = resolved_place["name"]
+                    item["activity_name"] = resolved_place.get("name") or resolved_place.get("tenDiaDiem") or item.get("activity_name") or ""
 
                 item["transport_to_next"] = self._normalize_transport_to_next(
                     item.get("transport_to_next") or {}
@@ -1243,10 +1267,26 @@ class PlanningAgent(BaseAgent):
                 "by_name_contains": [],
             }
 
-        province = (
-            TinhThanh.objects.filter(tenTinhThanh__iexact=destination).first()
-            or TinhThanh.objects.filter(tenTinhThanh__icontains=destination).first()
-        )
+        province = None
+        resolved_prov = state.get("resolved_destination_province") or {}
+        if resolved_prov.get("maTinhThanh"):
+            province = TinhThanh.objects.filter(maTinhThanh=resolved_prov["maTinhThanh"]).first()
+        if province is None:
+            from services.admin_normalization import UNITS_BY_CODE, resolve_tourism_destination
+            td = resolve_tourism_destination(destination)
+            if td:
+                unit = UNITS_BY_CODE.get(td.current_province_code)
+                parent_name = unit.official_name if unit else td.historical_province
+                if parent_name:
+                    province = (
+                        TinhThanh.objects.filter(tenTinhThanh__iexact=parent_name).first()
+                        or TinhThanh.objects.filter(tenTinhThanh__icontains=parent_name).first()
+                    )
+        if province is None:
+            province = (
+                TinhThanh.objects.filter(tenTinhThanh__iexact=destination).first()
+                or TinhThanh.objects.filter(tenTinhThanh__icontains=destination).first()
+            )
         if province is None:
             return {
                 "province_id": None,
@@ -1256,10 +1296,33 @@ class PlanningAgent(BaseAgent):
                 "by_name_contains": [],
             }
 
-        places = list(
-            DiaDiem.objects.filter(maTinhThanh=province, trangThai='active')
-            .only("maDiaDiem", "tenDiaDiem", "diaChi", "loaiDiaDiem", "moTa", "dacDiem")
+        base_qs = DiaDiem.objects.filter(maTinhThanh=province, trangThai='active').only(
+            "maDiaDiem", "tenDiaDiem", "diaChi", "loaiDiaDiem", "moTa", "dacDiem"
         )
+        sub_area = str(resolved_prov.get("sub_area") or "").strip()
+        anchor = resolved_prov.get("anchor_coords")
+        if not sub_area or not anchor:
+            from services.admin_normalization import resolve_tourism_destination
+            td_sub = resolve_tourism_destination(destination)
+            if td_sub:
+                sub_area = sub_area or td_sub.display_name
+                anchor = anchor or list(td_sub.center)
+
+        places = []
+        if sub_area and sub_area.lower() not in str(province.tenTinhThanh or "").lower():
+            from django.db.models import Q
+            area_q = Q(diaChi__icontains=sub_area) | Q(tenDiaDiem__icontains=sub_area)
+            if isinstance(anchor, (list, tuple)) and len(anchor) >= 2:
+                a_lat, a_lon = float(anchor[0]), float(anchor[1])
+                area_q = area_q | Q(
+                    viDo__gte=a_lat - 0.25,
+                    viDo__lte=a_lat + 0.25,
+                    kinhDo__gte=a_lon - 0.25,
+                    kinhDo__lte=a_lon + 0.25,
+                )
+            places = list(base_qs.filter(area_q))
+        if not places:
+            places = list(base_qs)
         by_id: Dict[str, Dict[str, Any]] = {}
         by_name: Dict[str, Dict[str, Any]] = {}
         by_name_contains: List[Tuple[str, Dict[str, Any]]] = []
@@ -1700,8 +1763,23 @@ class PlanningAgent(BaseAgent):
                 }
             )
 
+        seen_attraction_ids: set[str] = set()
         for fallback_day_index, day in enumerate(normalized_days, start=1):
             for item_index, item in enumerate(day.get("timeline", [])):
+                pid = str(item.get("place_id") or "").strip()
+                act_lower = str(item.get("activity_name") or "").lower()
+                hint_lower = str(item.get("local_hint") or "").lower()
+                is_meal_or_rest = (
+                    pid.startswith("day")
+                    or pid.startswith("transit_")
+                    or pid.startswith("family_")
+                    or any(tok in hint_lower for tok in ("bữa sáng", "bữa trưa", "bữa tối"))
+                    or any(tok in act_lower for tok in ("nghỉ trưa", "tự chọn", "trạm dừng"))
+                )
+                if pid.isdigit() and not is_meal_or_rest:
+                    if pid in seen_attraction_ids:
+                        continue
+                    seen_attraction_ids.add(pid)
                 item.setdefault("_original_day", fallback_day_index)
                 item.setdefault("_original_index", item_index)
                 item["_time_slot_key"] = self._time_sort_key(item.get("time_start"))

@@ -210,8 +210,8 @@ class LangGraphTravelWorkflow:
         elif step == "activities":
             state["activities"] = list(state.get("activities") or [])
             state["restaurants"] = list(state.get("restaurants") or [])
-            state.setdefault("activities_cost", 0.0)
-            state.setdefault("dining_cost", 0.0)
+            state.setdefault("activities_cost", None)
+            state.setdefault("dining_cost", None)
             state["activities_payload_valid"] = True
             state["map_completion_status"] = {
                 "activities_ready": bool(state["activities"]),
@@ -344,12 +344,14 @@ class LangGraphTravelWorkflow:
                 from tools.accommodation_tools import get_accommodation_tools
 
                 hotel = result["hotels"][0]
-                acc_tools = get_accommodation_tools()
-                result["accommodation_cost"] = acc_tools.calculate_total_accommodation_cost(
-                    price_per_night=hotel.get("price_per_night", 0),
-                    nights=result.get("nights", max(1, int(result["days"]) - 1)),
-                    rooms=result.get("rooms", 1),
-                )
+                raw_price = float(hotel.get("price_per_night") or 0)
+                if raw_price > 0:
+                    acc_tools = get_accommodation_tools()
+                    result["accommodation_cost"] = acc_tools.calculate_total_accommodation_cost(
+                        price_per_night=raw_price,
+                        nights=result.get("nights", max(1, int(result["days"]) - 1)),
+                        rooms=result.get("rooms", 1),
+                    )
 
             result["completed_steps"] = result.get("completed_steps", []) + ["accommodation"]
             await self._emit_progress(
@@ -388,8 +390,12 @@ class LangGraphTravelWorkflow:
             result = await self.activities_agent.execute(state)
             result["activities"] = list(result.get("activities") or [])
             result["restaurants"] = list(result.get("restaurants") or [])
-            result["activities_cost"] = result.get("activities_cost", 0)
-            result["dining_cost"] = result.get("dining_cost", 0)
+            if result.get("activities_error") and not result["activities"]:
+                result["activities_cost"] = None
+                result["dining_cost"] = None
+            else:
+                result["activities_cost"] = result.get("activities_cost", None)
+                result["dining_cost"] = result.get("dining_cost", None)
             result["activities_payload_valid"] = isinstance(result.get("activities"), list) and isinstance(result.get("restaurants"), list)
             result["map_completion_status"] = {
                 "activities_ready": len(result.get("activities", [])),

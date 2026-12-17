@@ -11,6 +11,7 @@ Ha tang duoc chuyen sang OpenStreetMap:
 - Fallback: Haversine + he so uon luon duong Viet Nam
 """
 import logging
+import time
 from typing import Dict, Any, Optional, Tuple, List
 
 import requests
@@ -104,6 +105,11 @@ def normalize_location_name(location: str) -> List[str]:
 
 class GeoTools:
     """Cong cu dia ly cho cac agents - OSM Nominatim + OSRM."""
+
+    _osrm_consecutive_failures: int = 0
+    _osrm_circuit_open_until: float = 0.0
+    _OSRM_FAILURE_THRESHOLD: int = 2
+    _OSRM_COOLDOWN_SECONDS: float = 60.0
 
     def __init__(self):
         import os
@@ -321,46 +327,55 @@ class GeoTools:
             f"{dest_coords['lon']},{dest_coords['lat']}"
         )
 
-        try:
-            response = requests.get(
-                osrm_url,
-                params={"overview": "false"},
-                headers=self.default_headers,
-                timeout=10,
-            )
-            response.raise_for_status()
-            payload = response.json()
-            if payload.get("routes"):
-                route = payload["routes"][0]
-                distance_km = round(route["distance"] / 1000, 2)
-                duration_minutes = round(route["duration"] / 60, 1)
-                if duration_minutes <= 0:
-                    duration_minutes = 1.0
+        if time.monotonic() >= GeoTools._osrm_circuit_open_until:
+            try:
+                response = requests.get(
+                    osrm_url,
+                    params={"overview": "false"},
+                    headers=self.default_headers,
+                    timeout=(3.0, 5.0),
+                )
+                response.raise_for_status()
+                payload = response.json()
+                if payload.get("routes"):
+                    GeoTools._osrm_consecutive_failures = 0
+                    route = payload["routes"][0]
+                    distance_km = round(route["distance"] / 1000, 2)
+                    duration_minutes = round(route["duration"] / 60, 1)
+                    if duration_minutes <= 0:
+                        duration_minutes = 1.0
 
-                if route_profile == "foot":
-                    implied_speed = distance_km / (duration_minutes / 60)
-                    if implied_speed > 7:
-                        duration_minutes = round((distance_km / 4.5) * 60, 1)
+                    if route_profile == "foot":
+                        implied_speed = distance_km / (duration_minutes / 60)
+                        if implied_speed > 7:
+                            duration_minutes = round((distance_km / 4.5) * 60, 1)
 
-                result = {
-                    "distance_km": distance_km,
-                    "duration_minutes": duration_minutes,
-                    "route": [],
-                    "source": "osrm",
-                    "distance_source": "road_api",
-                }
-                if CACHE_AVAILABLE:
-                    cache_key = generate_cache_key(
-                        "route",
-                        normalized_origin,
-                        normalized_destination,
-                        profile,
-                        use_vietmap,
-                    )
-                    cache_set(cache_key, result, ttl=86400)
-                return result
-        except Exception as exc:
-            logger.debug(f"OSRM routing failed for {origin} -> {destination}: {exc}")
+                    result = {
+                        "distance_km": distance_km,
+                        "duration_minutes": duration_minutes,
+                        "origin_coords": [round(float(origin_coords["lat"]), 6), round(float(origin_coords["lon"]), 6)],
+                        "destination_coords": [round(float(dest_coords["lat"]), 6), round(float(dest_coords["lon"]), 6)],
+                        "route": [],
+                        "source": "osrm",
+                        "distance_source": "road_api",
+                    }
+                    if CACHE_AVAILABLE:
+                        cache_key = generate_cache_key(
+                            "route",
+                            normalized_origin,
+                            normalized_destination,
+                            profile,
+                            use_vietmap,
+                        )
+                        cache_set(cache_key, result, ttl=86400)
+                    return result
+            except Exception as exc:
+                GeoTools._osrm_consecutive_failures += 1
+                if GeoTools._osrm_consecutive_failures >= GeoTools._OSRM_FAILURE_THRESHOLD:
+                    GeoTools._osrm_circuit_open_until = time.monotonic() + GeoTools._OSRM_COOLDOWN_SECONDS
+                logger.debug(f"OSRM routing failed for {origin} -> {destination}: {exc}")
+        else:
+            logger.debug("OSRM circuit open; using Haversine fallback for %s -> %s", origin, destination)
 
         try:
             haversine_dist = self._haversine_distance(
@@ -373,6 +388,8 @@ class GeoTools:
             return {
                 "distance_km": estimate["distance_km"],
                 "duration_minutes": estimate["duration_minutes"],
+                "origin_coords": [round(float(origin_coords["lat"]), 6), round(float(origin_coords["lon"]), 6)],
+                "destination_coords": [round(float(dest_coords["lat"]), 6), round(float(dest_coords["lon"]), 6)],
                 "route": [],
                 "source": "haversine_estimate",
                 "distance_source": "haversine_estimated",
