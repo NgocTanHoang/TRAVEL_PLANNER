@@ -245,18 +245,27 @@ class VectorDatabaseAgent(BaseAgent):
         
         # Collection name
         self.collection_name = "vietnam_places"
-        
+        try:
+            from services.chroma_embeddings import get_chroma_embedding_function
+            self.embedding_function = get_chroma_embedding_function()
+        except Exception as exc:
+            logger.warning(f"Failed to initialize Chroma embedding function: {exc}")
+            self.embedding_function = None
+
         # Get or create collection (if client available)
         if self.client:
+            collection_kwargs: Dict[str, Any] = {"name": self.collection_name}
+            if self.embedding_function is not None:
+                collection_kwargs["embedding_function"] = self.embedding_function
             try:
-                self.collection = self.client.get_collection(name=self.collection_name)
+                self.collection = self.client.get_collection(**collection_kwargs)
                 logger.info(f"Loaded existing collection: {self.collection_name}")
                 logger.info(f"   Documents: {self.collection.count()}")
-            except:
+            except Exception:
                 logger.info(f"Creating new collection: {self.collection_name}")
                 self.collection = self.client.create_collection(
-                    name=self.collection_name,
-                    metadata={"hnsw:space": "cosine"}
+                    metadata={"hnsw:space": "cosine"},
+                    **collection_kwargs,
                 )
         else:
             logger.warning("ChromaDB client not available, vector search will be disabled")

@@ -24,6 +24,9 @@ logger = logging.getLogger(__name__)
 
 EARTH_RADIUS_KM = 6371.0088
 DEFAULT_RRF_K = 60
+DEFAULT_BM25_RRF_WEIGHT = float(os.getenv("HYBRID_BM25_WEIGHT", "0.65"))
+DEFAULT_DENSE_RRF_WEIGHT = float(os.getenv("HYBRID_DENSE_WEIGHT", "0.35"))
+DEFAULT_CROSS_ENCODER_TOP_K = max(1, int(os.getenv("HYBRID_TOP_K_RERANK", "36")))
 
 _PUNCT_RE = re.compile(r"[^\w\s]", re.UNICODE)
 _MULTI_SPACE_RE = re.compile(r"\s+")
@@ -501,6 +504,8 @@ class DenseChromaRetriever:
         self._injected_collection = chroma_collection
         self._collection = chroma_collection
         self._init_attempted = chroma_collection is not None
+        self._qdrant_client = None
+        self._qdrant_init_attempted = chroma_collection is not None
         self._lock = threading.Lock()
         self._executor = concurrent.futures.ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="vivu-chroma"
@@ -568,7 +573,12 @@ class DenseChromaRetriever:
                         path=str(persist_dir),
                         settings=ChromaSettings(anonymized_telemetry=False),
                     )
-                self._collection = client.get_collection(name=self.collection_name)
+                from services.chroma_embeddings import get_chroma_embedding_function
+                ef = get_chroma_embedding_function()
+                self._collection = client.get_collection(
+                    name=self.collection_name,
+                    embedding_function=ef,
+                )
                 logger.info(
                     "HybridSearch loaded Chroma collection '%s' (%s embeddings)",
                     self.collection_name,
@@ -594,6 +604,68 @@ class DenseChromaRetriever:
                 return int(raw_str[6:])
         return None
 
+    def _get_qdrant_client(self) -> Any:
+        if self._injected_collection is not None or self._is_in_memory_test_db():
+            return None
+        qdrant_url = os.getenv("QDRANT_URL", "").strip()
+        if not qdrant_url:
+            return None
+        if self._qdrant_init_attempted:
+            return self._qdrant_client
+        with self._lock:
+            if self._qdrant_init_attempted:
+                return self._qdrant_client
+            self._qdrant_init_attempted = True
+            try:
+                from qdrant_client import QdrantClient
+                from services.chroma_embeddings import get_chroma_embedding_function
+
+                api_key = os.getenv("QDRANT_API_KEY", "").strip() or None
+                self._qdrant_client = QdrantClient(
+                    url=qdrant_url,
+                    api_key=api_key,
+                    timeout=max(2.0, self.timeout_seconds),
+                )
+                # Pre-warm ONNX tokenizer/session during client init so cold-start
+                # model loading does not consume the per-query timeout budget.
+                try:
+                    get_chroma_embedding_function()._ensure_loaded()
+                except Exception:
+                    pass
+            except Exception as exc:
+                logger.warning("Qdrant client unavailable, falling back to ChromaDB: %s", exc)
+                self._qdrant_client = None
+            return self._qdrant_client
+
+    def _query_qdrant_sync(
+        self,
+        client: Any,
+        collection_name: str,
+        query: str,
+        n_results: int,
+        valid_ids: Optional[set[int]] = None,
+    ) -> list[Any]:
+        from qdrant_client.models import Filter, HasIdCondition
+        from services.chroma_embeddings import get_chroma_embedding_function
+
+        ef = get_chroma_embedding_function()
+        qvec = ef.embed_query([query])[0]
+        if hasattr(qvec, "tolist"):
+            qvec = qvec.tolist()
+        else:
+            qvec = [float(x) for x in qvec]
+        query_filter = None
+        if valid_ids and len(valid_ids) <= 15000:
+            query_filter = Filter(must=[HasIdCondition(has_id=[int(pid) for pid in valid_ids])])
+        resp = client.query_points(
+            collection_name=collection_name,
+            query=qvec,
+            query_filter=query_filter,
+            limit=n_results,
+            with_payload=True,
+        )
+        return list(getattr(resp, "points", []) or [])
+
     def _query_sync(self, collection: Any, query: str, n_results: int) -> dict[str, Any]:
         with self._lock:
             return collection.query(query_texts=[query], n_results=n_results)
@@ -605,8 +677,45 @@ class DenseChromaRetriever:
         n_results: int = 80,
         valid_ids: Optional[set[int]] = None,
     ) -> list[tuple[int, float]]:
+        if not query or not query.strip():
+            return []
+
+        qdrant_client = self._get_qdrant_client()
+        if qdrant_client is not None:
+            qdrant_collection = (
+                os.getenv("QDRANT_COLLECTION", "vietnam_places_e5_small").strip()
+                or "vietnam_places_e5_small"
+            )
+            try:
+                future = self._executor.submit(
+                    self._query_qdrant_sync,
+                    qdrant_client,
+                    qdrant_collection,
+                    query,
+                    n_results,
+                    valid_ids,
+                )
+                points = future.result(timeout=self.timeout_seconds)
+                qdrant_best: dict[int, float] = {}
+                for hit in points:
+                    payload = getattr(hit, "payload", None) or {}
+                    pid = self._extract_place_id(payload, getattr(hit, "id", None))
+                    if pid is None:
+                        continue
+                    if valid_ids is not None and pid not in valid_ids:
+                        continue
+                    score = max(0.0, min(1.0, float(getattr(hit, "score", 0.0))))
+                    if pid not in qdrant_best or score > qdrant_best[pid]:
+                        qdrant_best[pid] = score
+                if qdrant_best:
+                    return sorted(qdrant_best.items(), key=lambda item: (-item[1], item[0]))
+            except concurrent.futures.TimeoutError:
+                logger.warning("Qdrant query timed out after %.2fs; falling back to ChromaDB", self.timeout_seconds)
+            except Exception as exc:
+                logger.warning("Qdrant query failed, falling back to ChromaDB: %s", exc)
+
         collection = self._get_collection()
-        if collection is None or not query or not query.strip():
+        if collection is None:
             return []
 
         try:
@@ -750,11 +859,15 @@ class CrossEncoderReranker(BaseReranker):
         self,
         model_name: Optional[str] = None,
         fallback: Optional[BaseReranker] = None,
+        top_k_rerank: int = DEFAULT_CROSS_ENCODER_TOP_K,
+        timeout_seconds: float = 1.5,
     ):
         self.model_name = model_name or os.getenv(
             "CROSS_ENCODER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"
         )
         self.fallback = fallback or FeatureLexicalReranker()
+        self.top_k_rerank = max(1, min(DEFAULT_CROSS_ENCODER_TOP_K, int(top_k_rerank)))
+        self.timeout_seconds = max(0.2, float(timeout_seconds))
 
     def _get_model(self) -> Any:
         if CrossEncoderReranker._model_load_failed:
@@ -767,7 +880,8 @@ class CrossEncoderReranker(BaseReranker):
             try:
                 from sentence_transformers import CrossEncoder
 
-                CrossEncoderReranker._model_instance = CrossEncoder(self.model_name)
+                future = self._executor.submit(CrossEncoder, self.model_name)
+                CrossEncoderReranker._model_instance = future.result(timeout=self.timeout_seconds)
                 return CrossEncoderReranker._model_instance
             except Exception as exc:
                 logger.warning("CrossEncoder unavailable (%s); using FeatureLexicalReranker fallback", exc)
@@ -789,7 +903,7 @@ class CrossEncoderReranker(BaseReranker):
             return self.fallback.rerank(query, candidates, context)
 
         try:
-            top_slice = candidates[:16]
+            top_slice = candidates[:self.top_k_rerank]
             pairs = [
                 (
                     query,
@@ -798,7 +912,7 @@ class CrossEncoderReranker(BaseReranker):
                 for c in top_slice
             ]
             future = self._executor.submit(model.predict, pairs)
-            ce_scores = future.result(timeout=2.5)
+            ce_scores = future.result(timeout=self.timeout_seconds)
             lexical_ranked = self.fallback.rerank(query, candidates, context)
             ce_map = {
                 top_slice[i]["record"].place_id: 1.0 / (1.0 + math.exp(-float(ce_scores[i])))
@@ -825,11 +939,15 @@ class HybridSearchService:
         *,
         dense_retriever: Optional[DenseChromaRetriever] = None,
         reranker: Optional[BaseReranker] = None,
+        bm25_weight: Optional[float] = None,
+        dense_weight: Optional[float] = None,
     ):
         self._index_lock = threading.Lock()
         self._bm25 = VietnameseBM25Index()
         self._db_fingerprint: Optional[tuple[str, int, int]] = None
         self._dense = dense_retriever or DenseChromaRetriever()
+        self.bm25_weight = float(DEFAULT_BM25_RRF_WEIGHT if bm25_weight is None else bm25_weight)
+        self.dense_weight = float(DEFAULT_DENSE_RRF_WEIGHT if dense_weight is None else dense_weight)
         if reranker is not None:
             self._reranker = reranker
         elif os.getenv("ENABLE_CROSS_ENCODER", "").lower() in {"1", "true", "yes"}:
@@ -1323,10 +1441,10 @@ class HybridSearchService:
             weights: list[float] = []
             if bm25_hits:
                 ranked_lists.append([pid for pid, _ in bm25_hits])
-                weights.append(1.0)
+                weights.append(self.bm25_weight)
             if dense_hits:
                 ranked_lists.append([pid for pid, _ in dense_hits])
-                weights.append(1.0)
+                weights.append(self.dense_weight)
             fused = rrf_fuse(ranked_lists, k=DEFAULT_RRF_K, weights=weights)[:fetch_k]
 
         if not fused:

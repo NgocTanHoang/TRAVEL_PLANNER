@@ -13,7 +13,7 @@ class OfflineDiscoverRunner(DiscoverRunner):
         offline_env = dict.fromkeys((
             "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY",
             "OPENROUTER_API_KEY", "CEREBRAS_API_KEY", "NVIDIA_API_KEY", "LANGCHAIN_API_KEY", "LANGSMITH_API_KEY",
-            "CHROMA_HOST", "REDIS_URL",
+            "CHROMA_HOST", "REDIS_URL", "QDRANT_URL", "QDRANT_API_KEY",
         ), "")
         offline_env.update(
             PLANNING_USE_LLM="false", LANGCHAIN_TRACING_V2="false",
@@ -37,6 +37,15 @@ class OfflineDiscoverRunner(DiscoverRunner):
                     ONNXMiniLM_L6_V2,
                     "_download",
                     side_effect=RuntimeError("ChromaDB ONNX model download disabled in offline Django tests."),
+                ))
+            except Exception:
+                pass
+            try:
+                from services.chroma_embeddings import MultilingualOnnxEmbeddingFunction  # noqa: F401
+                stack.enter_context(patch.object(
+                    MultilingualOnnxEmbeddingFunction,
+                    "_ensure_loaded",
+                    side_effect=RuntimeError("HuggingFace ONNX model download disabled in offline Django tests."),
                 ))
             except Exception:
                 pass

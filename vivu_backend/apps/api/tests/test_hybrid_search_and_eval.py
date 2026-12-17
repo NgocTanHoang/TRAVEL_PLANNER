@@ -297,3 +297,79 @@ class HybridSearchAndEvalTests(TestCase):
         places = res.json()["places"]
         self.assertTrue(places)
         self.assertEqual(places[0]["rating_display"], "Chưa có đánh giá")
+
+    def test_e5_embedding_prefix_and_structured_document_formatting(self):
+        from services.chroma_embeddings import (
+            MultilingualOnnxEmbeddingFunction,
+            build_place_document_text,
+            build_place_metadata,
+            format_e5_passage,
+            format_e5_query,
+        )
+
+        self.assertEqual(
+            format_e5_passage("Hồ Xuân Hương", "intfloat/multilingual-e5-small"),
+            "passage: Hồ Xuân Hương",
+        )
+        self.assertEqual(
+            format_e5_query("cà phê yên tĩnh", "intfloat/multilingual-e5-small"),
+            "query: cà phê yên tĩnh",
+        )
+        self.assertEqual(format_e5_passage("Hồ Xuân Hương", "BAAI/bge-m3"), "Hồ Xuân Hương")
+        self.assertEqual(format_e5_query("cà phê yên tĩnh", "BAAI/bge-m3"), "cà phê yên tĩnh")
+
+        captured = []
+
+        def fake_encode(texts, *, sub_batch_size=64):
+            captured.append(list(texts))
+            return [[0.1, 0.2] for _ in texts]
+
+        ef = MultilingualOnnxEmbeddingFunction(model_name="intfloat/multilingual-e5-small")
+        with patch.object(ef, "_encode_batch", side_effect=fake_encode):
+            doc_vecs = ef(["Chùa Linh Ứng"])
+            qry_vecs = ef.embed_query(["chùa đẹp ở Đà Nẵng"])
+
+        self.assertEqual(len(doc_vecs), 1)
+        self.assertEqual(len(qry_vecs), 1)
+        self.assertEqual(captured[0], ["passage: Chùa Linh Ứng"])
+        self.assertEqual(captured[1], ["query: chùa đẹp ở Đà Nẵng"])
+
+        doc_text = build_place_document_text(self.cafe_dn)
+        self.assertIn("Cà phê Sân Vườn Yên Tĩnh", doc_text)
+        self.assertIn("Loại:", doc_text)
+        self.assertIn("Địa chỉ:", doc_text)
+        self.assertIn("Mô tả:", doc_text)
+
+        meta = build_place_metadata(self.cafe_dn)
+        for key in ("maDiaDiem", "maTinhThanh", "loaiDiaDiem", "trangThai", "viDo", "kinhDo"):
+            self.assertIn(key, meta)
+        self.assertEqual(meta["maDiaDiem"], self.cafe_dn.pk)
+        self.assertEqual(meta["loaiDiaDiem"], "nha_hang")
+        self.assertEqual(meta["trangThai"], "active")
+
+    def test_cross_encoder_clamps_top_k_rerank_and_timeout_fallback(self):
+        import time
+
+        ce = CrossEncoderReranker(top_k_rerank=99, timeout_seconds=0.2)
+        self.assertEqual(ce.top_k_rerank, 36)
+
+        class _SlowModel:
+            def predict(self, pairs):
+                time.sleep(0.35)
+                return [0.9 for _ in pairs]
+
+        svc = HybridSearchService(reranker=ce)
+        self.assertAlmostEqual(svc.bm25_weight, 0.65, places=6)
+        self.assertAlmostEqual(svc.dense_weight, 0.35, places=6)
+        with patch.object(ce, "_get_model", return_value=_SlowModel()):
+            hits = svc.search("quán cà phê yên tĩnh ở Đà Nẵng", top_k=3)
+
+        self.assertTrue(hits)
+        self.assertEqual(hits[0].place_id, self.cafe_dn.pk)
+
+    def test_weighted_rrf_favors_bm25_default_weights(self):
+        from services.hybrid_search import rrf_fuse
+
+        fused = rrf_fuse([[101, 202], [202, 101]], weights=[0.65, 0.35])
+        self.assertEqual(fused[0][0], 101)
+        self.assertGreater(fused[0][1], fused[1][1])

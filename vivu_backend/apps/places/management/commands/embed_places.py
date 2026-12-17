@@ -86,10 +86,13 @@ class Command(BaseCommand):
             except:
                 pass
             
-            # Tạo lại collection
+            # Tạo lại collection với embedding function đồng bộ
+            from services.chroma_embeddings import get_chroma_embedding_function
+            vector_db.embedding_function = get_chroma_embedding_function()
             vector_db.collection = vector_db.client.create_collection(
                 name=vector_db.collection_name,
-                metadata={"hnsw:space": "cosine"}
+                metadata={"hnsw:space": "cosine"},
+                embedding_function=vector_db.embedding_function,
             )
             self.stdout.write(self.style.SUCCESS(f'✓ Đã tạo collection mới: {vector_db.collection_name}'))
         
@@ -229,100 +232,38 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS('\n✓ Hoàn tất!'))
 
     def _create_document_text(self, place: DiaDiem, tavily_client=None) -> str:
-        """
-        Tạo text document từ địa điểm để embed.
-        Có thể enrich với Tavily nếu được cung cấp.
-        """
-        parts = []
-        
-        # Tên địa điểm
-        parts.append(f"Tên: {place.tenDiaDiem}")
-        
-        # Tỉnh thành
-        parts.append(f"Tỉnh thành: {place.maTinhThanh.tenTinhThanh}")
-        
-        # Loại địa điểm
-        loai_display = dict(DiaDiem.LOAI_DIA_DIEM_CHOICES).get(place.loaiDiaDiem, place.loaiDiaDiem)
-        parts.append(f"Loại: {loai_display}")
-        
-        # Địa chỉ
-        if place.diaChi:
-            parts.append(f"Địa chỉ: {place.diaChi}")
-        
-        # Mô tả
-        if place.moTa:
-            parts.append(f"Mô tả: {place.moTa}")
-        
-        # Giá vé
-        if place.giaVe:
-            parts.append(f"Giá vé: {place.giaVe:,.0f} VNĐ")
-        
-        # Giờ mở cửa
-        if place.gioMoCua:
-            parts.append(f"Giờ mở cửa: {place.gioMoCua}")
-        
-        # Đánh giá
-        if place.danhGiaTrungBinh > 0:
-            parts.append(f"Đánh giá: {place.danhGiaTrungBinh:.1f}/5.0 ({place.soLuotDanhGia} lượt)")
-        
-        # Enrich với Tavily (optional)
+        """Tạo text document có cấu trúc tiếng Việt chuẩn hóa để embed."""
+        from services.chroma_embeddings import build_place_document_text
+
+        base_text = build_place_document_text(place)
         if tavily_client:
             try:
-                # Search với tên địa điểm + tỉnh thành
                 search_query = f"{place.tenDiaDiem} {place.maTinhThanh.tenTinhThanh} Việt Nam"
                 tavily_results = tavily_client.search(
                     query=search_query,
                     max_results=1,
-                    search_depth="basic"
+                    search_depth="basic",
                 )
-                
                 if tavily_results and tavily_results.get('results'):
-                    result = tavily_results['results'][0]
-                    content = result.get('content', '')
+                    content = tavily_results['results'][0].get('content', '')
                     if content:
-                        # Thêm thông tin từ Tavily vào mô tả
-                        parts.append(f"Thông tin bổ sung: {content[:500]}")  # Giới hạn 500 ký tự
+                        base_text = f"{base_text} | Thông tin bổ sung: {content[:500]}"
             except Exception as e:
                 logger.debug(f"Tavily search failed for {place.tenDiaDiem}: {e}")
-        
-        return ". ".join(parts)
+        return base_text
 
     def _create_metadata(self, place: DiaDiem) -> dict:
-        """Tạo metadata cho vector database"""
-        # Lấy ảnh chính nếu có
-        image_url = ''
-        try:
-            main_image = place.hinh_anhs.filter(laChinh=True).first()
-            if main_image:
-                image_url = main_image.urlHinhAnh
-            elif place.hinh_anhs.exists():
-                # Lấy ảnh đầu tiên nếu không có ảnh chính
-                image_url = place.hinh_anhs.first().urlHinhAnh
-        except:
-            pass
-        
-        metadata = {
-            'name': place.tenDiaDiem,
-            'city': place.maTinhThanh.tenTinhThanh,
-            'category': dict(DiaDiem.LOAI_DIA_DIEM_CHOICES).get(place.loaiDiaDiem, place.loaiDiaDiem),
-            'category_code': place.loaiDiaDiem,
-            'rating': float(place.danhGiaTrungBinh) if place.danhGiaTrungBinh else 0.0,
-            'price': float(place.giaVe) if place.giaVe else 0.0,
-            'price_level': self._get_price_level(place.giaVe),
-            'latitude': float(place.viDo) if place.viDo else None,
-            'longitude': float(place.kinhDo) if place.kinhDo else None,
-            'address': place.diaChi or '',
-            'description': (place.moTa or '')[:500],  # Giới hạn 500 ký tự
-            'opening_hours': place.gioMoCua or '',
-            'phone': place.dienThoai or '',
-            'website': place.website or '',
-            'review_count': int(place.soLuotDanhGia) if place.soLuotDanhGia else 0,
-            'view_count': int(place.soLuotXem) if place.soLuotXem else 0,
-            'image_url': image_url,
-            'place_id': int(place.maDiaDiem),
-            'province_id': int(place.maTinhThanh.maTinhThanh),
-        }
-        # Chroma metadata cannot contain null scalar values.
+        """Tạo metadata chuẩn hóa cho vector database."""
+        from agents.travel_agents.vector_db import province_index_key
+        from services.chroma_embeddings import build_place_metadata
+
+        metadata = build_place_metadata(place, province_key_fn=province_index_key)
+        metadata['opening_hours'] = place.gioMoCua or ''
+        metadata['phone'] = place.dienThoai or ''
+        metadata['website'] = place.website or ''
+        metadata['review_count'] = int(place.soLuotDanhGia) if place.soLuotDanhGia else 0
+        metadata['view_count'] = int(place.soLuotXem) if place.soLuotXem else 0
+        metadata['price_level'] = self._get_price_level(place.giaVe)
         return {key: value for key, value in metadata.items() if value is not None}
 
     def _get_price_level(self, price: float) -> int:

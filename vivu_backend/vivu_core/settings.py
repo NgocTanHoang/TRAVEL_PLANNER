@@ -309,6 +309,10 @@ VIVU_DISABLE_LIVE_SEARCH = os.getenv('VIVU_DISABLE_LIVE_SEARCH', '').strip() == 
 
 # Vector DB (Optional - for RAG)
 VECTOR_DB_PATH = CHROMA_PERSIST_DIRECTORY
+CHROMA_EMBEDDING_MODEL = os.getenv('CHROMA_EMBEDDING_MODEL', 'intfloat/multilingual-e5-small')
+QDRANT_URL = os.getenv('QDRANT_URL', '').strip()
+QDRANT_API_KEY = os.getenv('QDRANT_API_KEY', '').strip()
+QDRANT_COLLECTION = os.getenv('QDRANT_COLLECTION', 'vietnam_places_e5_small').strip() or 'vietnam_places_e5_small'
 
 # Redis Cache Configuration
 # Redis is used for caching API results and session storage

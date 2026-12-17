@@ -1,28 +1,28 @@
 # Báo cáo Đánh giá Hệ thống Truy xuất Hybrid Search — Vi Vu
 
-- **Thời điểm chạy**: `2026-12-08T07:52:41.799842+00:00`
+- **Thời điểm chạy**: `2026-12-17T18:40:55.478831+00:00`
 - **Tập dữ liệu**: `80` truy vấn (70 in-scope + 10 edge/out-of-scope)
-- **Dữ liệu nguồn**: `52825` active POIs (`52866` tổng), `34` tỉnh/thành, `18293` Chroma embeddings
-- **Thời gian khởi tạo index (cold-start)**: `28210.6 ms`
+- **Dữ liệu nguồn**: `52860` active POIs (`52901` tổng), `34` tỉnh/thành, `0` Chroma embeddings
+- **Thời gian khởi tạo index (cold-start)**: `42213.2 ms`
 
 ## 1. Bảng so sánh 4 cấu hình thử nghiệm
 
 | Experiment | Recall@5 | Recall@10 | Precision@5 | MRR | nDCG@10 | ID Validity | Edge Reject | P50 (ms) | P95 (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Baseline 1: BM25 Keyword Only | 0.4082 | 0.4798 | 0.1114 | 0.4298 | 0.4084 | 100.00% | 20.00% | 125.17 | 270.64 |
-| Baseline 2: Dense Vector Only (ChromaDB) | 0.0482 | 0.0482 | 0.0171 | 0.0405 | 0.0412 | 100.00% | 30.00% | 324.62 | 401.98 |
-| Experiment 1: Hybrid Search (BM25 + Dense + RRF) | 0.3559 | 0.4117 | 0.0886 | 0.2755 | 0.2869 | 100.00% | 10.00% | 403.35 | 548.62 |
-| Experiment 2: Hybrid + Metadata/Geo Filter + Reranking | 0.4921 | 0.5592 | 0.1629 | 0.4452 | 0.4441 | 100.00% | 10.00% | 381.86 | 8712.59 |
+| Baseline 1: BM25 Keyword Only | 0.4412 | 0.5033 | 0.1229 | 0.4534 | 0.4350 | 100.00% | 20.00% | 131.50 | 228.77 |
+| Baseline 2: Dense Vector Only (ChromaDB) | 0.3329 | 0.3570 | 0.0914 | 0.3356 | 0.3237 | 100.00% | 0.00% | 422.89 | 514.88 |
+| Experiment 1: Hybrid Search (BM25 + Dense + RRF) | 0.4421 | 0.4870 | 0.1229 | 0.4493 | 0.4181 | 100.00% | 0.00% | 636.19 | 749.28 |
+| Experiment 2: Hybrid + Metadata/Geo Filter + Reranking | 0.4922 | 0.5035 | 0.1543 | 0.5396 | 0.4875 | 100.00% | 0.00% | 541.53 | 2451.19 |
 
 ## 2. Phân tích theo từng nhóm truy vấn (Experiment 2: Hybrid + Filter + Rerank)
 
 | Nhóm truy vấn | Số lượng | Recall@5 | Recall@10 | MRR | nDCG@10 | P50 (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `exact_lookup` | 20 | 0.9500 | 1.0000 | 0.7363 | 0.8025 | 354.62 |
-| `semantic_intent` | 20 | 0.0518 | 0.0643 | 0.1243 | 0.0611 | 447.73 |
-| `multi_constraint` | 15 | 0.2274 | 0.3238 | 0.3913 | 0.3028 | 8376.78 |
-| `unaccented_typo` | 15 | 0.7333 | 0.8667 | 0.5389 | 0.6183 | 329.97 |
-| `edge_out_of_scope` | 10 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 310.10 |
+| `exact_lookup` | 20 | 0.9000 | 0.9000 | 0.8750 | 0.8815 | 573.66 |
+| `semantic_intent` | 20 | 0.0205 | 0.0330 | 0.0868 | 0.0344 | 1097.34 |
+| `multi_constraint` | 15 | 0.2031 | 0.2388 | 0.4800 | 0.2697 | 502.12 |
+| `unaccented_typo` | 15 | 0.8667 | 0.8667 | 0.7556 | 0.7841 | 484.25 |
+| `edge_out_of_scope` | 10 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 457.57 |
 
 ## 3. Phân tích Top 5 truy vấn khó / Failure Cases
 
@@ -31,8 +31,8 @@
 | Q071 | `edge_out_of_scope` | Lâu đài băng tuyết ở Nam Cực | None | None | None | None | Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả. |
 | Q072 | `edge_out_of_scope` | Quán phở trên mặt trăng | None | None | None | None | Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả. |
 | Q073 | `edge_out_of_scope` | Tháp Eiffel trung tâm Paris Pháp | None | None | None | None | Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả. |
+| Q074 | `edge_out_of_scope` | Hồ Loch Ness ở Scotland | None | None | None | None | Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả. |
 | Q075 | `edge_out_of_scope` | Bảo tàng khủng long Sao Hỏa | None | None | None | None | Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả. |
-| Q076 | `edge_out_of_scope` | Khách sạn dưới đáy đại dương Atlantis | None | None | None | None | Truy vấn ngoài phạm vi Việt Nam nhưng trả về nhầm kết quả. |
 
 ## 4. Đánh giá Tối ưu hóa Tuyến đường (KNN Clustering + 2-opt TSP)
 
@@ -40,8 +40,8 @@
 
 | Phương pháp | Quãng đường TB / ngày (km) | Tổng quãng đường (km) | Mức giảm (%) | Thời gian TB (ms) |
 | --- | ---: | ---: | ---: | ---: |
-| Unoptimized Order (Tuần tự) | 243.64 | 14375.04 | 0.00% | — |
-| KNN Clustering + 2-opt TSP | 36.95 | 2179.89 | **84.84%** | 5.56 |
+| Unoptimized Order (Tuần tự) | 228.12 | 13459.23 | 0.00% | — |
+| KNN Clustering + 2-opt TSP | 46.95 | 2770.31 | **79.42%** | 10.15 |
 
 ## 5. Lệnh tái lập benchmark
 
