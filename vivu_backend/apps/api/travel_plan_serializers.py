@@ -2,8 +2,15 @@
 Serializers for Travel Planning API với 7 Agents
 ================================================
 """
+from django.conf import settings
 from rest_framework import serializers
 from typing import Optional, List, Dict, Any
+
+_HARD_MAX_DAYS = int(getattr(settings, 'PLANNER_HARD_MAX_DAYS', 14))
+_MAX_DAYS_ERROR = (
+    f"Hệ thống hiện hỗ trợ tối đa {_HARD_MAX_DAYS} ngày cho mỗi lịch trình để đảm bảo "
+    "chất lượng địa điểm và tốc độ xử lý."
+)
 
 
 class TravelPlanRequestSerializer(serializers.Serializer):
@@ -11,7 +18,13 @@ class TravelPlanRequestSerializer(serializers.Serializer):
     origin = serializers.CharField(required=True, help_text="Điểm xuất phát")
     destination = serializers.CharField(required=True, help_text="Điểm đến")
     start_date = serializers.DateField(required=True, help_text="Ngày bắt đầu (YYYY-MM-DD)")
-    days = serializers.IntegerField(required=True, min_value=1, max_value=14, help_text="Số ngày (tối đa 14 ngày)")
+    days = serializers.IntegerField(
+        required=True,
+        min_value=1,
+        max_value=_HARD_MAX_DAYS,
+        error_messages={"max_value": _MAX_DAYS_ERROR},
+        help_text=f"Số ngày (tối đa {_HARD_MAX_DAYS} ngày)",
+    )
     travelers = serializers.IntegerField(required=True, min_value=1, max_value=20, help_text="Số người")
     children_count = serializers.IntegerField(required=False, default=0, min_value=0, max_value=15, help_text="Số trẻ em")
     preferred_transport = serializers.CharField(required=False, default='auto', allow_blank=True, max_length=50, help_text="Phương tiện ưu tiên")
@@ -25,13 +38,6 @@ class TravelPlanRequestSerializer(serializers.Serializer):
     travel_style = serializers.CharField(
         default='standard',
         help_text="Phong cách du lịch (string hoặc JSON array cho multiple styles). Ví dụ: 'budget', 'gastronomy', hoặc '[\"romantic\", \"luxury\"]'"
-    )
-    waypoints = serializers.ListField(
-        child=serializers.CharField(max_length=200),
-        required=False,
-        default=list,
-        max_length=3,
-        help_text="Danh sách tối đa 3 điểm dừng trung gian"
     )
     budget = serializers.FloatField(required=False, min_value=0, help_text="Ngân sách tối đa (VNĐ)")
     rooms = serializers.IntegerField(default=1, min_value=1, max_value=10, help_text="Số phòng")
@@ -51,7 +57,13 @@ class TravelPlanPreviewQuerySerializer(serializers.Serializer):
 
     origin = serializers.CharField(required=True, help_text="Điểm xuất phát")
     destination = serializers.CharField(required=True, help_text="Điểm đến")
-    days = serializers.IntegerField(required=True, min_value=1, max_value=14, help_text="Số ngày")
+    days = serializers.IntegerField(
+        required=True,
+        min_value=1,
+        max_value=_HARD_MAX_DAYS,
+        error_messages={"max_value": _MAX_DAYS_ERROR},
+        help_text=f"Số ngày (tối đa {_HARD_MAX_DAYS} ngày)",
+    )
     travelers = serializers.IntegerField(required=False, default=2, min_value=1, max_value=20, help_text="Số người")
     travel_style = serializers.CharField(required=False, default='standard', help_text="Phong cách du lịch")
 
@@ -62,7 +74,13 @@ class Step2TravelInfoSerializer(serializers.Serializer):
     origin = serializers.CharField(required=True, help_text="Điểm xuất phát")
     destination = serializers.CharField(required=True, help_text="Điểm đến")
     start_date = serializers.DateField(required=True, help_text="Ngày bắt đầu (YYYY-MM-DD)")
-    days = serializers.IntegerField(required=True, min_value=1, max_value=14, help_text="Số ngày")
+    days = serializers.IntegerField(
+        required=True,
+        min_value=1,
+        max_value=_HARD_MAX_DAYS,
+        error_messages={"max_value": _MAX_DAYS_ERROR},
+        help_text=f"Số ngày (tối đa {_HARD_MAX_DAYS} ngày)",
+    )
     travelers = serializers.IntegerField(required=True, min_value=1, max_value=20, help_text="Số người")
     children_count = serializers.IntegerField(required=False, default=0, min_value=0, max_value=15, help_text="Số trẻ em")
     preferred_transport = serializers.CharField(required=False, default='auto', allow_blank=True, max_length=50, help_text="Phương tiện ưu tiên")

@@ -56,6 +56,7 @@ class TravelPlanningState(TypedDict, total=False):
 
     # ========== BUDGET AGENT OUTPUT ==========
     budget: Optional[Dict[str, Any]]
+    pre_planning_budget: Optional[Dict[str, Any]]
     budget_allocation: Optional[Dict[str, Any]]
 
     # ========== PLANNING AGENT OUTPUT ==========
@@ -215,6 +216,22 @@ class PackingChecklist(StrictBaseModel):
     medical: List[str] = Field(
         description="Thuoc men, vat dung bao ve suc khoe dac thu cua vung mien"
     )
+
+
+class CompactSlotEnrichment(StrictBaseModel):
+    place_id: str = Field(description="Ma dia diem maDiaDiem da duoc chon san")
+    activity_name: str = Field(description="Ten hoat dong ngan gon, tu nhien bang tieng Viet")
+    local_hint: str = Field(description="Meo ban dia, luu y nhip do hoac thoi tiet")
+
+
+class CompactDayEnrichment(StrictBaseModel):
+    day: int = Field(description="So thu tu ngay")
+    theme: str = Field(description="Chu de ngan gon cua ngay")
+    slots: List[CompactSlotEnrichment] = Field(description="Danh sach slot can lam giau noi dung")
+
+
+class CompactChunkEnrichmentOutput(StrictBaseModel):
+    days: List[CompactDayEnrichment] = Field(description="Danh sach ngay duoc lam giau noi dung")
 
 
 class FullTravelPlanOutput(StrictBaseModel):

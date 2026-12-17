@@ -149,30 +149,39 @@ class ItineraryValidator:
                 }
             )
 
-        # 1. Cross-day POI duplicates
+        # 1. Same-day & cross-day POI duplicates (skipping hotel/rest/midpoint slots)
         seen_places: Dict[str, int] = {}
         for day_idx, day in enumerate(days):
             day_num = int(day.get("day") or (day_idx + 1))
             cleaned_timeline: List[Dict[str, Any]] = []
             for item_idx, item in enumerate(day.get("timeline") or []):
+                slot_type = str(item.get("slot_type") or "").strip().lower()
+                if slot_type in {"hotel_checkin", "hotel_checkout", "rest", "road_midpoint"}:
+                    cleaned_timeline.append(item)
+                    continue
                 pid = str(item.get("place_id") or "").strip()
                 name = str(item.get("activity_name") or item.get("name") or "")
                 key = f"id:{pid}" if pid and not pid.startswith(("fallback_", "day")) else f"name:{_norm_name(name)}"
-                if key in seen_places and seen_places[key] != day_num:
+                if key in seen_places:
+                    same_day = seen_places[key] == day_num
                     can_repair = auto_repair and not _is_locked(item)
                     record(
-                        "CROSS_DAY_DUPLICATE",
+                        "SAME_DAY_DUPLICATE" if same_day else "CROSS_DAY_DUPLICATE",
                         STATUS_ERROR,
                         day_num,
                         item_idx,
                         name,
-                        f"'{name}' bị lặp lại từ Ngày {seen_places[key]} sang Ngày {day_num}.",
+                        (
+                            f"'{name}' bị lặp lại trong Ngày {day_num}."
+                            if same_day
+                            else f"'{name}' bị lặp lại từ Ngày {seen_places[key]} sang Ngày {day_num}."
+                        ),
                         auto_repaired=can_repair,
                     )
                     if can_repair:
                         continue
                 else:
-                    seen_places.setdefault(key, day_num)
+                    seen_places[key] = day_num
                 cleaned_timeline.append(item)
             day["timeline"] = cleaned_timeline
 
@@ -345,9 +354,14 @@ class ItineraryValidator:
                     can_repair = auto_repair and not _is_locked(next_item)
                     if can_repair:
                         dur = max(30, (n_end - n_start) if n_end and n_end > n_start else 60)
-                        shifted_start = min(22 * 60 + 30, c_end + max(5, req_travel))
+                        candidate_start = c_end + max(5, req_travel)
+                        shifted_start = (
+                            candidate_start
+                            if candidate_start <= 23 * 60 + 30
+                            else min(23 * 60 + 45, c_end)
+                        )
                         next_item["time_start"] = _fmt_hhmm(shifted_start)
-                        next_item["time_end"] = _fmt_hhmm(min(23 * 60 + 45, shifted_start + dur))
+                        next_item["time_end"] = _fmt_hhmm(min(23 * 60 + 55, shifted_start + dur))
                     record(
                         "TIME_OVERLAP",
                         STATUS_ERROR,

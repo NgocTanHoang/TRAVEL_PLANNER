@@ -123,6 +123,8 @@ function applyAutocompleteSelection(input, dropdown, item) {
     dropdown.classList.remove('show');
     input.setAttribute('aria-expanded', 'false');
 
+    input.dispatchEvent(new CustomEvent('vivu:autocomplete-selected'));
+    input.dataset.suppressAutocomplete = 'true';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
 
@@ -268,7 +270,21 @@ function setupAutocomplete(inputId, dropdownId, options = {}) {
         });
     }
 
+    input.addEventListener('vivu:autocomplete-selected', function() {
+        window.clearTimeout(state.debounceTimer);
+        state.requestSeq += 1;
+        state.activeIndex = -1;
+        if (state.abortController) {
+            state.abortController.abort();
+            state.abortController = null;
+        }
+    });
+
     input.addEventListener('input', function(e) {
+        if (this.dataset.suppressAutocomplete === 'true') {
+            delete this.dataset.suppressAutocomplete;
+            return;
+        }
         if (e && e.isTrusted) {
             clearLocationHydration(this);
         }
@@ -1133,7 +1149,7 @@ async function handleStep2Submit(e) {
         return false;
     }
     if (days > 14) {
-        showErrorModal('Số ngày không được vượt quá 14 ngày');
+        showErrorModal('Hệ thống hiện hỗ trợ tối đa 14 ngày cho mỗi lịch trình để đảm bảo chất lượng địa điểm và tốc độ xử lý.');
         return false;
     }
     if (travelers < 1) {
@@ -1550,11 +1566,28 @@ function setStep1Waypoints(list) {
     syncWaypointControls();
 }
 
+function syncDaysExtendedHint() {
+    const daysEl = document.getElementById('days');
+    const hintEl = document.getElementById('days-extended-hint');
+    if (!daysEl || !hintEl) return;
+    const val = parseInt(daysEl.value, 10);
+    hintEl.classList.toggle('hidden', !Number.isFinite(val) || val <= 7);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const addWpBtn = document.getElementById('add-waypoint-btn');
     if (addWpBtn) {
         addWpBtn.addEventListener('click', () => addStep1Waypoint(''));
     }
+    const daysEl = document.getElementById('days');
+    if (daysEl) {
+        daysEl.addEventListener('input', syncDaysExtendedHint);
+        daysEl.addEventListener('change', syncDaysExtendedHint);
+        syncDaysExtendedHint();
+    }
+    document.querySelectorAll('.step2-stepper-btn[data-step-target="days"]').forEach((btn) => {
+        btn.addEventListener('click', () => setTimeout(syncDaysExtendedHint, 0));
+    });
 });
 
 // =============================================================================

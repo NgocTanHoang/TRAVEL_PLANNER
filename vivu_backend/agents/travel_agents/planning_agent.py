@@ -6,6 +6,7 @@ Chiu trach nhiem:
 - Dong goi ket qua cuoi cung theo structured output nghiem ngat.
 - Su dung LLM voi Pydantic schema neu kha dung.
 """
+import copy
 import json
 import logging
 import math
@@ -21,7 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from pydantic import ValidationError
 
 from ..base_agent import BaseAgent
-from ..state import FullTravelPlanOutput
+from ..state import CompactChunkEnrichmentOutput, FullTravelPlanOutput
 from ..utils.spatial_routing import (
     cluster_items_by_coordinates,
     estimate_transport_profile,
@@ -29,6 +30,7 @@ from ..utils.spatial_routing import (
     haversine_km,
     two_opt_route,
 )
+from tools.budget_tools import reconcile_post_planning_budget
 from tools.planning_tools import (
     get_llm,
     get_llm_candidates,
@@ -103,8 +105,12 @@ class PlanningAgent(BaseAgent):
                 state["planning_error"] = "Days must be at least 1"
                 return state
 
-            if days > 30:
-                state["planning_error"] = "Days cannot exceed 30"
+            hard_max_days = int(getattr(settings, 'PLANNER_HARD_MAX_DAYS', 14))
+            if days > hard_max_days:
+                state["planning_error"] = (
+                    f"Hệ thống hiện hỗ trợ tối đa {hard_max_days} ngày cho mỗi lịch trình để đảm bảo "
+                    "chất lượng địa điểm và tốc độ xử lý."
+                )
                 return state
 
             try:
@@ -140,20 +146,33 @@ class PlanningAgent(BaseAgent):
             state["itinerary"] = itinerary
             state["route_optimization_metrics"] = route_opt_metrics
 
+            state.setdefault("pre_planning_budget", copy.deepcopy(state.get("budget")))
+
             try:
                 plan_output = await self._build_structured_output(state=state, itinerary=itinerary)
                 itinerary_json = await sync_to_async(self._enrich_itinerary_slots, thread_sensitive=True)(
                     self._model_dump(plan_output), state
                 )
+                reconciled_budget, itinerary_json = reconcile_post_planning_budget(itinerary_json, state)
+                state["budget"] = reconciled_budget
                 state["itinerary_json"] = itinerary_json
 
-                # Tao mo ta tu output da duoc validate de tranh lech schema.
-                description = generate_itinerary_description(
-                    itinerary_json,
-                    llm=get_llm(),
-                    force_llm=True,
+                plan_metrics = (state.get("agent_metrics") or {}).get("planning_agent") or {}
+                skip_extra_desc_llm = (
+                    int(days or 1) >= 4
+                    and plan_metrics.get("status") == "degraded"
+                    and int(plan_metrics.get("succeeded_chunks") or 0) == 0
                 )
-                state["itinerary_description"] = description
+                if skip_extra_desc_llm:
+                    state["itinerary_description"] = None
+                else:
+                    # Tao mo ta tu output da duoc validate de tranh lech schema.
+                    description = generate_itinerary_description(
+                        itinerary_json,
+                        llm=get_llm(),
+                        force_llm=True,
+                    )
+                    state["itinerary_description"] = description
             except ValidationError as exc:
                 self.log_error(exc, context={"stage": "planning_output_validation", "state": state})
                 fallback_output = await asyncio.to_thread(
@@ -162,9 +181,12 @@ class PlanningAgent(BaseAgent):
                     itinerary,
                 )
                 state["planning_error"] = f"Structured output validation failed, fallback payload used: {exc}"
-                state["itinerary_json"] = await sync_to_async(self._enrich_itinerary_slots, thread_sensitive=True)(
+                itinerary_json = await sync_to_async(self._enrich_itinerary_slots, thread_sensitive=True)(
                     self._model_dump(fallback_output), state
                 )
+                reconciled_budget, itinerary_json = reconcile_post_planning_budget(itinerary_json, state)
+                state["budget"] = reconciled_budget
+                state["itinerary_json"] = itinerary_json
                 state["itinerary_description"] = None
             except Exception as exc:
                 self.log_error(exc, context={"stage": "planning_output_generation", "state": state})
@@ -174,9 +196,12 @@ class PlanningAgent(BaseAgent):
                     itinerary,
                 )
                 state["planning_error"] = f"Failed to generate structured itinerary output, fallback payload used: {exc}"
-                state["itinerary_json"] = await sync_to_async(self._enrich_itinerary_slots, thread_sensitive=True)(
+                itinerary_json = await sync_to_async(self._enrich_itinerary_slots, thread_sensitive=True)(
                     self._model_dump(fallback_output), state
                 )
+                reconciled_budget, itinerary_json = reconcile_post_planning_budget(itinerary_json, state)
+                state["budget"] = reconciled_budget
+                state["itinerary_json"] = itinerary_json
                 state["itinerary_description"] = None
 
             self.log_output(state)
@@ -516,6 +541,7 @@ class PlanningAgent(BaseAgent):
                         }
                     timeline.insert(0, mid_meal_item)
                     timeline.insert(0, mid_rest_item)
+                    self._cascade_timeline_overlaps(timeline, max_end_mins=23 * 60 + 45)
 
         # 2. Family-friendly pacing (children_count > 0)
         try:
@@ -593,6 +619,7 @@ class PlanningAgent(BaseAgent):
                             len(timeline),
                         )
                         timeline.insert(insert_idx, rest_slot)
+                        self._cascade_timeline_overlaps(timeline, max_end_mins=21 * 60 + 30)
 
         # 3. Local Food & Specialty Highlights (SQLite first, Tavily basic only if < 3)
         if not itinerary_json.get("local_food_highlights") and destination:
@@ -725,6 +752,34 @@ class PlanningAgent(BaseAgent):
                 itinerary_json["comparison_alternative"] = comp_alt
 
         return itinerary_json
+
+    @staticmethod
+    def _cascade_timeline_overlaps(timeline: List[Dict[str, Any]], max_end_mins: int = 23 * 60 + 45) -> None:
+        """Ensure timeline slots remain monotonically non-overlapping after slot insertions."""
+        def _hhmm_to_m(v: Any) -> int:
+            parts = str(v or "").strip().split(":")
+            return int(parts[0]) * 60 + int(parts[1]) if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit() else -1
+
+        def _m_to_hhmm(m: int) -> str:
+            clamped = max(0, min(23 * 60 + 45, m))
+            return f"{clamped // 60:02d}:{clamped % 60:02d}"
+
+        prev_e = -1
+        for it in timeline:
+            if not isinstance(it, dict):
+                continue
+            s_m, e_m = _hhmm_to_m(it.get("time_start")), _hhmm_to_m(it.get("time_end"))
+            if s_m < 0 or e_m < 0:
+                continue
+            dur = max(30, e_m - s_m)
+            if s_m < prev_e:
+                s_m = min(23 * 60 + 15, prev_e)
+                e_m = min(max_end_mins, s_m + dur)
+                if e_m <= s_m:
+                    e_m = min(23 * 60 + 45, s_m + 30)
+                it["time_start"] = _m_to_hhmm(s_m)
+                it["time_end"] = _m_to_hhmm(e_m)
+            prev_e = max(prev_e, e_m)
 
     def _normalize_travel_style(self, travel_style: Any) -> Any:
         """Ho tro travel_style dang string, list hoac JSON string."""
@@ -866,7 +921,12 @@ class PlanningAgent(BaseAgent):
     ) -> FullTravelPlanOutput:
         """
         Tao structured output bang structured LLM that.
+        Su dung hybrid skeleton + chunked enrichment cho hanh trinh >= 4 ngay.
         """
+        days_count = max(1, int(state.get("days") or len(itinerary.get("itinerary") or []) or 1))
+        if days_count >= 4:
+            return await self._build_chunked_structured_output(state=state, itinerary=itinerary)
+
         draft = self._build_fallback_structured_payload(state, itinerary)
         prompt = self._build_structured_prompt(state=state, itinerary=itinerary, draft_payload=draft)
         provider_timeout = float(getattr(settings, 'PLANNER_LLM_TIMEOUT_SECONDS', 25.0))
@@ -949,6 +1009,182 @@ class PlanningAgent(BaseAgent):
         raise RuntimeError(
             "All planning LLM providers failed: " + " | ".join(errors)
         )
+
+    async def _invoke_compact_chunk_llm(
+        self,
+        candidate: Dict[str, Any],
+        prompt: str,
+        timeout_seconds: float,
+    ) -> CompactChunkEnrichmentOutput:
+        candidate_name = candidate.get("name", "unknown")
+        if candidate.get("type") == "langchain" and candidate_name != "nvidia":
+            client = candidate.get("client")
+            if client is None or not hasattr(client, "with_structured_output"):
+                raise RuntimeError(f"Provider '{candidate_name}' does not support structured output")
+            structured_llm = client.with_structured_output(CompactChunkEnrichmentOutput)
+            if hasattr(structured_llm, "ainvoke"):
+                result = await asyncio.wait_for(
+                    structured_llm.ainvoke(prompt),
+                    timeout=timeout_seconds,
+                )
+            else:
+                result = await asyncio.wait_for(
+                    asyncio.to_thread(structured_llm.invoke, prompt),
+                    timeout=timeout_seconds,
+                )
+            return (
+                result
+                if isinstance(result, CompactChunkEnrichmentOutput)
+                else CompactChunkEnrichmentOutput.model_validate(result)
+            )
+        return await asyncio.wait_for(
+            asyncio.to_thread(
+                invoke_candidate_structured,
+                candidate,
+                prompt,
+                CompactChunkEnrichmentOutput,
+            ),
+            timeout=timeout_seconds,
+        )
+
+    async def _build_chunked_structured_output(
+        self,
+        state: Dict[str, Any],
+        itinerary: Dict[str, Any],
+    ) -> FullTravelPlanOutput:
+        """Build deterministic grounded skeleton first, then enrich in compact 3-day chunks."""
+        skeleton = await asyncio.to_thread(
+            self._build_fail_safe_structured_output,
+            state,
+            itinerary,
+        )
+        skeleton_dict = self._model_dump(skeleton)
+        daily_list = skeleton_dict.get("daily_itinerary") or []
+        chunk_size = 3
+        chunks = [daily_list[i:i + chunk_size] for i in range(0, len(daily_list), chunk_size)]
+
+        provider_timeout = float(getattr(settings, 'PLANNER_LLM_TIMEOUT_SECONDS', 25.0))
+        total_budget = float(getattr(settings, 'PLANNER_LLM_TOTAL_BUDGET_SECONDS', 24.0))
+        candidates = get_llm_candidates()
+        deadline = time.monotonic() + total_budget if total_budget > 0 else None
+
+        succeeded_chunks = 0
+        fallback_chunks: List[str] = []
+        used_provider: Optional[str] = None
+        used_model: Optional[str] = None
+
+        for chunk in chunks:
+            if not chunk:
+                continue
+            chunk_label = f"days_{chunk[0]['day']}_{chunk[-1]['day']}"
+            if not candidates:
+                fallback_chunks.append(chunk_label)
+                continue
+
+            compact_days = [
+                {
+                    "day": d.get("day"),
+                    "date": d.get("date"),
+                    "theme": d.get("theme"),
+                    "slots": [
+                        {
+                            "place_id": str(s.get("place_id") or ""),
+                            "activity_name": s.get("activity_name"),
+                            "time_start": s.get("time_start"),
+                            "time_end": s.get("time_end"),
+                        }
+                        for s in (d.get("timeline") or [])
+                    ],
+                }
+                for d in chunk
+            ]
+            chunk_prompt = (
+                "Ban la chuyen gia du lich Viet Nam. Hay viet theme ngan gon, activity_name tu nhien "
+                "va local_hint thuc te bang tieng Viet co dau cho cac ngay/dia diem da chon san ben duoi. "
+                "KHONG thay doi place_id hoac them/xoa slot.\n"
+                + json.dumps(
+                    {
+                        "destination": state.get("destination"),
+                        "travel_style": state.get("travel_style") or "standard",
+                        "children_count": int(state.get("children_count") or 0),
+                        "days": compact_days,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+
+            enriched: Optional[CompactChunkEnrichmentOutput] = None
+            for candidate in candidates[:3]:
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0.5:
+                        break
+                    effective_timeout = min(provider_timeout, remaining, 18.0)
+                else:
+                    effective_timeout = min(provider_timeout, 18.0)
+                candidate_name = candidate.get("name", "unknown")
+                try:
+                    enriched = await self._invoke_compact_chunk_llm(
+                        candidate=candidate,
+                        prompt=chunk_prompt,
+                        timeout_seconds=effective_timeout,
+                    )
+                    used_provider = candidate_name
+                    used_model = candidate.get("model")
+                    break
+                except asyncio.TimeoutError:
+                    logger.warning(
+                        "Chunked planning %s timed out with %s after %.1fs",
+                        chunk_label,
+                        candidate_name,
+                        effective_timeout,
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "Chunked planning %s failed with %s: %s",
+                        chunk_label,
+                        candidate_name,
+                        exc,
+                    )
+
+            if enriched is None:
+                fallback_chunks.append(chunk_label)
+                continue
+
+            day_map = {int(d.day): d for d in enriched.days}
+            for day_obj in chunk:
+                d_num = int(day_obj.get("day") or 0)
+                patch_day = day_map.get(d_num)
+                if patch_day is None:
+                    continue
+                if patch_day.theme and patch_day.theme.strip():
+                    day_obj["theme"] = patch_day.theme.strip()[:160]
+                slot_map = {str(s.place_id).strip(): s for s in patch_day.slots if str(s.place_id).strip()}
+                for slot_obj in (day_obj.get("timeline") or []):
+                    pid = str(slot_obj.get("place_id") or "").strip()
+                    patch_slot = slot_map.get(pid)
+                    if patch_slot is None:
+                        continue
+                    if patch_slot.activity_name and patch_slot.activity_name.strip():
+                        slot_obj["activity_name"] = patch_slot.activity_name.strip()[:160]
+                    if patch_slot.local_hint and patch_slot.local_hint.strip():
+                        slot_obj["local_hint"] = patch_slot.local_hint.strip()[:300]
+            succeeded_chunks += 1
+
+        total_chunks = len(chunks)
+        metrics_entry = state.setdefault("agent_metrics", {}).setdefault("planning_agent", {})
+        metrics_entry.update({
+            "enrichment_mode": "hybrid_chunked",
+            "total_chunks": total_chunks,
+            "succeeded_chunks": succeeded_chunks,
+            "fallback_chunks": fallback_chunks,
+            "status": "success" if succeeded_chunks == total_chunks and total_chunks > 0 else "degraded",
+        })
+        if used_provider:
+            metrics_entry["llm_provider"] = used_provider
+            metrics_entry["llm_model"] = used_model
+
+        return FullTravelPlanOutput.model_validate(skeleton_dict)
 
     def _build_structured_prompt(self, state: Dict[str, Any], itinerary: Dict[str, Any], draft_payload=None) -> str:
         """Tao prompt gon nhung du du lieu de LLM dong goi ket qua theo schema."""

@@ -441,3 +441,223 @@ def get_budget_tools() -> BudgetTools:
         _budget_tools = BudgetTools()
     return _budget_tools
 
+
+def reconcile_post_planning_budget(
+    itinerary_json: Dict[str, Any],
+    state: Dict[str, Any],
+) -> tuple[Dict[str, Any], Dict[str, Any]]:
+    """Reconcile final itinerary budget deterministically from the finalized schedule.
+
+    Ensures category totals sum exactly to total_estimated_cost without double counting
+    and preserves honest unknown-price tracking.
+    """
+    from services.pricing_config import (
+        CHILD_ENTRANCE_RATIO,
+        normalize_price_source,
+        to_vnd_int,
+        to_vnd_int_or_none,
+    )
+
+    if not isinstance(itinerary_json, dict):
+        return (state.get("budget") or {}), itinerary_json
+
+    daily = itinerary_json.get("daily_itinerary") or []
+    actual_days = max(1, len(daily) or int(state.get("days") or 1))
+    nights = max(0, actual_days - 1)
+    travelers = max(1, int(state.get("travelers") or 1))
+    children_count = min(max(0, int(state.get("children_count") or 0)), max(0, travelers - 1))
+    adults_count = max(1, travelers - children_count)
+    rooms = max(1, int(state.get("rooms") or 1))
+    travel_style = state.get("travel_style") or "standard"
+    preferred_transport = (
+        state.get("preferred_transport")
+        or state.get("transport_preference")
+        or (state.get("transport") or {}).get("suggested_method")
+        or "auto"
+    )
+
+    # 1. Accommodation across legs or single selected_hotel
+    unknown_cost_items: List[str] = []
+    acc_cost = 0
+    has_actual_hotel_price = False
+    acc_price_source = state.get("accommodation_price_source") or "estimated"
+
+    legs = state.get("legs") or (state.get("transport") or {}).get("legs") or []
+    leg_hotels = state.get("leg_hotels") or {}
+    if isinstance(legs, list) and legs and isinstance(leg_hotels, dict) and leg_hotels:
+        for leg in legs:
+            if not isinstance(leg, dict):
+                continue
+            leg_nights = max(0, int(leg.get("nights") or 0))
+            if leg_nights <= 0:
+                continue
+            dest_name = str(leg.get("to") or "").strip()
+            candidates = leg_hotels.get(dest_name) or []
+            top_hotel = candidates[0] if candidates and isinstance(candidates[0], dict) else None
+            if top_hotel:
+                rate = to_vnd_int_or_none(top_hotel.get("price_per_night") or top_hotel.get("price"))
+                if rate is not None and rate > 0:
+                    acc_cost += rate * leg_nights * rooms
+                    has_actual_hotel_price = True
+                    acc_price_source = normalize_price_source(top_hotel.get("source") or "verified")
+                else:
+                    unknown_cost_items.append(str(top_hotel.get("name") or f"Lưu trú tại {dest_name}"))
+        if not has_actual_hotel_price and state.get("accommodation_cost"):
+            acc_cost = to_vnd_int(state.get("accommodation_cost"), default=0)
+    elif isinstance(state.get("selected_hotel"), dict):
+        sel_hotel = state["selected_hotel"]
+        rate = to_vnd_int_or_none(sel_hotel.get("price_per_night") or sel_hotel.get("price"))
+        if rate is not None and rate > 0:
+            acc_cost = rate * nights * rooms
+            has_actual_hotel_price = True
+            acc_price_source = normalize_price_source(sel_hotel.get("source") or "live")
+        else:
+            acc_cost = to_vnd_int(state.get("accommodation_cost"), default=0)
+            has_actual_hotel_price = bool(state.get("accommodation_cost_from_actual_hotel", False))
+    else:
+        acc_cost = to_vnd_int(state.get("accommodation_cost"), default=0)
+        has_actual_hotel_price = bool(state.get("accommodation_cost_from_actual_hotel", False))
+
+    if nights > 0 and acc_cost <= 0:
+        unknown_cost_items.append("Lưu trú")
+
+    # 2. Transport
+    flight = state.get("flight")
+    if isinstance(flight, dict) and to_vnd_int(flight.get("price_vnd"), default=0) > 0:
+        transport_cost = float(to_vnd_int(flight.get("price_vnd"), default=0))
+    else:
+        transport_cost = float(
+            state.get("transport_cost")
+            or (state.get("transport") or {}).get("estimated_cost_vnd")
+            or 0
+        )
+    distance_km = (state.get("transport") or {}).get("distance_km")
+
+    # 3. Entrance fees across finalized timeline items (honest unknown handling)
+    effective_entrance_pax = adults_count + children_count * CHILD_ENTRANCE_RATIO
+    seen_slots: set[str] = set()
+    entrance_total = 0
+    verified_activities_cost = 0
+    known_entrance_slots = 0
+
+    skip_slot_types = {"meal", "hotel_checkin", "hotel_checkout", "rest", "road_midpoint"}
+    for day_obj in daily:
+        if not isinstance(day_obj, dict):
+            continue
+        for item in (day_obj.get("timeline") or []):
+            if not isinstance(item, dict):
+                continue
+            slot_type = str(item.get("slot_type") or "").strip().lower()
+            if slot_type in skip_slot_types:
+                continue
+            pid = str(item.get("place_id") or "").strip()
+            act_name = str(item.get("activity_name") or "Địa điểm").strip()
+            dedup_key = pid or act_name.lower()
+            if dedup_key in seen_slots:
+                continue
+            seen_slots.add(dedup_key)
+
+            raw_cost = item.get("cost")
+            p_status = str(item.get("price_status") or "").strip().lower()
+            p_source = normalize_price_source(item.get("price_source"))
+            if p_status == "unknown" or p_source == "unknown" or raw_cost is None:
+                unknown_cost_items.append(act_name)
+                continue
+
+            known_entrance_slots += 1
+            unit_fee = max(0, to_vnd_int(raw_cost, default=0))
+            slot_fee = to_vnd_int(unit_fee * effective_entrance_pax, default=0)
+            entrance_total += slot_fee
+            if p_status in {"verified", "verified_free"} or p_source == "verified":
+                verified_activities_cost += slot_fee
+
+    if known_entrance_slots == 0 and state.get("activities_cost") is not None:
+        activities_cost_arg: Optional[float] = float(to_vnd_int(state.get("activities_cost"), default=0))
+    elif known_entrance_slots > 0:
+        activities_cost_arg = float(entrance_total)
+    else:
+        activities_cost_arg = None
+
+    raw_dining = state.get("dining_cost")
+    dining_cost_arg: Optional[float] = (
+        float(to_vnd_int(raw_dining, default=0))
+        if raw_dining is not None and to_vnd_int(raw_dining, default=0) > 0
+        else None
+    )
+
+    budget_limit = state.get("budget_limit") or state.get("max_budget") or state.get("budget")
+    if isinstance(budget_limit, dict):
+        budget_limit = budget_limit.get("total_vnd") or budget_limit.get("total")
+    try:
+        budget_limit_val = float(budget_limit) if budget_limit is not None and float(budget_limit) > 0 else None
+    except (TypeError, ValueError):
+        budget_limit_val = None
+
+    verified_acc = acc_cost if (has_actual_hotel_price and acc_price_source in {"verified", "live"}) else 0
+    verified_total = verified_activities_cost + verified_acc
+
+    dedup_unknown = list(dict.fromkeys(unknown_cost_items))
+    budget_tools = get_budget_tools()
+    reconciled = budget_tools.calculate_total_budget(
+        transport_cost=transport_cost,
+        accommodation_cost=float(acc_cost),
+        dining_cost=dining_cost_arg,
+        activities_cost=activities_cost_arg,
+        days=actual_days,
+        travelers=travelers,
+        travel_style=travel_style,
+        is_actual_accommodation_price=has_actual_hotel_price,
+        budget_limit=budget_limit_val,
+        verified_cost=verified_total,
+        unknown_cost_items=dedup_unknown,
+        price_source=acc_price_source,
+        children_count=children_count,
+        preferred_transport=str(preferred_transport),
+        distance_km=float(distance_km) if distance_km is not None else None,
+    )
+
+    # 4. Include specialty_shopping_budget if present so category sum == total_estimated_cost
+    specialty_budget = itinerary_json.get("specialty_shopping_budget") or {}
+    specialty_total = max(0, to_vnd_int(specialty_budget.get("suggested_vnd"), default=0))
+    if specialty_total > 0:
+        reconciled["breakdown"]["specialty_shopping"] = specialty_total
+        reconciled["total_vnd"] = int(reconciled["total_vnd"]) + specialty_total
+        reconciled["total_cost"] = int(reconciled["total_cost"]) + specialty_total
+        reconciled["per_person"] = to_vnd_int(reconciled["total_cost"] / travelers, default=0)
+        reconciled["cost_per_person"] = reconciled["per_person"]
+        reconciled["per_day"] = to_vnd_int(reconciled["total_cost"] / actual_days, default=0)
+        reconciled["estimated_cost"] = max(0, int(reconciled["total_cost"]) - int(reconciled["verified_cost"]))
+        limit_val = int(reconciled.get("budget_limit") or 0)
+        if limit_val > 0:
+            reconciled["is_within_budget"] = reconciled["total_cost"] <= limit_val
+            reconciled["over_budget_vnd"] = max(0, reconciled["total_cost"] - limit_val)
+            reconciled["remaining_budget"] = limit_val - reconciled["total_cost"]
+
+    reconciled["unknown_cost_items_count"] = len(dedup_unknown)
+
+    breakdown = reconciled.get("breakdown") or {}
+    emergency_buffer = 0
+    itinerary_json["budget_analytics"] = {
+        "accommodation_total": to_vnd_int(breakdown.get("accommodation"), default=0),
+        "transportation_total": to_vnd_int(breakdown.get("transport"), default=0),
+        "food_total": to_vnd_int(breakdown.get("dining"), default=0),
+        "activities_total": to_vnd_int(breakdown.get("entrance_fees"), default=0),
+        "specialty_shopping_total": specialty_total,
+        "emergency_buffer": emergency_buffer,
+        "total_cost": to_vnd_int(reconciled.get("total_cost"), default=0),
+        "cost_per_person": to_vnd_int(reconciled.get("cost_per_person"), default=0),
+        "budget_limit": to_vnd_int(reconciled.get("budget_limit"), default=0) or None,
+        "is_within_budget": reconciled.get("is_within_budget"),
+        "over_budget_vnd": to_vnd_int(reconciled.get("over_budget_vnd"), default=0),
+        "budget_suggestions": list(reconciled.get("budget_suggestions") or []),
+        "price_source": reconciled.get("price_source"),
+        "unknown_cost_items": dedup_unknown,
+        "unknown_cost_items_count": len(dedup_unknown),
+    }
+    overview = itinerary_json.setdefault("trip_overview", {})
+    if isinstance(overview, dict):
+        overview["total_estimated_cost"] = to_vnd_int(reconciled.get("total_cost"), default=0)
+
+    return reconciled, itinerary_json
+
+
